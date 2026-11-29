@@ -306,7 +306,7 @@ describe("Robot Attack", () => {
   test("host ends early: survivors rank by lives left", () => {
     const { game, clock, finished } = setup(["A", "B", "C"]);
     playRoundHitting(game, clock, ["A"]);
-    game.end();
+    game.session.end();
     expect(game.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.hostView().standings!.map((s) => [s.nickname, s.rank])).toEqual([
@@ -425,7 +425,7 @@ describe("Robot Attack", () => {
 
   test("kick removes the player", () => {
     const { game } = setup(["A", "B"]);
-    expect(game.kick(byName(game, "A").id)?.nickname).toBe("A");
+    expect(game.session.kick(byName(game, "A").id)?.nickname).toBe("A");
     expect(game.players.size).toBe(1);
   });
 

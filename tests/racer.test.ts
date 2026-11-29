@@ -129,7 +129,7 @@ describe("Racer", () => {
     const { game, clock } = setup(["A", "B", "C"]);
     const first = game.driver!.nickname;
     const away = others(game)[0]!;
-    game.setConnected(away.id, false);
+    game.session.setConnected(away.id, false);
     turn(game, clock, "low", "all");
     game.next();
     const second = game.driver!.nickname;
@@ -137,7 +137,7 @@ describe("Racer", () => {
     turn(game, clock, "low", "all");
     game.next();
     expect([first, second]).toContain(game.driver!.nickname);
-    game.setConnected(away.id, true);
+    game.session.setConnected(away.id, true);
     const next: string[] = [];
     for (let i = 0; i < 2; i++) {
       turn(game, clock, "low", "all");
@@ -158,7 +158,7 @@ describe("Racer", () => {
     }
     expect([...drivers].sort()).toEqual(["A", "B", "Late"]);
     turn(game, clock, "low", "all");
-    expect(game.kick(late.id)!.nickname).toBe("Late");
+    expect(game.session.kick(late.id)!.nickname).toBe("Late");
     for (let i = 0; i < 3; i++) {
       game.next();
       expect(game.driver!.nickname).not.toBe("Late");
@@ -209,11 +209,11 @@ describe("Racer", () => {
   test("a driver who disconnects while choosing is locked in at the current level", () => {
     const { game, clock } = setup(["A", "B", "C"]);
     const driver = driverOf(game);
-    game.setConnected(others(game)[0]!.id, false);
+    game.session.setConnected(others(game)[0]!.id, false);
     expect(game.phase).toBe("confidence");
-    game.setConnected(others(game)[0]!.id, true);
+    game.session.setConnected(others(game)[0]!.id, true);
     game.setLever(driver.id, "high");
-    game.setConnected(driver.id, false);
+    game.session.setConnected(driver.id, false);
     expect(game.phase).toBe("open");
     expect(game.confidence).toBe("high");
     expect(game.driver!.id).toBe(driver.id);
@@ -229,13 +229,13 @@ describe("Racer", () => {
     const { game } = setup(["A", "B", "C"]);
     const driver = driverOf(game);
     game.setLever(driver.id, "mid");
-    game.kick(driver.id);
+    game.session.kick(driver.id);
     expect(game.phase).toBe("open");
     expect(game.confidence).toBe("mid");
     for (const p of [...game.players.values()]) answer(game, p, true);
     expect(game.lastTurn).toMatchObject({ driver: { id: driver.id, nickname: driver.nickname }, confidence: "mid", correct: 2, total: 2, gainMph: 20 });
     expect(game.hostView().players).toHaveLength(2);
-    game.end();
+    game.session.end();
     expect(game.hostView().awards!.mostMphGained).toBeNull();
   });
 
@@ -304,8 +304,8 @@ describe("Racer", () => {
       answer(game, byName(game, "A"), true);
       answer(game, byName(game, "B"), true);
       expect(game.phase).toBe("open");
-      if (leave === "disconnect") game.setConnected(byName(game, "C").id, false);
-      else game.kick(byName(game, "C").id);
+      if (leave === "disconnect") game.session.setConnected(byName(game, "C").id, false);
+      else game.session.kick(byName(game, "C").id);
       expect(game.phase).toBe("reveal");
       expect(game.lastTurn).toMatchObject({ correct: 2, total: 2 });
     }
@@ -318,8 +318,8 @@ describe("Racer", () => {
     answer(game, p("A"), true);
     answer(game, p("B"), true);
     answer(game, p("C"), true);
-    game.setConnected(p("C").id, false);
-    game.setConnected(p("D").id, false);
+    game.session.setConnected(p("C").id, false);
+    game.session.setConnected(p("D").id, false);
     clock.advance(20_000);
     expect(game.phase).toBe("open");
     expect(game.hostView().question!.remainingMs).toBe(0);
@@ -449,7 +449,7 @@ describe("Racer", () => {
   test("nobody connected: no driver, and a question nobody could answer changes nothing", () => {
     const { game, clock } = setup(["Solo"]);
     turn(game, clock, "mid", "all");
-    game.setConnected(byName(game, "Solo").id, false);
+    game.session.setConnected(byName(game, "Solo").id, false);
     game.next();
     expect(game.phase).toBe("intro");
     expect(game.driver).toBeNull();
@@ -489,7 +489,7 @@ describe("Racer", () => {
     expect(finished()).toBe(1);
     game.next();
     game.skip();
-    game.end();
+    game.session.end();
     expect(finished()).toBe(1);
     expect(game.hostView().result).toEqual({ distanceMiles: 15, topSpeedMph: 30, crashes: 0, turns: 3 });
   });
@@ -557,7 +557,7 @@ describe("Racer", () => {
     const { game, clock, finished } = setup(["A", "B"]);
     toOpen(game, clock, "mid");
     answer(game, byName(game, "A"), true);
-    game.end();
+    game.session.end();
     expect(game.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.lastTurn).toMatchObject({ index: 0, correct: 1, total: 2, fails: 1, crashed: true });
@@ -587,7 +587,7 @@ describe("Racer", () => {
     expect(game.phase).toBe("confidence");
     const driver = driverOf(game);
     game.setLever(driver.id, "high");
-    game.end();
+    game.session.end();
     expect(game.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.turns).toBe(1);
@@ -598,7 +598,7 @@ describe("Racer", () => {
 
   test("dispose() cancels the pending timer", () => {
     const { game, clock } = setup(["A"]);
-    game.dispose();
+    game.session.dispose();
     clock.advance(600_000);
     expect(game.phase).toBe("confidence");
   });
@@ -631,12 +631,12 @@ describe("Racer", () => {
     const other = others(game)[0]!;
     toOpen(game, clock, "mid");
     answer(game, other, false);
-    game.setConnected(other.id, false);
+    game.session.setConnected(other.id, false);
     expect(game.hostView().players.find((p) => p.id === other.id)).toMatchObject({ connected: false, answered: true });
-    expect(game.byToken("nope")).toBeNull();
-    const back = game.byToken(other.token)!;
+    expect(game.session.byToken("nope")).toBeNull();
+    const back = game.session.byToken(other.token)!;
     expect(back).toBe(other);
-    game.setConnected(back.id, true);
+    game.session.setConnected(back.id, true);
     clock.advance(4000);
     const v = game.playerView(back.id)!;
     expect(v).toMatchObject({
@@ -789,7 +789,7 @@ describe("Racer", () => {
 
   test("no awards when nobody earned one", () => {
     const { game } = setup(["A", "B"]);
-    game.end();
+    game.session.end();
     expect(game.hostView()).toMatchObject({
       phase: "podium",
       awards: { mostCorrect: null, mostMphGained: null },
@@ -814,9 +814,9 @@ describe("Racer themes", () => {
       expect(game.hostView().theme).toBe(theme);
       expect(game.playerView(p.id)!.theme).toBe(theme);
       expect(game.car.speedMph).toBe(30);
-      game.end();
+      game.session.end();
       expect(game.hostView().theme).toBe(theme);
-      game.dispose();
+      game.session.dispose();
     }
   });
 

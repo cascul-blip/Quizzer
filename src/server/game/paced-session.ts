@@ -2,6 +2,7 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
 import type { Pacing, QuestionError } from "../../shared/mode-views.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
+import { BroadcastHold } from "./broadcast-hold.ts";
 import type { Clock } from "./common.ts";
 import { GameError, realClock } from "./common.ts";
 import type { PacedAnswerer, PacedPhase } from "./paced-round.ts";
@@ -46,17 +47,14 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   private readonly onChange: () => void;
   private readonly onActivity: (playerId: string) => void;
   private readonly onDeparted: (player: P, reason: DepartureReason) => void;
+  private readonly hold: BroadcastHold;
   private started = false;
-  /** why: while a Departure runs, change broadcasts from any part are held back and sent once at its end. */
-  private departing = false;
 
   constructor(opts: PacedSessionOptions<P, Extra, T, G>) {
     this.clock = opts.clock ?? realClock;
     this.rng = opts.rng ?? Math.random;
-    const hubChange = opts.hub.onChange ?? (() => {});
-    const onChange = () => {
-      if (!this.departing) hubChange();
-    };
+    this.hold = new BroadcastHold(opts.hub.onChange ?? (() => {}));
+    const onChange = this.hold.changed;
     this.onChange = onChange;
     this.onActivity = opts.hub.onActivity ?? (() => onChange());
     this.onDeparted = opts.onDeparted ?? (() => {});
@@ -134,15 +132,10 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   private depart(player: P, reason: DepartureReason): void {
-    const outer = this.departing;
-    this.departing = true;
-    try {
+    this.hold.once(() => {
       this.onDeparted(player, reason);
       this.paced.closeIfAllAnswered();
-    } finally {
-      this.departing = outer;
-    }
-    this.onChange();
+    });
   }
 
   answered(playerId: string): void {
@@ -169,6 +162,14 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   setPacing(pacing: Pacing): void {
     this.paced.setPacing(pacing);
     this.onChange();
+  }
+
+  next(): void {
+    this.paced.next();
+  }
+
+  skip(): void {
+    this.paced.skip();
   }
 
   end(): void {

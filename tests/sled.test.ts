@@ -253,24 +253,24 @@ describe("trail", () => {
     const ins = game.instructors[0]!;
     const [d1, d2, d3] = ins.group;
     const target = ins.symbols[0]!;
-    game.setConnected(d3!, false);
+    game.session.setConnected(d3!, false);
     expect(game.tap(d1!, target)).toBe(true);
     expect(ins.index).toBe(0);
     expect(game.tap(d2!, target)).toBe(true);
     expect(ins.index).toBe(1);
     expect(game.tap(d1!, ins.symbols[1]!)).toBe(true);
-    game.setConnected(d3!, true);
+    game.session.setConnected(d3!, true);
     expect(game.tap(d2!, ins.symbols[1]!)).toBe(true);
     const twoOfThreeFoundStaysOnSymbol = ins.index === 1;
     expect(twoOfThreeFoundStaysOnSymbol).toBe(true);
-    game.setConnected(d3!, false);
+    game.session.setConnected(d3!, false);
     expect(ins.index).toBe(2);
   });
 
   test("a group whose instructor dropped ends its trail at the next symbol timeout", () => {
     const { game, clock } = toTrail(["A", "B", "C", "D"]);
     const ins = game.instructors[0]!;
-    game.setConnected(ins.playerId, false);
+    game.session.setConnected(ins.playerId, false);
     clock.advance(TRAIL_SYMBOL_TIMEOUT_MS);
     expect(game.phase).toBe("chase");
     expect(game.level).toBe(2);
@@ -333,7 +333,7 @@ test("awards and results sheet", () => {
   const { game, clock } = setup(["Ann", "Bob"]);
   boostOnce(game, clock, byName(game, "Ann"));
   answerRight(game, clock, byName(game, "Bob"));
-  game.end();
+  game.session.end();
   expect(game.phase).toBe("podium");
   expect(game.hostView().awards).toMatchObject({
     topBooster: { value: 1, nicknames: ["Ann"] },

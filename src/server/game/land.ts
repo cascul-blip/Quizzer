@@ -105,7 +105,7 @@ export class LandGame {
   private eventSeq = 0;
   private outCount = 0;
 
-  private readonly session: StreamedSession<LandPlayer, LandPhase, LandPodium>;
+  readonly session: StreamedSession<LandPlayer, LandPhase, LandPodium>;
 
   constructor(quiz: Quiz, settings: LandGameSettings, opts: LandOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -182,17 +182,9 @@ export class LandGame {
     this.session.changed();
   }
 
-  end(): void {
-    this.session.end();
-  }
-
   private conquer(): void {
     this.session.phases.dispose();
     this.session.phases.set("conquered", CONQUEST_MS, () => this.session.end());
-  }
-
-  dispose(): void {
-    this.session.dispose();
   }
 
   private playerSlot(p: LandPlayer): string {
@@ -209,18 +201,6 @@ export class LandGame {
     const sizes = this.teams.map((t) => (t.out ? Infinity : 0));
     for (const p of this.players.values()) sizes[p.team]!++;
     return sizes.indexOf(Math.min(...sizes));
-  }
-
-  byToken(token: unknown): LandPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): LandPlayer | null {
-    return this.session.kick(playerId);
   }
 
   private departed(p: LandPlayer, reason: DepartureReason): void {
@@ -501,7 +481,7 @@ export const landMode: ModeEntry<"land"> = {
     const game = LandGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started: ${game.teams.length} teams, ${game.settings.minutes} min` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: (settings) => settings.teams,
   results: buildLandResults,
   handle(game, playerId, msg) {

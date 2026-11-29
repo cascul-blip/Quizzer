@@ -14,7 +14,7 @@ import type { Clock } from "./common.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
+import { handoffOptions, pacedControls, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
@@ -74,7 +74,7 @@ export class RacerGame {
   turns = 0;
 
   private bag: string[] = [];
-  private readonly session: PacedSession<RacerPlayer, "confidence", Podium<RacerPlayer, RacerPlayer, RacerAwardKey>, RacerGame>;
+  readonly session: PacedSession<RacerPlayer, "confidence", Podium<RacerPlayer, RacerPlayer, RacerAwardKey>, RacerGame>;
 
   constructor(quiz: Quiz, settings: RacerGameSettings, opts: RacerOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -157,18 +157,6 @@ export class RacerGame {
     return player;
   }
 
-  byToken(token: unknown): RacerPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): RacerPlayer | null {
-    return this.session.kick(playerId);
-  }
-
   /** why: a driver who leaves while choosing locks in the lever they left, so the race keeps moving. */
   private departed(player: RacerPlayer, reason: DepartureReason): void {
     if (reason === "kicked") this.bag = this.bag.filter((id) => id !== player.id);
@@ -241,14 +229,6 @@ export class RacerGame {
   skip(): void {
     if (this.phase === "confidence") this.lockIn();
     else this.session.paced.skip();
-  }
-
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
   }
 
   private beginTurn(index: number): void {
@@ -456,7 +436,7 @@ export const racerMode: ModeEntry<"racer"> = {
     const game = RacerGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.questions.length} question(s)` };
   },
-  pacing: (game) => game,
+  session: (game) => pacedControls(game.session, game),
   teams: () => null,
   results: buildRacerResults,
   handle(game, playerId, msg) {

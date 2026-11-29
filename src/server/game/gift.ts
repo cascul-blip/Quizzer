@@ -90,7 +90,7 @@ export class GiftGame {
   readonly quizId: string;
   readonly title: string;
   private readonly durationMs: number;
-  private readonly session: StreamedSession<GiftPlayer, GiftPhase, Podium<GiftPlayer, GiftPlayer, GiftAwardKey>>;
+  readonly session: StreamedSession<GiftPlayer, GiftPhase, Podium<GiftPlayer, GiftPlayer, GiftAwardKey>>;
 
   private constructor(
     private readonly quiz: Quiz,
@@ -103,6 +103,9 @@ export class GiftGame {
     this.title = quiz.title;
     this.durationMs = minutes * 60_000;
     this.session = new StreamedSession({
+      onDispose: () => {
+        for (const player of this.players.values()) player.bonus = null;
+      },
       questions: quiz.questions,
       shuffleAnswers,
       protect,
@@ -162,16 +165,7 @@ export class GiftGame {
   }
 
   private finishIfReady(): void {
-    if (this.phase === "finishing" && ![...this.players.values()].some((player) => player.bonus)) this.end();
-  }
-
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
-    for (const player of this.players.values()) player.bonus = null;
+    if (this.phase === "finishing" && ![...this.players.values()].some((player) => player.bonus)) this.session.end();
   }
 
   private clearBonus(player: GiftPlayer): void {
@@ -184,18 +178,6 @@ export class GiftGame {
     const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
     this.session.changed();
     return player;
-  }
-
-  byToken(token: unknown): GiftPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(id: string, connected: boolean): void {
-    this.session.setConnected(id, connected);
-  }
-
-  kick(id: string): GiftPlayer | null {
-    return this.session.kick(id);
   }
 
   private departed(player: GiftPlayer, reason: DepartureReason): void {
@@ -364,7 +346,7 @@ export const giftMode: ModeEntry<"gift"> = {
     const game = GiftGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.minutes} min` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: () => null,
   results: buildGiftResults,
   handle(game, playerId, msg) {

@@ -95,7 +95,7 @@ export class SledGame {
   private gapUpdatedAtMs = 0;
   private boostGapSeconds = BOOST_POWER;
   private boostSeq = 0;
-  private readonly session: StreamedSession<SledPlayer, SledPhase, Podium<SledPlayer, SledPlayer, SledAwardKey>>;
+  readonly session: StreamedSession<SledPlayer, SledPhase, Podium<SledPlayer, SledPlayer, SledAwardKey>>;
 
   constructor(quiz: Quiz, opts: SledOptions & { shuffleAnswers?: boolean; protect?: boolean } = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -157,14 +157,6 @@ export class SledGame {
     this.session.start(() => this.startChase());
   }
 
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
-  }
-
   private symbolSlot(ins: Instructor): string {
     return `symbol:${ins.playerId}`;
   }
@@ -209,7 +201,7 @@ export class SledGame {
   private caught(): void {
     this.session.phases.dispose();
     this.storedGapSeconds = 0;
-    this.session.phases.set("caught", CAUGHT_MS, () => this.end());
+    this.session.phases.set("caught", CAUGHT_MS, () => this.session.end());
     this.session.changed();
   }
 
@@ -361,18 +353,6 @@ export class SledGame {
     return p;
   }
 
-  byToken(token: unknown): SledPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): SledPlayer | null {
-    return this.session.kick(playerId);
-  }
-
   private departed(p: SledPlayer, reason: DepartureReason): void {
     if (reason === "away") {
       // why: a seeker whose phone dropped no longer holds the group back.
@@ -522,7 +502,7 @@ export const sledMode: ModeEntry<"sled"> = {
     const game = SledGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s)` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: () => null,
   results: buildSledResults,
   handle(game, playerId, msg) {

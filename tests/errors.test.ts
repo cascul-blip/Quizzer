@@ -140,7 +140,7 @@ describe("own-pace modes", () => {
         }
       }
       expect(game.hostView().errors).toBeNull();
-      game.end();
+      game.session.end();
       expect(game.phase).toBe("podium");
       const want: QuestionError[] = [
         { wrong: expected[0]!, text: "Question 0", answers: ["yes 0"] },

@@ -18,6 +18,7 @@ import type { MemoryGame } from "./memory.ts";
 import type { RacerGame } from "./racer.ts";
 import type { ResultsSheet } from "./results.ts";
 import type { RobotGame } from "./robot.ts";
+import type { BasePlayer } from "./roster.ts";
 import type { SiegeGame } from "./siege.ts";
 import type { SledGame } from "./sled.ts";
 import type { TowerGame } from "./tower.ts";
@@ -66,8 +67,17 @@ export interface StartContext {
   onFinish: (game: LiveGame) => void;
 }
 
-export interface PacedGame {
-  pacing: Pacing;
+/** why: the hub reaches a running game's lifecycle commands through its session, not through the game class. */
+export interface SessionLifecycle {
+  byToken(token: unknown): BasePlayer | null;
+  kick(playerId: string): BasePlayer | null;
+  setConnected(playerId: string, connected: boolean): void;
+  end(): void;
+  dispose(): void;
+}
+
+export interface PacedControls extends SessionLifecycle {
+  readonly pacing: Pacing;
   setPacing(pacing: Pacing): void;
   next(): void;
   skip(): void;
@@ -75,11 +85,26 @@ export interface PacedGame {
 
 type PacedFlag<M extends GameMode> = SharedOf<M>["flags"]["paced"];
 
-type PacingOf<M extends GameMode> = [PacedFlag<M>] extends [true]
-  ? (game: ModeGame[M]) => PacedGame
-  : [PacedFlag<M>] extends [false]
-    ? null
-    : ((game: ModeGame[M]) => PacedGame) | null;
+type SessionOf<M extends GameMode> = (
+  game: ModeGame[M],
+) => [PacedFlag<M>] extends [true] ? PacedControls : [PacedFlag<M>] extends [false] ? SessionLifecycle : PacedControls | SessionLifecycle;
+
+/** why: for paced modes whose pacing commands do more than the session's. */
+export function pacedControls(session: SessionLifecycle, commands: Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">): PacedControls {
+  return {
+    byToken: (token) => session.byToken(token),
+    kick: (playerId) => session.kick(playerId),
+    setConnected: (playerId, connected) => session.setConnected(playerId, connected),
+    end: () => session.end(),
+    dispose: () => session.dispose(),
+    get pacing() {
+      return commands.pacing;
+    },
+    setPacing: (pacing) => commands.setPacing(pacing),
+    next: () => commands.next(),
+    skip: () => commands.skip(),
+  };
+}
 
 export interface FinishContext {
   dataDir: string;
@@ -95,7 +120,7 @@ interface ServerModeEntry<M extends GameMode> {
   readSettings(raw: RawSettings, current: ModeSettingsMap[M]): ModeSettingsMap[M];
   /** why: the hub installs the returned game before activation so synchronous updates reach the new game. */
   start(lobby: LobbyFacts<M>, ctx: StartContext): { game: ModeGame[M]; log: string | null };
-  pacing: PacingOf<M>;
+  session: SessionOf<M>;
   teams(settings: ModeSettingsMap[M]): number | null;
   viewBatch?(game: ModeGame[M], send: () => void): void;
   results(game: ModeGame[M]): ResultsSheet;

@@ -18,7 +18,7 @@ interface StreamedGame {
   playerView(id: string): { question: { seq: number } | null; feedback: unknown } | null;
   answer(id: string, seq: number, option: number): unknown;
   start(): void;
-  end(): void;
+  readonly session: { end(): void };
 }
 
 interface Scenario {
@@ -146,7 +146,7 @@ describe("Streamed question feedback", () => {
       // why: wrong, so no mode moves the player off answering (Cup's safe step, Gift's bonus round).
       answerOnce(scenario, WRONG);
       expect(scenario.game.playerView(scenario.id)!.feedback).not.toBeNull();
-      scenario.game.end();
+      scenario.game.session.end();
       expect(scenario.game.phase).toBe("podium");
       expect(scenario.game.playerView(scenario.id)!.feedback).toBeNull();
       expect(scenario.game.playerView(scenario.id)!.question).toBeNull();

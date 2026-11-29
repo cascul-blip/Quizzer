@@ -67,7 +67,7 @@ const MEMORY_AWARD_VALUES: Record<MemoryAwardKey, (p: MemoryParticipant) => numb
 
 export class MemoryGame {
   readonly runningMode: "memory" = "memory";
-  private readonly session: PacedSession<MemoryParticipant, "turn" | "feedback", MemoryPodium, MemoryGame>;
+  readonly session: PacedSession<MemoryParticipant, "turn" | "feedback", MemoryPodium, MemoryGame>;
   private readonly questions: Question[] = [];
   private readonly boardSize: MemoryBoardSize;
   private readonly board: (number | null)[];
@@ -148,33 +148,9 @@ export class MemoryGame {
     return player;
   }
 
-  byToken(token: unknown): MemoryParticipant | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): MemoryParticipant | null {
-    return this.session.kick(playerId);
-  }
-
   /** why: a kicked turn player passes the turn at once; an away one keeps it until the turn timer runs out. */
   private departed(player: MemoryParticipant, reason: DepartureReason): void {
     if (reason === "kicked" && this.phase === "turn" && this.turn?.playerId === player.id) this.nextTurn();
-  }
-
-  setPacing(pacing: Pacing): void {
-    this.session.setPacing(pacing);
-  }
-
-  next(): void {
-    this.session.paced.next();
-  }
-
-  skip(): void {
-    this.session.paced.skip();
   }
 
   answer(playerId: string, index: number, value: AnswerValue): boolean {
@@ -214,14 +190,6 @@ export class MemoryGame {
     this.session.paced.phases.set("feedback", matched ? MEMORY_MATCH_RESULT_MS : MISS_MS, () => this.afterFeedback());
     this.session.changed();
     return true;
-  }
-
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
   }
 
   private beginQuestion(): void {
@@ -283,7 +251,7 @@ export class MemoryGame {
     if (feedback.matched) {
       for (const position of feedback.positions) this.board[position] = null;
       if (this.board.every((face) => face === null)) {
-        this.end();
+        this.session.end();
         return;
       }
     }

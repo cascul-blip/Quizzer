@@ -2,7 +2,7 @@ import { answerOf } from "../../shared/answer-match.ts";
 import { classicShared } from "../../shared/modes/classic.ts";
 import { buildClassicResults, ClassicGame } from "./classic.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, unhandled } from "./mode-entry.ts";
+import { handoffOptions, pacedControls, unhandled } from "./mode-entry.ts";
 
 export const classicMode: ModeEntry<"classic"> = {
   ...classicShared,
@@ -19,7 +19,7 @@ export const classicMode: ModeEntry<"classic"> = {
     game.adoptPlayers(lobby.players);
     return { game, log: null };
   },
-  pacing: (game) => game,
+  session: (game) => pacedControls(game.session, game),
   viewBatch: (game, send) => game.viewBatch(send),
   teams: () => null,
   results: buildClassicResults,

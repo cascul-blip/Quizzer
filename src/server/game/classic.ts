@@ -55,7 +55,7 @@ export class ClassicGame {
   readonly runningMode = "classic" as const;
 
   private readonly source: Question[];
-  private readonly session: PacedSession<Player, "lobby" | "leaderboard", Podium<Player, Player, never>, ClassicGame>;
+  readonly session: PacedSession<Player, "lobby" | "leaderboard", Podium<Player, Player, never>, ClassicGame>;
   private batch: { ranked?: (Player & { rank: number })[]; rankById?: Map<string, number> } | null = null;
 
   constructor(quiz: Quiz, opts: GameOptions = {}) {
@@ -126,10 +126,6 @@ export class ClassicGame {
     this.session.adoptPlayers(players, newPlayer);
   }
 
-  byToken(token: unknown): Player | null {
-    return this.session.byToken(token);
-  }
-
   setAvatar(playerId: string, avatar: unknown, accessory: unknown): void {
     const p = this.players.get(playerId);
     if (!p) return;
@@ -138,14 +134,6 @@ export class ClassicGame {
     if (!choice) throw new GameError("Unknown avatar");
     p.avatar = choice;
     this.session.changed();
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): Player | null {
-    return this.session.kick(playerId);
   }
 
   answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {
@@ -197,14 +185,6 @@ export class ClassicGame {
 
   skip(): void {
     this.session.paced.skip();
-  }
-
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
   }
 
   private enterIntro(index: number): void {

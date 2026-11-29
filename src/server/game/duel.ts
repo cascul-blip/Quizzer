@@ -88,7 +88,7 @@ export class DuelGame {
   } | null = null;
 
   private readonly source: Question[];
-  private readonly session: PacedSession<DuelPlayer, never, Podium<DuelPlayer, DuelPlayer, DuelAwardKey>, DuelGame>;
+  readonly session: PacedSession<DuelPlayer, never, Podium<DuelPlayer, DuelPlayer, DuelAwardKey>, DuelGame>;
 
   constructor(quiz: Quiz, settings: DuelGameSettings, opts: DuelOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -200,20 +200,7 @@ export class DuelGame {
     return player;
   }
 
-  byToken(token: unknown): DuelPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  /** why: away players keep their place and count as no answer. */
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  /** why: the ladder closes up; an arena left with one duelist ends in "stay". */
-  kick(playerId: string): DuelPlayer | null {
-    return this.session.kick(playerId);
-  }
-
+  /** why: away players keep their place and count as no answer; on a kick the ladder closes up, and an arena left with one duelist ends in "stay". */
   private departed(player: DuelPlayer, reason: DepartureReason): void {
     if (reason !== "kicked") return;
     this.ladder = this.ladder.filter((id) => id !== player.id);
@@ -233,26 +220,6 @@ export class DuelGame {
       this.ladder = shuffle([...this.players.keys()], this.session.rng);
       this.beginRound(0);
     });
-  }
-
-  setPacing(pacing: Pacing): void {
-    this.session.setPacing(pacing);
-  }
-
-  next(): void {
-    this.session.paced.next();
-  }
-
-  skip(): void {
-    this.session.paced.skip();
-  }
-
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
   }
 
   private beginRound(index: number): void {
@@ -553,7 +520,7 @@ export const duelMode: ModeEntry<"duel"> = {
     const game = DuelGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.rounds} round(s)` };
   },
-  pacing: (game) => game,
+  session: (game) => game.session,
   viewBatch: (game, send) => game.viewBatch(send),
   teams: () => null,
   results: buildDuelResults,

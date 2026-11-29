@@ -64,9 +64,9 @@ describe("Gift Grab", () => {
       expect(game.tap(first.id, bonus.round, item.id)).toBe(true);
       expect(game.tap(first.id, bonus.round, item.id)).toBe(false);
       expect(game.playerView(next.id)).toMatchObject({ score: 0, bonus: { hits: [] } });
-      game.setConnected(first.id, false);
-      expect(game.byToken(first.token)?.id).toBe(first.id);
-      game.setConnected(first.id, true);
+      game.session.setConnected(first.id, false);
+      expect(game.session.byToken(first.token)?.id).toBe(first.id);
+      game.session.setConnected(first.id, true);
       expect(game.playerView(first.id)).toMatchObject({ score: 10, bonus: { hits: [{ item: item.id, delta: 10 }] } });
       const last = bonus.items.at(-1)!;
       expect(last.from).toBeGreaterThan(13_000);

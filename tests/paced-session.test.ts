@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { pacedControls } from "../src/server/game/mode-entry.ts";
 import type { PacedAnswer } from "../src/server/game/paced-round.ts";
 import { PacedSession } from "../src/server/game/paced-session.ts";
 import type { BasePlayer } from "../src/server/game/roster.ts";
@@ -298,6 +299,60 @@ describe("Paced session", () => {
     session.setConnected("nobody", false);
     expect(calls.change).toBe(0);
     expect(departures).toEqual([]);
+  });
+
+  test("byToken resolves a joined player and nothing for an unknown token", () => {
+    const { join, session } = setup();
+    const ann = join("Ann");
+    expect(session.byToken(ann.token)).toBe(ann);
+    expect(session.byToken("nope")).toBeNull();
+  });
+
+  test("next walks intro, open, reveal and on to the next intro", () => {
+    const { join, start, session } = setup();
+    join("Ann");
+    start();
+    const phases = [session.phase];
+    for (let i = 0; i < 3; i++) {
+      session.next();
+      phases.push(session.phase);
+    }
+    expect(phases).toEqual(["intro", "open", "reveal", "intro"]);
+    expect(session.paced.qIndex).toBe(1);
+  });
+
+  test("skip opens and closes the question but does not move on from the reveal", () => {
+    const { join, start, session } = setup();
+    join("Ann");
+    start();
+    session.skip();
+    expect(session.phase).toBe("open");
+    session.skip();
+    expect(session.phase).toBe("reveal");
+    session.skip();
+    expect(session.phase).toBe("reveal");
+  });
+
+  test("pacedControls sends lifecycle commands to the session and pacing commands to the mode", () => {
+    const { join, session } = setup();
+    const ann = join("Ann");
+    const calls: string[] = [];
+    const controls = pacedControls(session, {
+      pacing: "auto",
+      setPacing: (pacing) => calls.push(`setPacing ${pacing}`),
+      next: () => calls.push("next"),
+      skip: () => calls.push("skip"),
+    });
+    controls.setPacing("manual");
+    controls.next();
+    controls.skip();
+    expect(calls).toEqual(["setPacing manual", "next", "skip"]);
+    expect(controls.pacing).toBe("auto");
+    expect(controls.byToken(ann.token)).toBe(ann);
+    expect(controls.kick(ann.id)).toBe(ann);
+    expect(session.players.size).toBe(0);
+    controls.end();
+    expect(session.phase).toBe("podium");
   });
 
   test("set pacing applies at once and broadcasts once", () => {

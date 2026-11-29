@@ -93,7 +93,7 @@ export class CupGame {
   reveal: Reveal | null = null;
   private reveals = 0;
 
-  private readonly session: StreamedSession<CupPlayer, CupPhase, Podium<CupPlayer, CupPlayer, CupAwardKey>>;
+  readonly session: StreamedSession<CupPlayer, CupPhase, Podium<CupPlayer, CupPlayer, CupAwardKey>>;
 
   constructor(quiz: Quiz, settings: CupGameSettings, opts: CupOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -291,30 +291,10 @@ export class CupGame {
     return this.players.size <= 1 ? alive === 0 : alive <= 1;
   }
 
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
-  }
-
   join(rawNickname: unknown, avatar?: AvatarChoice | null): CupPlayer {
     const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
     this.session.changed();
     return player;
-  }
-
-  byToken(token: unknown): CupPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): CupPlayer | null {
-    return this.session.kick(playerId);
   }
 
   private departed(p: CupPlayer, reason: DepartureReason): void {
@@ -538,7 +518,7 @@ export const cupMode: ModeEntry<"cup"> = {
     const game = CupGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s)` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: () => null,
   results: buildCupResults,
   handle(game, playerId, msg) {

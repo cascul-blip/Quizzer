@@ -12,7 +12,7 @@ import { entryOf, MODES } from "./game/modes.ts";
 import { dispatchPhoneMessage } from "./game/phone-message-dispatch.ts";
 import { saveResults } from "./game/results.ts";
 import type { HandoffAction, HostCommandContext } from "./host-commands.ts";
-import { applyHostCommand } from "./host-commands.ts";
+import { applyHostCommand, lifecycleOf } from "./host-commands.ts";
 import { JoinInformation } from "./join-info.ts";
 import type { LanAddress } from "./network.ts";
 import { PhoneAttachments } from "./phone-attachments.ts";
@@ -48,7 +48,9 @@ export class GameHub {
   lastResults: LastResults | null = null;
   readonly serverId = crypto.randomUUID();
 
-  private readonly phoneAttachments = new PhoneAttachments<WS>((id, connected) => this.game?.setConnected(id, connected));
+  private readonly phoneAttachments = new PhoneAttachments<WS>((id, connected) => {
+    if (this.game) lifecycleOf(this.game).setConnected(id, connected);
+  });
   readonly join: JoinInformation;
   private imagesToPreload: string[] = [];
   private readonly views: ViewDelivery<WS>;
@@ -160,7 +162,7 @@ export class GameHub {
         return;
       }
       case "resume": {
-        const p = this.game?.byToken(msg.token);
+        const p = this.game ? lifecycleOf(this.game).byToken(msg.token) : null;
         if (!p) {
           this.views.send(ws, { type: "resumeFailed" });
           return this.views.refresh(ws);
@@ -222,7 +224,7 @@ export class GameHub {
         activate(game);
       } catch (error) {
         this.game = lobby;
-        game.dispose();
+        entryOf(game).session(game).dispose();
         throw error;
       }
       if (log) this.log(log);
@@ -232,7 +234,7 @@ export class GameHub {
     if (action.type === "start") {
       installAndActivate(lobby.choices.mode, (game) => game.start(action.pacing));
     } else {
-      installAndActivate("classic", (game) => game[action.type]());
+      installAndActivate("classic", (game) => (action.type === "next" ? game.next() : MODES.classic.session(game).end()));
     }
   }
 
@@ -240,7 +242,7 @@ export class GameHub {
     this.views.cancelPending();
     if (!this.game) return;
     this.previousLobbyChoices = this.game.choices;
-    this.game.dispose();
+    lifecycleOf(this.game).dispose();
     this.game = null;
     this.phoneAttachments.detachAll();
     this.views.refreshOnNextUpdate();

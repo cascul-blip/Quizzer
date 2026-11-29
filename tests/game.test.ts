@@ -33,8 +33,8 @@ describe("joining", () => {
   test("resume by token", () => {
     const { game } = setup();
     const p = game.join("A");
-    expect(game.byToken(p.token)?.id).toBe(p.id);
-    expect(game.byToken("nope")).toBeNull();
+    expect(game.session.byToken(p.token)?.id).toBe(p.id);
+    expect(game.session.byToken("nope")).toBeNull();
   });
 });
 
@@ -71,7 +71,7 @@ describe("question flow", () => {
     toOpen(game, clock);
     game.answer(a.id, 0, 1);
     expect(game.phase).toBe("open");
-    game.setConnected(b.id, false);
+    game.session.setConnected(b.id, false);
     expect(game.phase).toBe("reveal");
   });
 
@@ -193,7 +193,7 @@ describe("question flow", () => {
     game.start();
     toOpen(game, clock);
     game.answer(a.id, 0, 1);
-    game.end();
+    game.session.end();
     expect(game.phase).toBe("podium");
     expect(a.score).toBeGreaterThan(0);
     expect(finished()).toBe(1);
@@ -210,7 +210,7 @@ describe("question flow", () => {
     toOpen(game, clock);
     game.answer(b.id, 0, 1);
     changes = 0;
-    game.setConnected(a.id, false);
+    game.session.setConnected(a.id, false);
     expect(game.phase).toBe("reveal");
     expect(changes).toBe(1);
   });
@@ -218,9 +218,9 @@ describe("question flow", () => {
   test("kick removes the player and invalidates their token", () => {
     const { game } = setup();
     const a = game.join("A");
-    game.kick(a.id);
+    game.session.kick(a.id);
     expect(game.players.size).toBe(0);
-    expect(game.byToken(a.token)).toBeNull();
+    expect(game.session.byToken(a.token)).toBeNull();
     expect(game.join("A").nickname).toBe("A");
   });
 });

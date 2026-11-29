@@ -106,7 +106,7 @@ export class FightGame {
   private eventSeq = 0;
   private repairSeq = 0;
 
-  private readonly session: StreamedSession<FightPlayer, FightPhase, Podium<FightTeam, FightPlayer, FightAwardKey>>;
+  readonly session: StreamedSession<FightPlayer, FightPhase, Podium<FightTeam, FightPlayer, FightAwardKey>>;
 
   constructor(quiz: Quiz, settings: FightGameSettings, opts: FightOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -116,6 +116,9 @@ export class FightGame {
     this.questions = quiz.questions;
     this.teams = Array.from({ length: TEAM_COUNT }, (_, i) => ({ ...teamInfo(i), damage: 0 }));
     this.session = new StreamedSession({
+      onEnd: () => {
+        this.outcome ??= this.judge();
+      },
       questions: quiz.questions,
       shuffleAnswers: settings.shuffleAnswers,
       protect: settings.protect,
@@ -184,16 +187,6 @@ export class FightGame {
     this.session.changed();
   }
 
-  end(): void {
-    if (this.session.finished) return;
-    this.outcome ??= this.judge();
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
-  }
-
   private collapse(destroyed: number): void {
     this.outcome = { winner: this.teams.find((t) => t.index !== destroyed)!.index, reason: "destroyed" };
     for (const p of this.players.values()) this.clearPlayerTimer(p);
@@ -228,18 +221,6 @@ export class FightGame {
     const sizes = this.teams.map(() => 0);
     for (const p of this.players.values()) sizes[p.team]!++;
     return sizes.indexOf(Math.min(...sizes));
-  }
-
-  byToken(token: unknown): FightPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): FightPlayer | null {
-    return this.session.kick(playerId);
   }
 
   private departed(p: FightPlayer, reason: DepartureReason): void {
@@ -527,7 +508,7 @@ export const fightMode: ModeEntry<"fight"> = {
     const game = FightGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.hill} hill` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: () => 2,
   results: buildFightResults,
   handle(game, playerId, msg) {

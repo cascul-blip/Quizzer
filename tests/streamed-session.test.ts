@@ -15,7 +15,13 @@ type Departed = (session: StreamedSession<TestPlayer, Phase>, player: TestPlayer
 
 const COUNTDOWN_MS = 3000;
 
-function setup({ minutes = 1 as number | null, onActivity = true, onDeparted = undefined as Departed | undefined } = {}) {
+function setup({
+  minutes = 1 as number | null,
+  onActivity = true,
+  onDeparted = undefined as Departed | undefined,
+  onEnd = undefined as (() => void) | undefined,
+  onDispose = undefined as (() => void) | undefined,
+} = {}) {
   const departures: string[] = [];
   const clock = new FakeClock();
   const calls = { change: 0, activity: 0, finish: 0, podium: 0 };
@@ -36,6 +42,8 @@ function setup({ minutes = 1 as number | null, onActivity = true, onDeparted = u
       },
       empty: () => ({}),
     },
+    onEnd,
+    onDispose,
     onDeparted: (player, reason) => {
       departures.push(`${player.nickname} ${reason}`);
       onDeparted?.(session, player, reason);
@@ -154,6 +162,35 @@ describe("Streamed session", () => {
     session.kick(ann.id);
     expect(departures).toEqual(["Ann kicked", "Bob kicked"]);
     expect(calls.change).toBe(1);
+  });
+
+  test("byToken resolves a joined player and nothing for an unknown token", () => {
+    const { join, session } = setup();
+    const ann = join("Ann");
+    expect(session.byToken(ann.token)).toBe(ann);
+    expect(session.byToken("nope")).toBeNull();
+  });
+
+  test("end runs the onEnd hook once before the podium, and not after the game has finished", () => {
+    const seen: string[] = [];
+    const { join, start, session } = setup({ onEnd: () => seen.push(session.phase) });
+    join("Ann");
+    start();
+    session.end();
+    session.end();
+    expect(seen).toEqual(["countdown"]);
+    expect(session.phase).toBe("podium");
+  });
+
+  test("dispose runs the onDispose hook and cancels the countdown", () => {
+    let disposed = 0;
+    const { join, start, session, clock } = setup({ onDispose: () => disposed++ });
+    join("Ann");
+    start();
+    session.dispose();
+    clock.advance(COUNTDOWN_MS);
+    expect(disposed).toBe(1);
+    expect(session.phase).toBe("countdown");
   });
 
   test("refuses a second start", () => {
@@ -315,7 +352,7 @@ describe("Late join and kick broadcast once", () => {
     });
     const cat = game.join("Cat");
     expect(changes()).toBe(1);
-    game.kick(cat.id);
+    game.session.kick(cat.id);
     expect(changes()).toBe(2);
   });
 
@@ -326,7 +363,7 @@ describe("Late join and kick broadcast once", () => {
     });
     const cat = game.join("Cat");
     expect(changes()).toBe(1);
-    game.kick(cat.id);
+    game.session.kick(cat.id);
     expect(changes()).toBe(2);
   });
 });

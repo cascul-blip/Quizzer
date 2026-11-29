@@ -127,7 +127,7 @@ export class SiegeGame {
   private finishedResult: SiegeResult | null = null;
 
   private readonly onTick: () => void;
-  private readonly session: StreamedSession<SiegePlayer, SiegePhase, Podium<SiegePlayer, SiegePlayer, SiegeAwardKey>>;
+  readonly session: StreamedSession<SiegePlayer, SiegePhase, Podium<SiegePlayer, SiegePlayer, SiegeAwardKey>>;
 
   private defenderName(type: SiegeDefenderType): string {
     return siegeDefenderPhrase(type, this.settings.theme);
@@ -141,6 +141,12 @@ export class SiegeGame {
     this.settings = settings;
     this.previousRecord = opts.record ?? null;
     this.session = new StreamedSession({
+      onEnd: () => {
+        if (this.outcome) return;
+        this.closePeriod();
+        this.outcome = "ended";
+      },
+      onDispose: () => this.stopBattle(),
       questions: quiz.questions,
       shuffleAnswers: settings.shuffleAnswers,
       protect: settings.protect,
@@ -376,15 +382,6 @@ export class SiegeGame {
     this.session.changed();
   }
 
-  end(): void {
-    if (this.session.finished) return;
-    if (!this.outcome) {
-      this.closePeriod();
-      this.outcome = "ended";
-    }
-    this.session.end();
-  }
-
   private closePeriod(): void {
     this.recordBattle();
     const log = this.waveLog[this.waveLog.length - 1];
@@ -400,27 +397,10 @@ export class SiegeGame {
     for (const p of this.players.values()) p.mapOpen = false;
   }
 
-  dispose(): void {
-    this.session.dispose();
-    this.stopBattle();
-  }
-
   join(rawNickname: unknown, avatar?: AvatarChoice | null): SiegePlayer {
     const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
     this.session.changed();
     return player;
-  }
-
-  byToken(token: unknown): SiegePlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): SiegePlayer | null {
-    return this.session.kick(playerId);
   }
 
   /** why: the player's defenders stay on the board; a kicked player's unspent gold goes with them, kept for the results. */
@@ -632,7 +612,7 @@ export const siegeMode: ModeEntry<"siege"> = {
     const waves = game.settings.waves;
     return { game, log: `${this.name} started with ${game.players.size} player(s), ${waves === "endless" ? "Endless" : `${waves} waves`}` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: () => null,
   results: buildSiegeResults,
   finished(game, ctx) {

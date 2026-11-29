@@ -15,7 +15,7 @@ export const memoryMode: ModeEntry<"memory"> = {
     const game = new MemoryGame(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s)` };
   },
-  pacing: (game) => game,
+  session: (game) => game.session,
   teams: () => null,
   results: (game) =>
     sheet(

@@ -426,7 +426,7 @@ describe("results", () => {
     const a = byName(game, "A");
     for (let i = 0; i < 2; i++) answer(game, clock, a, false);
     expect(game.answer(a.id, game.playerView(a.id)!.question!.seq, 1)).toBe(true);
-    expect(game.kick(a.id)?.nickname).toBe("A");
+    expect(game.session.kick(a.id)?.nickname).toBe("A");
     clock.advance(LAND_EMPTY_MS + FEEDBACK_MS);
     expect(game.players.has(a.id)).toBe(false);
   });
