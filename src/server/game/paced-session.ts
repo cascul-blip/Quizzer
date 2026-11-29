@@ -16,6 +16,8 @@ interface HubCallbacks<G> {
   onFinish?: (game: G) => void;
 }
 
+export type DepartureReason = "kicked" | "away";
+
 interface PacedSessionOptions<P, Extra extends string, T, G> {
   game: G;
   clock?: Clock;
@@ -32,6 +34,8 @@ interface PacedSessionOptions<P, Extra extends string, T, G> {
   advance: () => void;
   cleanup?: () => void;
   podium?: { build: () => T; empty: () => T };
+  /** why: the mode's own cleanup when a player is kicked or goes away; the session broadcasts once afterwards. */
+  onDeparted?: (player: P, reason: DepartureReason) => void;
   hub: HubCallbacks<G>;
 }
 
@@ -43,14 +47,21 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   private readonly gameFinish: GameFinish<PacedPhase | Extra | "podium", T>;
   private readonly onChange: () => void;
   private readonly onActivity: (playerId: string) => void;
+  private readonly onDeparted: (player: P, reason: DepartureReason) => void;
   private started = false;
+  /** why: while a Departure runs, change broadcasts from any part are held back and sent once at its end. */
+  private departing = false;
 
   constructor(opts: PacedSessionOptions<P, Extra, T, G>) {
     this.clock = opts.clock ?? realClock;
     this.rng = opts.rng ?? Math.random;
-    const onChange = opts.hub.onChange ?? (() => {});
+    const hubChange = opts.hub.onChange ?? (() => {});
+    const onChange = () => {
+      if (!this.departing) hubChange();
+    };
     this.onChange = onChange;
     this.onActivity = opts.hub.onActivity ?? (() => onChange());
+    this.onDeparted = opts.onDeparted ?? (() => {});
     const asked = opts.asked;
     const onFinish = opts.hub.onFinish;
     this.paced = new PacedRound<Extra | "podium">(this.clock, {
@@ -107,26 +118,33 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     return this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), newPlayer);
   }
 
-  removePlayer(playerId: string): P | null {
-    return this.roster.remove(playerId);
-  }
-
   byToken(token: unknown): P | null {
     return this.roster.byToken(token);
   }
 
+  kick(playerId: string): P | null {
+    const player = this.roster.remove(playerId);
+    if (player) this.depart(player, "kicked");
+    return player;
+  }
+
   setConnected(playerId: string, connected: boolean): void {
-    if (!this.roster.setConnected(playerId, connected)) return;
+    const player = this.roster.setConnected(playerId, connected);
+    if (!player) return;
     if (connected) this.onChange();
-    else this.playerLeft();
+    else this.depart(player, "away");
   }
 
-  markDisconnectedQuietly(playerId: string): boolean {
-    return this.roster.setConnected(playerId, false) !== null;
-  }
-
-  playerLeft(): void {
-    if (!this.paced.closeIfAllAnswered()) this.onChange();
+  private depart(player: P, reason: DepartureReason): void {
+    const outer = this.departing;
+    this.departing = true;
+    try {
+      this.onDeparted(player, reason);
+      this.paced.closeIfAllAnswered();
+    } finally {
+      this.departing = outer;
+    }
+    this.onChange();
   }
 
   answered(playerId: string): void {

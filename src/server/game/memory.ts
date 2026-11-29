@@ -15,6 +15,7 @@ import type { Clock } from "./common.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
+import type { DepartureReason } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
@@ -97,6 +98,7 @@ export class MemoryGame {
         this.feedback = null;
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(memoryShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: options.onChange, onActivity: options.onActivity, onFinish: options.onFinish },
     });
     this.boardSize = lobby.settings.boardSize;
@@ -156,11 +158,12 @@ export class MemoryGame {
   }
 
   kick(playerId: string): MemoryParticipant | null {
-    const player = this.session.removePlayer(playerId);
-    if (!player) return null;
-    if (this.phase === "turn" && this.turn?.playerId === playerId) this.nextTurn();
-    else this.session.playerLeft();
-    return player;
+    return this.session.kick(playerId);
+  }
+
+  /** why: a kicked turn player passes the turn at once; an away one keeps it until the turn timer runs out. */
+  private departed(player: MemoryParticipant, reason: DepartureReason): void {
+    if (reason === "kicked" && this.phase === "turn" && this.turn?.playerId === player.id) this.nextTurn();
   }
 
   setPacing(pacing: Pacing): void {

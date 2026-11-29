@@ -145,10 +145,7 @@ export class ClassicGame {
   }
 
   kick(playerId: string): Player | null {
-    const p = this.session.removePlayer(playerId);
-    if (!p) return null;
-    this.session.playerLeft();
-    return p;
+    return this.session.kick(playerId);
   }
 
   answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {

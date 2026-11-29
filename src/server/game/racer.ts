@@ -17,6 +17,7 @@ import type { ModeEntry } from "./mode-entry.ts";
 import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
+import type { DepartureReason } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
@@ -98,6 +99,7 @@ export class RacerGame {
         this.confidence = null;
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(racerShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: opts.onFinish },
     });
     this.questions = preparePlayOrder(quiz.questions, settings.shuffle, this.session.rng);
@@ -161,21 +163,17 @@ export class RacerGame {
   }
 
   setConnected(playerId: string, connected: boolean): void {
-    if (!connected && this.isChoosing(playerId)) {
-      if (this.session.markDisconnectedQuietly(playerId)) this.lockIn();
-    } else {
-      this.session.setConnected(playerId, connected);
-    }
+    this.session.setConnected(playerId, connected);
   }
 
   kick(playerId: string): RacerPlayer | null {
-    const choosing = this.isChoosing(playerId);
-    const p = this.session.removePlayer(playerId);
-    if (!p) return null;
-    this.bag = this.bag.filter((id) => id !== playerId);
-    if (choosing) this.lockIn();
-    else this.session.playerLeft();
-    return p;
+    return this.session.kick(playerId);
+  }
+
+  /** why: a driver who leaves while choosing locks in the lever they left, so the race keeps moving. */
+  private departed(player: RacerPlayer, reason: DepartureReason): void {
+    if (reason === "kicked") this.bag = this.bag.filter((id) => id !== player.id);
+    if (this.isChoosing(player.id)) this.lockIn();
   }
 
   private isChoosing(playerId: string): boolean {

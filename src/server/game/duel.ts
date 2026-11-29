@@ -26,6 +26,7 @@ import type { ModeEntry } from "./mode-entry.ts";
 import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
+import type { DepartureReason } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
@@ -110,6 +111,7 @@ export class DuelGame {
         this.arenas = [];
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(duelShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: opts.onFinish },
     });
     const rounds = settings.rounds ?? DUEL_DEFAULT_ROUNDS;
@@ -210,12 +212,13 @@ export class DuelGame {
 
   /** why: the ladder closes up; an arena left with one duelist ends in "stay". */
   kick(playerId: string): DuelPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (!p) return null;
-    this.ladder = this.ladder.filter((id) => id !== playerId);
-    this.arenas = this.arenas.map((a) => a.filter((id) => id !== playerId)).filter((a) => a.length > 0);
-    this.session.playerLeft();
-    return p;
+    return this.session.kick(playerId);
+  }
+
+  private departed(player: DuelPlayer, reason: DepartureReason): void {
+    if (reason !== "kicked") return;
+    this.ladder = this.ladder.filter((id) => id !== player.id);
+    this.arenas = this.arenas.map((a) => a.filter((id) => id !== player.id)).filter((a) => a.length > 0);
   }
 
   answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {

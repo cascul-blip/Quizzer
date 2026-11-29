@@ -79,8 +79,12 @@ _Avoid_: stage frame, host shell
 The projector frame the paced modes share: topbar, pacing controls, End game with its confirm, next and skip shortcuts, fullscreen key, start and fanfare sounds on phase change, and the swap to the Podium screen. The mode supplies its phase screens and podium, and can set its own start phases. The paced counterpart of the Streamed stage.
 _Avoid_: paced header, paced shell
 
+**Departure**:
+A player leaving a running game, either kicked by the host or away because their phone dropped. The session owns it: it updates the Roster, calls the mode's departure hook with the reason, and sends one broadcast. A reconnect is not a Departure.
+_Avoid_: drop-out
+
 **Paced session**:
-The paced counterpart of the Streamed session: the parts every paced game mode assembles, built together: Roster, Paced question round (with its Phase timer), Game finish, the start guard and the hub callbacks. It ends a game by settling and revealing an open question first, and broadcasts once per disconnect, answer or pacing change. The mode still owns its join, kick, answer and next.
+The paced counterpart of the Streamed session: the parts every paced game mode assembles, built together: Roster, Paced question round (with its Phase timer), Game finish, the start guard and the hub callbacks. It ends a game by settling and revealing an open question first, and broadcasts once per Departure, reconnect, answer or pacing change. It owns kick and disconnect: it updates the Roster, calls the mode's departure hook, closes an open question once every connected player has answered, and holds back every other broadcast until the Departure ends. The mode still owns its join, answer and its pacing commands (set pacing, next, skip).
 _Avoid_: base game, mode lifecycle
 
 **Streamed question**:

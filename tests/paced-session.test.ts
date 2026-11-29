@@ -6,11 +6,14 @@ import { FakeClock, sampleQuiz } from "./helpers.ts";
 
 type TestPlayer = BasePlayer & { answers: (PacedAnswer | undefined)[] };
 
-function setup() {
+type Departed = (session: PacedSession<TestPlayer, never, string[]>, player: TestPlayer, reason: "kicked" | "away") => void;
+
+function setup(onDeparted?: Departed) {
   const clock = new FakeClock();
   const calls = { change: 0, activity: 0, finish: 0 };
   const events: string[] = [];
   const seen: string[] = [];
+  const departures: string[] = [];
   const questions = sampleQuiz().questions;
   const session: PacedSession<TestPlayer, never, string[]> = new PacedSession<TestPlayer, never, string[]>({
     game: null,
@@ -24,6 +27,10 @@ function setup() {
     advance: () => session.paced.intro(session.paced.qIndex + 1),
     cleanup: () => events.push("cleanup"),
     podium: { build: () => [...events], empty: () => [] },
+    onDeparted: (player, reason) => {
+      departures.push(`${player.nickname} ${reason}`);
+      onDeparted?.(session, player, reason);
+    },
     hub: {
       onChange: () => {
         calls.change++;
@@ -43,7 +50,7 @@ function setup() {
     if (!session.paced.take(p, session.paced.qIndex, 0, (a) => a)) throw new Error("refused");
     session.answered(p.id);
   };
-  return { clock, calls, events, seen, session, join, start, open, answer };
+  return { clock, calls, events, seen, departures, session, join, start, open, answer };
 }
 
 describe("Paced session", () => {
@@ -74,19 +81,6 @@ describe("Paced session", () => {
     ).toThrow("boom");
     start();
     expect(session.phase).toBe("intro");
-  });
-
-  test("a quiet disconnect marks the player without broadcasting", () => {
-    const { join, open, session, calls } = setup();
-    const ann = join("Ann");
-    join("Bob");
-    open();
-    calls.change = 0;
-    expect(session.markDisconnectedQuietly(ann.id)).toBe(true);
-    expect(ann.connected).toBe(false);
-    expect(calls.change).toBe(0);
-    expect(session.markDisconnectedQuietly(ann.id)).toBe(false);
-    expect(session.markDisconnectedQuietly("nobody")).toBe(false);
   });
 
   test("refuses to start with no players", () => {
@@ -128,13 +122,14 @@ describe("Paced session", () => {
   });
 
   test("a disconnect broadcasts once", () => {
-    const { join, open, session, calls } = setup();
+    const { join, open, session, calls, departures } = setup();
     const ann = join("Ann");
     join("Bob");
     open();
     calls.change = 0;
     session.setConnected(ann.id, false);
     expect(calls.change).toBe(1);
+    expect(departures).toEqual(["Ann away"]);
     expect(session.phase).toBe("open");
     session.setConnected(ann.id, false);
     expect(calls.change).toBe(1);
@@ -178,27 +173,131 @@ describe("Paced session", () => {
     expect(calls.change).toBe(1);
   });
 
-  test("a reconnect broadcasts once", () => {
-    const { join, session, calls } = setup();
+  test("a reconnect broadcasts once without calling the departure hook", () => {
+    const { join, session, calls, departures } = setup();
     const ann = join("Ann");
     session.setConnected(ann.id, false);
     calls.change = 0;
+    departures.length = 0;
     session.setConnected(ann.id, true);
     expect(calls.change).toBe(1);
+    expect(departures).toEqual([]);
   });
 
-  test("removing the last unanswered player closes the question early, broadcasting once", () => {
-    const { join, open, session, calls, answer } = setup();
+  test("kicking the last unanswered player closes the question early, broadcasting once", () => {
+    const { join, open, session, calls, answer, departures } = setup();
     const ann = join("Ann");
     const bob = join("Bob");
     open();
     answer(ann);
     calls.change = 0;
-    session.removePlayer(bob.id);
-    expect(calls.change).toBe(0);
-    session.playerLeft();
+    expect(session.kick(bob.id)).toBe(bob);
+    expect(session.players.has(bob.id)).toBe(false);
+    expect(departures).toEqual(["Bob kicked"]);
     expect(session.phase).toBe("reveal");
     expect(calls.change).toBe(1);
+  });
+
+  test("kicking an unknown player does nothing", () => {
+    const { join, open, session, calls, departures } = setup();
+    join("Ann");
+    open();
+    calls.change = 0;
+    expect(session.kick("nobody")).toBeNull();
+    expect(departures).toEqual([]);
+    expect(calls.change).toBe(0);
+  });
+
+  test("a departure broadcasts once even when the hook moves the game on", () => {
+    const { join, open, session, calls, seen } = setup((s) => {
+      s.changed();
+      s.paced.close();
+      s.changed();
+    });
+    const ann = join("Ann");
+    join("Bob");
+    open();
+    calls.change = 0;
+    seen.length = 0;
+    session.kick(ann.id);
+    expect(seen).toEqual(["reveal"]);
+    expect(calls.change).toBe(1);
+  });
+
+  test("a departure that ends the game broadcasts once", () => {
+    const { join, open, session, calls } = setup((s) => s.end());
+    const ann = join("Ann");
+    join("Bob");
+    open();
+    calls.change = 0;
+    session.kick(ann.id);
+    expect(session.phase).toBe("podium");
+    expect(calls.change).toBe(1);
+    expect(calls.finish).toBe(1);
+  });
+
+  test("a departure outside the open phase leaves the phase alone", () => {
+    const { join, start, session, calls, departures } = setup();
+    const ann = join("Ann");
+    const bob = join("Bob");
+    start();
+    calls.change = 0;
+    session.kick(ann.id);
+    session.setConnected(bob.id, false);
+    expect(session.phase).toBe("intro");
+    expect(departures).toEqual(["Ann kicked", "Bob away"]);
+    expect(calls.change).toBe(2);
+  });
+
+  test("a departure whose hook kicks another player still broadcasts once", () => {
+    const { join, open, session, calls, departures } = setup((s, player) => {
+      const other = [...s.players.values()].find((p) => p.nickname === "Bob");
+      if (player.nickname === "Ann" && other) s.kick(other.id);
+    });
+    const ann = join("Ann");
+    join("Bob");
+    join("Cy");
+    open();
+    calls.change = 0;
+    session.kick(ann.id);
+    expect(departures).toEqual(["Ann kicked", "Bob kicked"]);
+    expect(calls.change).toBe(1);
+  });
+
+  test("a departure before the start broadcasts once and stays before the start", () => {
+    const { join, session, calls, departures } = setup();
+    const ann = join("Ann");
+    const bob = join("Bob");
+    calls.change = 0;
+    session.kick(ann.id);
+    session.setConnected(bob.id, false);
+    expect(session.phase).toBe("intro");
+    expect(departures).toEqual(["Ann kicked", "Bob away"]);
+    expect(calls.change).toBe(2);
+  });
+
+  test("a departure after the end broadcasts once and stays on the podium", () => {
+    const { join, open, session, calls } = setup();
+    const ann = join("Ann");
+    const bob = join("Bob");
+    open();
+    session.end();
+    calls.change = 0;
+    session.kick(ann.id);
+    session.setConnected(bob.id, false);
+    expect(session.phase).toBe("podium");
+    expect(calls.finish).toBe(1);
+    expect(calls.change).toBe(2);
+  });
+
+  test("an unchanged setConnected does nothing", () => {
+    const { join, session, calls, departures } = setup();
+    const ann = join("Ann");
+    calls.change = 0;
+    session.setConnected(ann.id, true);
+    session.setConnected("nobody", false);
+    expect(calls.change).toBe(0);
+    expect(departures).toEqual([]);
   });
 
   test("set pacing applies at once and broadcasts once", () => {
