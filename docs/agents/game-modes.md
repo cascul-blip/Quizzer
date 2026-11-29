@@ -79,6 +79,10 @@ The preview pages in `scripts/*-preview/` and `scripts/winter-art/` import the m
 
 To remove a mode, delete it from each of these places, then run `bun run typecheck`, which lists any references left.
 
+# Behaviour every mode shares
+
+When every mode's host or phone screen must offer the same thing, assert it in the loops that cover all modes (`tests/podium-screens.test.tsx`, `tests/streamed-modes.test.tsx`), not in one mode's test. A mode that drifts then fails the loop. Shared screen code goes in a shared module; `scripts/check-mode-imports.ts` fails when one mode's screen imports another's.
+
 # Projector cues
 
 For sound and voice cues scheduled with `useDelayedCues`, call the hook before the effect that schedules cues. On a phase change its cleanup must clear the previous phase's timers before the new phase queues its cues.
