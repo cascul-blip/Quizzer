@@ -1,5 +1,5 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
-import type { VNode } from "preact";
+import type { ComponentChildren } from "preact";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { stageOf } from "../src/client/host/modes.tsx";
@@ -23,7 +23,7 @@ const join: JoinInfo = { url: "http://localhost:4321", qrSvg: "", address: "loca
 const avatar = { avatar: "santaclaus", accessory: "none" } as const;
 const sharedView = { answeredCount: 1, answerCounts: null, correct: null, pacing: "manual", players: [{ connected: true }, { connected: false }] } as const;
 
-function show(screen: VNode) {
+function show(screen: ComponentChildren) {
   act(() => render(screen, dom.root));
 }
 
@@ -152,47 +152,119 @@ describe("Paced question on the projector", () => {
     expect(dom.root.querySelector(".bars")).toBeNull();
   });
 
-  test("offers pacing and confirms End only while game controls are present", () => {
+  test("places mode content around the spacer and shows a total only when some players are disconnected", () => {
     const send = mock((_message: HostMsg) => {});
-    const confirmEnd = spyOn(globalThis, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     show(
       <PacedStageHeader
         title="Christmas Quiz"
-        questionLabel="Question 1 / 3"
-        connectedCount={1}
-        totalPlayerCount={2}
+        modeLabel="🎄 Neon Noel Racer"
+        progressLabel="Question 1 / 3"
+        beforePacing={<div class="pill">1 / 2 answered</div>}
+        connectedCount={2}
+        totalPlayerCount={3}
         join={join}
         gameControls={{ pacing: "manual", autoAdvanceTitle: "Advance after reveal" }}
         send={send}
       />,
     );
-    expect(dom.root.querySelector(".title")?.textContent).toBe("Christmas Quiz");
-    expect(dom.root.querySelector(".dim")?.textContent).toContain("/ 2");
-    const pacing = dom.root.querySelector<HTMLInputElement>(".pacing-toggle input")!;
+    expect(topbarItems()).toEqual([
+      "Christmas Quiz",
+      "🎄 Neon Noel Racer",
+      "Question 1 / 3",
+      "spacer",
+      "1 / 2 answered",
+      "Auto-advance",
+      "👥 2 / 3",
+      "🎵",
+      "Show join QR code",
+      "Mute sounds",
+      "Toggle fullscreen",
+      "End game",
+    ]);
+    const header = dom.root.querySelector("header")!;
+    expect(header.querySelector(".dim")?.textContent).toBe(" / 3");
+
+    show(<PacedStageHeader title="Christmas Quiz" connectedCount={2} totalPlayerCount={2} join={join} send={send} />);
+    expect(topbarPills()).toEqual(["👥 2"]);
+    expect(header.querySelector(".dim")).toBeNull();
+
+    show(<PacedStageHeader title="Christmas Quiz" connectedCount={1} join={join} send={send} />);
+    expect(topbarPills()).toEqual(["👥 1"]);
+    expect(header.querySelector(".dim")).toBeNull();
+  });
+
+  test("offers pacing in both directions and confirms End only while game controls are present", () => {
+    const send = mock((_message: HostMsg) => {});
+    const confirmEnd = spyOn(globalThis, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    function showHeader(pacing: "manual" | "auto") {
+      show(
+        <PacedStageHeader
+          title="Christmas Quiz"
+          connectedCount={1}
+          join={join}
+          gameControls={{ pacing, autoAdvanceTitle: "Advance after reveal" }}
+          send={send}
+        />,
+      );
+    }
+    showHeader("manual");
+    const label = dom.root.querySelector<HTMLElement>(".pacing-toggle")!;
+    expect(label.title).toBe("Advance after reveal");
+    const pacing = label.querySelector<HTMLInputElement>("input")!;
     expect(pacing.checked).toBe(false);
     act(() => pacing.click());
-    const end = dom.root.querySelector<HTMLButtonElement>("button.btn.small")!;
-    act(() => end.click());
     expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }]]);
+
+    showHeader("auto");
+    expect(pacing.checked).toBe(true);
+    act(() => pacing.click());
+    const end = headerButton("End game")!;
     act(() => end.click());
-    expect(confirmEnd).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }], [{ type: "host.end" }]]);
+    expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }], [{ type: "host.setPacing", pacing: "manual" }]]);
+    act(() => end.click());
+    expect(confirmEnd.mock.calls).toEqual([["End the game now and show the final results?"], ["End the game now and show the final results?"]]);
+    expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }], [{ type: "host.setPacing", pacing: "manual" }], [{ type: "host.end" }]]);
     show(<PacedStageHeader title="Christmas Quiz" connectedCount={1} join={join} send={send} />);
     expect(dom.root.querySelector(".pacing-toggle")).toBeNull();
-    expect(dom.root.querySelector("button.btn.small")).toBeNull();
-    expect(dom.root.querySelector('[aria-label="Show join QR code"]')).not.toBeNull();
+    expect(headerButton("End game")).toBeUndefined();
+  });
+
+  test("keeps fullscreen and Join information available when game controls are hidden", () => {
+    const send = mock((_message: HostMsg) => {});
+    const fullscreen = spyOn(document.documentElement, "requestFullscreen").mockResolvedValue();
+    show(<PacedStageHeader title="Christmas Quiz" connectedCount={1} join={join} send={send} />);
+    expectScreenControls();
+    act(() => headerButton("Toggle fullscreen")!.click());
+    expect(fullscreen).toHaveBeenCalledTimes(1);
+    act(() => headerButton("Show join QR code")!.click());
+    expect(dom.root.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("QR code for http://localhost:4321");
+    key("Escape");
+    expect(dom.root.querySelector(".join-qr-overlay")).toBeNull();
+    expect(send).not.toHaveBeenCalled();
   });
 
   test("dispatches advance, skip and fullscreen independently and removes its handler", () => {
     const send = mock((_message: HostMsg) => {});
     const fullscreen = spyOn(document.documentElement, "requestFullscreen").mockResolvedValue();
     function Shortcuts() {
-      usePacedShortcuts({ advance: "send", canSkip: true }, send);
-      return <input />;
+      usePacedShortcuts({ advance: "send", canSkip: true, ignoreButtons: false }, send);
+      return (
+        <>
+          <input />
+          <select>
+            <option>Manual</option>
+          </select>
+          <textarea />
+        </>
+      );
     }
     show(<Shortcuts />);
-    expect(key(" ", dom.root.querySelector("input")!)).toBe(false);
-    expect(key("s", dom.root.querySelector("input")!)).toBe(false);
+    for (const field of dom.root.querySelectorAll("input, select, textarea")) {
+      expect(key(" ", field)).toBe(false);
+      expect(key("ArrowRight", field)).toBe(false);
+      expect(key("s", field)).toBe(false);
+    }
+    expect(send).not.toHaveBeenCalled();
     expect(key(" ")).toBe(true);
     expect(key("ArrowRight")).toBe(true);
     key("S");
@@ -200,8 +272,10 @@ describe("Paced question on the projector", () => {
     expect(fullscreen).not.toHaveBeenCalled();
     key("F");
     expect(fullscreen).toHaveBeenCalledTimes(1);
-    act(() => render(null, dom.root));
+    show(null);
     expect(key("ArrowRight")).toBe(false);
+    key("f");
+    expect(fullscreen).toHaveBeenCalledTimes(1);
     expect(send.mock.calls).toEqual([[{ type: "host.next" }], [{ type: "host.next" }], [{ type: "host.skip" }]]);
   });
 
@@ -209,89 +283,514 @@ describe("Paced question on the projector", () => {
     const send = mock((_message: HostMsg) => {});
     function Shortcuts(settings: Parameters<typeof usePacedShortcuts>[0]) {
       usePacedShortcuts(settings, send);
-      return <button type="button">A control</button>;
+      return (
+        <button type="button">
+          <span>A control</span>
+        </button>
+      );
     }
 
-    show(<Shortcuts advance="prevent-default" canSkip={false} />);
+    show(<Shortcuts advance="prevent-default" canSkip={false} ignoreButtons={false} />);
     expect(key(" ")).toBe(true);
+    expect(key("ArrowRight")).toBe(true);
+    key("s");
     expect(send).not.toHaveBeenCalled();
 
-    show(<Shortcuts advance="ignore" canSkip={true} />);
+    show(<Shortcuts advance="ignore" canSkip={true} ignoreButtons={false} />);
     expect(key(" ")).toBe(false);
     key("s");
     expect(send.mock.calls).toEqual([[{ type: "host.skip" }]]);
 
+    show(<Shortcuts advance="send" canSkip={true} ignoreButtons={false} />);
+    const buttonLabel = dom.root.querySelector("button span")!;
+    expect(key(" ", buttonLabel)).toBe(true);
+    expect(key("ArrowRight", buttonLabel)).toBe(true);
+    key("s", buttonLabel);
+    expect(send.mock.calls).toEqual([[{ type: "host.skip" }], [{ type: "host.next" }], [{ type: "host.next" }], [{ type: "host.skip" }]]);
+
+    send.mockClear();
     show(<Shortcuts advance="send" canSkip={true} ignoreButtons />);
-    const button = dom.root.querySelector("button")!;
-    expect(key(" ", button)).toBe(false);
-    key("s", button);
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(key(" ", buttonLabel)).toBe(false);
+    expect(key("ArrowRight", buttonLabel)).toBe(false);
+    key("s", buttonLabel);
+    expect(send).not.toHaveBeenCalled();
     expect(key("ArrowRight")).toBe(true);
-    expect(send.mock.calls).toEqual([[{ type: "host.skip" }], [{ type: "host.next" }]]);
+    expect(send.mock.calls).toEqual([[{ type: "host.next" }]]);
   });
 });
+
+function topbarItems() {
+  return [...dom.root.querySelectorAll("header > *")].map((child) => child.getAttribute("aria-label") ?? (child.textContent?.trim() || child.className));
+}
+
+function topbarPills() {
+  return [...dom.root.querySelectorAll("header .pill")].map((pill) => pill.textContent);
+}
+
+function headerButton(label: string) {
+  return [...dom.root.querySelectorAll<HTMLButtonElement>("header button")].find(
+    (button) => button.getAttribute("aria-label") === label || button.textContent === label,
+  );
+}
+
+function expectScreenControls() {
+  expect(headerButton("Show join QR code")).toBeDefined();
+  expect(headerButton("Toggle fullscreen")).toBeDefined();
+  expect(dom.root.querySelector('header [aria-label="Music volume"]')).not.toBeNull();
+  expect(dom.root.querySelector('header button[aria-label$="sounds"]')).not.toBeNull();
+}
 
 describe("Paced question through the projector mode entries", () => {
   const quiz = { id: "quiz", title: "Christmas Quiz", questionCount: 3 };
   const person = { id: "noel", nickname: "Noel", avatar, connected: true };
   const common = { join, quiz, question, pacing: "manual", answeredCount: 0, answerCounts: [0, 0], correct: [1] } as const;
 
+  const classic: Extract<HostView, { kind: "classic" }> = {
+    ...common,
+    answerCounts: [0, 0],
+    correct: [1],
+    kind: "classic",
+    phase: "reveal",
+    players: [
+      { ...person, score: 0 },
+      { ...person, id: "two", connected: false, score: 0 },
+    ],
+    answerAvatars: null,
+    leaderboard: [],
+    errors: null,
+  };
+
+  const memory: Extract<HostView, { kind: "memory" }> = {
+    ...common,
+    answerCounts: [0, 0],
+    correct: [1],
+    kind: "memory",
+    phase: "reveal",
+    players: [
+      { ...person, chips: 1, pairs: 0 },
+      { ...person, id: "two", connected: false, chips: 0, pairs: 0 },
+    ],
+    podium: null,
+    awards: null,
+    errors: null,
+    boardSize: 6,
+    board: [],
+    turn: null,
+    feedback: null,
+    phaseRemainingMs: 0,
+    revealTurnsNext: false,
+  };
+
+  const driver = { ...person, answered: true, correct: 0, wrong: 0, turnsDriven: 0, mphGained: 0, failsAsDriver: 0 };
+  const racer: Extract<HostView, { kind: "racer" }> = {
+    ...common,
+    kind: "racer",
+    theme: "christmas",
+    phase: "confidence",
+    driver,
+    lever: "mid",
+    confidence: null,
+    answeredCount: 1,
+    playerCount: 3,
+    players: [driver, { ...driver, id: "two", answered: false }, { ...driver, id: "three", connected: false, answered: false }],
+    correct: null,
+    answerCounts: null,
+    car: { speedMph: 30, crashed: false, distanceMiles: 0, topSpeedMph: 30, crashes: 0 },
+    lastTurn: null,
+    ejected: null,
+    phaseRemainingMs: 8_000,
+    phaseDurationMs: 20_000,
+    result: null,
+    awards: null,
+    errors: null,
+  };
+
+  const duelist = {
+    ...person,
+    arena: 1,
+    rank: 1,
+    points: 0,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    correct: 0,
+    wrong: 0,
+    reign: 0,
+    startArena: 1,
+  };
+  const opponent = { ...duelist, id: "two", nickname: "Rudy", rank: 2 };
+  const showdown: Extract<HostView, { kind: "duel" }> = {
+    ...common,
+    kind: "duel",
+    theme: "classic",
+    phase: "intro",
+    round: 4,
+    rounds: 15,
+    players: [
+      duelist,
+      opponent,
+      { ...duelist, id: "three", nickname: "Late", rank: 3, arena: 0 },
+      { ...duelist, id: "four", nickname: "Away", rank: 4, arena: 0, connected: false },
+    ],
+    playerCount: 4,
+    answeredCount: 1,
+    correct: null,
+    arenas: [
+      {
+        arena: 1,
+        duelists: [
+          { ...duelist, answered: true },
+          { ...opponent, answered: false },
+        ],
+      },
+    ],
+    lastRound: null,
+    phaseRemainingMs: 6_000,
+    phaseDurationMs: 15_000,
+    awards: null,
+    errors: null,
+  };
+
+  test("Showdown keeps its themed header, round progress and connected-player answer count", () => {
+    const Stage = stageOf(showdown);
+    const send = mock((_message: HostMsg) => {});
+    for (const [theme, modeLabel, arenaName, podiumHeading] of [
+      ["classic", "🤠 Showdown", "High Noon", "🤠 The fastest guns in the West"],
+      ["christmas", "❄️ North Pole Snowball Showdown", "North Pole Plaza", "❄️ The snowball champions of the North Pole"],
+    ] as const) {
+      for (const phase of ["intro", "open", "reveal"] as const) {
+        show(<Stage view={{ ...showdown, theme, phase }} send={send} enteredFromLobby={false} />);
+        expect(topbarItems()).toEqual([
+          "Christmas Quiz",
+          modeLabel,
+          "Round 4 / 15",
+          "spacer",
+          ...(phase === "open" ? ["1 / 3 answered"] : []),
+          "Auto-advance",
+          "👥 3 / 4",
+          "🎵",
+          "Show join QR code",
+          "Mute sounds",
+          "Toggle fullscreen",
+          "End game",
+        ]);
+        expect(dom.root.querySelector("header .dim")?.textContent).toBe(" / 4");
+        expect(dom.root.querySelector("main h1")?.textContent).toBe("How many?");
+        expect(dom.root.querySelector(".duel-sign")?.textContent).toBe(arenaName);
+        if (phase === "open") expect(dom.root.querySelector(".duel-timer-secs")?.textContent).toBe("6");
+      }
+
+      show(<Stage view={{ ...showdown, theme, phase: "podium", question: null }} send={send} enteredFromLobby={false} />);
+      expect(topbarItems()).toEqual(["Christmas Quiz", modeLabel, "spacer", "👥 3 / 4", "🎵", "Show join QR code", "Mute sounds", "Toggle fullscreen"]);
+      expect(dom.root.querySelector("header .dim")?.textContent).toBe(" / 4");
+      expect(dom.root.querySelector("h1")?.textContent).toBe(podiumHeading);
+    }
+
+    const players = showdown.players.map((player) => ({ ...player, connected: true }));
+    show(<Stage view={{ ...showdown, players, phase: "open" }} send={send} enteredFromLobby={false} />);
+    expect(topbarPills()).toEqual(["🤠 Showdown", "Round 4 / 15", "1 / 4 answered", "👥 4"]);
+    expect(dom.root.querySelector("header .dim")).toBeNull();
+    show(<Stage view={{ ...showdown, players, phase: "podium", question: null }} send={send} enteredFromLobby={false} />);
+    expect(topbarPills()).toEqual(["🤠 Showdown", "👥 4"]);
+    expect(dom.root.querySelector("header .dim")).toBeNull();
+  });
+
+  test("Showdown reveals the correct answer and settles the arena before the host advances", () => {
+    const Stage = stageOf(showdown);
+    const send = mock((_message: HostMsg) => {});
+    show(
+      <Stage
+        view={{
+          ...showdown,
+          phase: "reveal",
+          correct: [1],
+          lastRound: {
+            round: 4,
+            arenas: [
+              {
+                arena: 1,
+                draw: false,
+                duelists: [
+                  { ...duelist, correct: true, answerDurationMs: 1_200, outcome: "win", points: 1, nextArena: 1 },
+                  { ...opponent, correct: false, answerDurationMs: 2_300, outcome: "lose", points: 0, nextArena: 1 },
+                ],
+              },
+            ],
+          },
+        }}
+        send={send}
+        enteredFromLobby={false}
+      />,
+    );
+    expect(dom.root.querySelector(".tile.right .tile-text")?.textContent).toBe("Two");
+    expect(dom.root.querySelector(".duel-name-result.right")?.textContent).toBe("✓ 1.2 s");
+    expect(dom.root.querySelector(".duel-name-points")).toBeNull();
+    dom.advance(1_999);
+    expect(dom.root.querySelector(".duel-name-points")).toBeNull();
+    dom.advance(1);
+    expect(dom.root.querySelector(".duel-name-points")?.textContent).toBe("+1");
+    const next = dom.root.querySelector<HTMLButtonElement>("button.next")!;
+    expect(next.textContent).toBe("Next →");
+    act(() => next.click());
+    expect(send.mock.calls).toEqual([[{ type: "host.next" }]]);
+  });
+
+  test("Showdown consumes advance at the Podium and skips only during intro and open", () => {
+    const Stage = stageOf(showdown);
+    const send = mock((_message: HostMsg) => {});
+    for (const [phase, commands] of [
+      ["intro", [[{ type: "host.next" }], [{ type: "host.next" }], [{ type: "host.skip" }]]],
+      ["open", [[{ type: "host.next" }], [{ type: "host.next" }], [{ type: "host.skip" }]]],
+      ["reveal", [[{ type: "host.next" }], [{ type: "host.next" }]]],
+      ["podium", []],
+    ] satisfies [typeof showdown.phase, [HostMsg][]][]) {
+      show(<Stage view={{ ...showdown, phase }} send={send} enteredFromLobby={false} />);
+      const volume = dom.root.querySelector<HTMLInputElement>('[aria-label="Music volume"]')!;
+      volume.focus();
+      expect(key(" ", volume)).toBe(false);
+      expect(key("ArrowRight", volume)).toBe(false);
+      expect(key("s", volume)).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+
+      const fullscreen = headerButton("Toggle fullscreen")!;
+      fullscreen.focus();
+      expect(key(" ", fullscreen)).toBe(true);
+      fullscreen.blur();
+      expect(key("ArrowRight")).toBe(true);
+      expect(key(phase === "open" ? "S" : "s")).toBe(false);
+      expect(send.mock.calls).toEqual(commands);
+      send.mockClear();
+    }
+
+    show(null);
+    expect(key(" ")).toBe(false);
+    expect(key("ArrowRight")).toBe(false);
+    expect(key("s")).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  test("Racer keeps its themed label, progress, open-question countdown and player count in the header", () => {
+    const Stage = stageOf(racer);
+    const send = mock((_message: HostMsg) => {});
+    for (const phase of ["intro", "confidence", "reveal"] as const) {
+      show(<Stage view={{ ...racer, phase }} send={send} enteredFromLobby={false} />);
+      expect(topbarPills()).toEqual(["🎄 Neon Noel Racer", "Question 3 / 3", "👥 2 / 3"]);
+      expect(dom.root.querySelector("header .countdown")).toBeNull();
+      expectScreenControls();
+    }
+
+    show(<Stage view={{ ...racer, phase: "open", phaseRemainingMs: 6_000, phaseDurationMs: 15_000 }} send={send} enteredFromLobby={false} />);
+    expect(topbarItems()).toEqual([
+      "Christmas Quiz",
+      "🎄 Neon Noel Racer",
+      "Question 3 / 3",
+      "spacer",
+      "1 / 2 answered",
+      "6",
+      "Auto-advance",
+      "👥 2 / 3",
+      "🎵",
+      "Show join QR code",
+      "Mute sounds",
+      "Toggle fullscreen",
+      "End game",
+    ]);
+    const countdown = dom.root.querySelector<HTMLElement>("header .racer-countdown")!;
+    expect(countdown.style.getPropertyValue("--p")).toBe("0.4");
+    dom.advance(1_005);
+    expect(countdown.textContent).toBe("5");
+    expect(countdown.classList.contains("urgent")).toBe(true);
+
+    show(<Stage view={{ ...racer, phase: "podium" }} send={send} enteredFromLobby={false} />);
+    expect(topbarItems()).toEqual([
+      "Christmas Quiz",
+      "🎄 Neon Noel Racer",
+      "spacer",
+      "👥 2 / 3",
+      "🎵",
+      "Show join QR code",
+      "Mute sounds",
+      "Toggle fullscreen",
+    ]);
+    expect(dom.root.querySelector("header .countdown")).toBeNull();
+    expect(dom.root.querySelector("header .pacing-toggle")).toBeNull();
+    expect(headerButton("End game")).toBeUndefined();
+    expectScreenControls();
+  });
+
+  test.each([
+    ["Classic", classic, "Auto-advance after the reveal and leaderboard"],
+    ["Memory Game", memory, "Auto-advance after the answer reveal"],
+    ["Racer", racer, "Auto-advance after the reveal"],
+    ["Showdown", showdown, "Auto-advance after the reveal"],
+  ] as const)("%s dispatches pacing changes and confirmed End game and keeps fullscreen and Join information", (_name, view, pacingTitle) => {
+    const Stage = stageOf(view);
+    const send = mock((_message: HostMsg) => {});
+    const confirmEnd = spyOn(globalThis, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const fullscreen = spyOn(document.documentElement, "requestFullscreen").mockResolvedValue();
+
+    show(<Stage view={view} send={send} enteredFromLobby={false} />);
+    const label = dom.root.querySelector<HTMLElement>("header .pacing-toggle")!;
+    const pacing = label.querySelector<HTMLInputElement>("input")!;
+    expect(label.title).toBe(pacingTitle);
+    expect(pacing.checked).toBe(false);
+    act(() => pacing.click());
+    expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }]]);
+
+    show(<Stage view={{ ...view, pacing: "auto" }} send={send} enteredFromLobby={false} />);
+    expect(pacing.checked).toBe(true);
+    act(() => pacing.click());
+    act(() => headerButton("End game")!.click());
+    expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }], [{ type: "host.setPacing", pacing: "manual" }]]);
+    act(() => headerButton("End game")!.click());
+    expect(confirmEnd.mock.calls).toEqual([["End the game now and show the final results?"], ["End the game now and show the final results?"]]);
+
+    act(() => headerButton("Toggle fullscreen")!.click());
+    key("f", pacing);
+    key("F");
+    expect(fullscreen).toHaveBeenCalledTimes(2);
+    act(() => headerButton("Show join QR code")!.click());
+    expect(dom.root.querySelector(".join-url")?.textContent).toBe("localhost:4321");
+    key("Escape");
+    expect(dom.root.querySelector(".join-qr-overlay")).toBeNull();
+    key("Q");
+    expect(dom.root.querySelector(".join-qr-overlay")).not.toBeNull();
+    key("q");
+    expect(dom.root.querySelector(".join-qr-overlay")).toBeNull();
+    show(<Stage view={{ ...view, phase: "podium" }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector("header .pacing-toggle")).toBeNull();
+    expect(headerButton("End game")).toBeUndefined();
+    act(() => headerButton("Toggle fullscreen")!.click());
+    expect(fullscreen).toHaveBeenCalledTimes(3);
+    act(() => headerButton("Show join QR code")!.click());
+    expect(dom.root.querySelector(".join-url")?.textContent).toBe("localhost:4321");
+    key("Escape");
+    expect(dom.root.querySelector(".join-qr-overlay")).toBeNull();
+
+    show(null);
+    key("f");
+    expect(fullscreen).toHaveBeenCalledTimes(3);
+    expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }], [{ type: "host.setPacing", pacing: "manual" }], [{ type: "host.end" }]]);
+  });
+
+  test("Racer advances only during play and skips only intro, Confidence and open", () => {
+    const Stage = stageOf(racer);
+    const send = mock((_message: HostMsg) => {});
+    for (const phase of ["intro", "confidence", "open", "reveal", "podium"] as const) {
+      show(<Stage view={{ ...racer, phase }} send={send} enteredFromLobby={false} />);
+      const volume = dom.root.querySelector<HTMLInputElement>('[aria-label="Music volume"]')!;
+      expect(key(" ", volume)).toBe(false);
+      expect(key("s", volume)).toBe(false);
+      expect(key(" ", headerButton("Toggle fullscreen")!)).toBe(true);
+      expect(key("ArrowRight")).toBe(true);
+      expect(key("S")).toBe(false);
+    }
+    expect(send.mock.calls).toEqual([
+      [{ type: "host.next" }],
+      [{ type: "host.next" }],
+      [{ type: "host.skip" }],
+      [{ type: "host.next" }],
+      [{ type: "host.next" }],
+      [{ type: "host.skip" }],
+      [{ type: "host.next" }],
+      [{ type: "host.next" }],
+      [{ type: "host.skip" }],
+      [{ type: "host.next" }],
+      [{ type: "host.next" }],
+    ]);
+
+    send.mockClear();
+    show(null);
+    expect(key(" ")).toBe(false);
+    expect(key("ArrowRight")).toBe(false);
+    key("s");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["Classic", classic],
+    ["Memory Game", memory],
+  ] as const)("%s skips on S during intro and open", (_name, view) => {
+    const Stage = stageOf(view);
+    const send = mock((_message: HostMsg) => {});
+    for (const [phase, shortcut] of [
+      ["intro", "s"],
+      ["open", "S"],
+    ] as const) {
+      show(<Stage view={{ ...view, phase, answerCounts: null, correct: null }} send={send} enteredFromLobby={false} />);
+      const volume = dom.root.querySelector<HTMLInputElement>('[aria-label="Music volume"]')!;
+      volume.focus();
+      expect(key(shortcut, volume)).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+      volume.blur();
+      expect(key(shortcut)).toBe(false);
+      expect(send.mock.calls).toEqual([[{ type: "host.skip" }]]);
+      send.mockClear();
+    }
+  });
+
   test("Classic keeps the final-results route and existing keyboard guard", () => {
     const send = mock((_message: HostMsg) => {});
-    const view: Extract<HostView, { kind: "classic" }> = {
-      ...common,
-      answerCounts: [0, 0],
-      correct: [1],
-      kind: "classic",
-      phase: "reveal",
-      players: [{ ...person, score: 0 }],
-      answerAvatars: null,
-      leaderboard: [],
-      errors: null,
-    };
+    const view = classic;
     const Stage = stageOf(view);
     show(<Stage view={view} send={send} enteredFromLobby={false} />);
-    expect(dom.root.textContent).toContain("Question 3 / 3");
-    const next = dom.root.querySelector("button.next")!;
+    expect(topbarPills()).toEqual(["Question 3 / 3", "👥 1 / 2"]);
+    expect(dom.root.querySelector<HTMLElement>("header .pacing-toggle")?.title).toBe("Auto-advance after the reveal and leaderboard");
+    expect(headerButton("End game")).toBeDefined();
+    expectScreenControls();
+    const next = dom.root.querySelector<HTMLButtonElement>("button.next")!;
     expect(next.textContent).toBe("Final results →");
+    act(() => next.click());
     expect(key("ArrowRight", next)).toBe(true);
-    key("S");
+    expect(key("S")).toBe(false);
+    show(<Stage view={{ ...view, phase: "leaderboard" }} send={send} enteredFromLobby={false} />);
+    expect(key("S")).toBe(false);
     show(<Stage view={{ ...view, phase: "podium" }} send={send} enteredFromLobby={false} />);
+    expect(topbarPills()).toEqual(["👥 1 / 2"]);
+    expect(dom.root.querySelector("header .pacing-toggle")).toBeNull();
+    expect(headerButton("End game")).toBeUndefined();
+    expectScreenControls();
     expect(key(" ")).toBe(true);
-    expect(send.mock.calls).toEqual([[{ type: "host.next" }]]);
+    expect(key("ArrowRight")).toBe(true);
+    expect(key("S")).toBe(false);
+    expect(send.mock.calls).toEqual([[{ type: "host.next" }], [{ type: "host.next" }]]);
   });
 
   test("Memory Game reads the next step from the projector view and protects focused controls", () => {
     const send = mock((_message: HostMsg) => {});
-    const view: Extract<HostView, { kind: "memory" }> = {
-      ...common,
-      answerCounts: [0, 0],
-      correct: [1],
-      kind: "memory",
-      phase: "reveal",
-      players: [{ ...person, chips: 1, pairs: 0 }],
-      podium: null,
-      awards: null,
-      errors: null,
-      boardSize: 6,
-      board: [],
-      turn: null,
-      feedback: null,
-      phaseRemainingMs: 0,
-      revealTurnsNext: false,
-    };
+    const view = memory;
     const Stage = stageOf(view);
     show(<Stage view={view} send={send} enteredFromLobby={false} />);
-    expect(dom.root.textContent).toContain("Question 3 / 3 this phase");
+    expect(topbarPills()).toEqual(["Question 3 / 3 this phase", "👥 1"]);
+    expect(dom.root.querySelector<HTMLElement>("header .pacing-toggle")?.title).toBe("Auto-advance after the answer reveal");
+    expect(headerButton("End game")).toBeDefined();
+    expectScreenControls();
     expect(dom.root.querySelector("button.next")?.textContent).toBe("Next question →");
     show(<Stage view={{ ...view, revealTurnsNext: true }} send={send} enteredFromLobby={false} />);
     const next = dom.root.querySelector<HTMLButtonElement>("button.next")!;
     expect(next.textContent).toBe("Reveal turns →");
+    act(() => next.click());
     expect(key(" ", next)).toBe(false);
+    expect(key("ArrowRight", next)).toBe(false);
     expect(key("ArrowRight")).toBe(true);
+    expect(key("S")).toBe(false);
     show(<Stage view={{ ...view, phase: "turn", question: null, revealTurnsNext: false }} send={send} enteredFromLobby={false} />);
+    expect(key(" ")).toBe(false);
     expect(key("ArrowRight")).toBe(false);
-    expect(dom.root.querySelector(".pacing-toggle")).not.toBeNull();
-    expect(send.mock.calls).toEqual([[{ type: "host.next" }]]);
+    expect(key("S")).toBe(false);
+    expect(topbarPills()).toEqual(["👥 1"]);
+    expect(dom.root.querySelector("header .pacing-toggle")).not.toBeNull();
+    expect(headerButton("End game")).toBeDefined();
+    expectScreenControls();
+
+    show(<Stage view={{ ...view, phase: "podium", question: null }} send={send} enteredFromLobby={false} />);
+    expect(topbarPills()).toEqual(["👥 1"]);
+    expect(dom.root.querySelector("header .pacing-toggle")).toBeNull();
+    expect(headerButton("End game")).toBeUndefined();
+    expectScreenControls();
+    expect(key(" ")).toBe(false);
+    expect(key("ArrowRight")).toBe(false);
+    expect(key("S")).toBe(false);
+    expect(send.mock.calls).toEqual([[{ type: "host.next" }], [{ type: "host.next" }]]);
   });
 });
