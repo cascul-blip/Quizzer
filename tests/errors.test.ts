@@ -14,13 +14,8 @@ import { ERRORS_SHOWN } from "../src/shared/protocol.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
 import { classicGame, FakeClock, sampleQuiz } from "./helpers.ts";
 
-/** why: Tallest Tower answers through its Streamed session (spec #459); the other modes keep their own answer method until their ticket. */
-function answerIn(game: object, id: string, seq: number, option: number): boolean {
-  if (game instanceof TowerGame || game instanceof FightGame) return game.session.answer(id, seq, option) !== null;
-  if (game instanceof SledGame) return game.session.answer(id, seq, option) !== null;
-  if (game instanceof RobotGame) return game.session.answer(id, seq, option) !== null;
-  if (game instanceof LandGame) return game.session.answer(id, seq, option) !== null;
-  return (game as { answer(id: string, seq: number, option: number): boolean }).answer(id, seq, option);
+function answerIn(game: { session: { answer(id: string, seq: number, option: number): object | null } }, id: string, seq: number, option: number): boolean {
+  return game.session.answer(id, seq, option) !== null;
 }
 
 function quiz(count: number): Quiz {

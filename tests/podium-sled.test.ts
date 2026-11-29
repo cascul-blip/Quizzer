@@ -13,8 +13,8 @@ describe("Sled Squad podium", () => {
         player(id("Ivy")).boosts = 2;
         player(id("Holly")).boosts = 1;
         ctx.clock.advance(3000);
-        answerRight("sled", "Noel", id("Noel"), 2);
-        answerRight("sled", "Holly", id("Holly"), 2);
+        answerRight("Noel", id("Noel"), 2);
+        answerRight("Holly", id("Holly"), 2);
       },
       (id) => {
         player(id("Noel")).boosts = 9;

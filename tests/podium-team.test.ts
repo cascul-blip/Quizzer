@@ -82,11 +82,10 @@ function question(id: string) {
   return { ...q, right: q.options.indexOf(q.text === "One" ? "True" : "False") };
 }
 
-function answerRight(mode: GameMode, phone: HubSocket, id: string, count: number) {
+function answerRight(phone: HubSocket, id: string, count: number) {
   for (let i = 0; i < count; i++) {
     const q = question(id);
-    // why: Tallest Tower has moved onto the shared Streamed answer (spec #459).
-    phone.sendMsg({ type: mode === "tower" || mode === "land" ? "streamed.answer" : `${mode}.answer`, seq: q.seq, option: q.right } as ClientMsg);
+    phone.sendMsg({ type: "streamed.answer", seq: q.seq, option: q.right });
     clock.advance(FEEDBACK_MS);
   }
 }
@@ -142,7 +141,7 @@ describe("Podium in team modes", () => {
         game = running() as TowerGame;
         clock.advance(TOWER_COUNTDOWN_MS);
         const noel = phones.get("Noel")!;
-        answerRight("tower", noel, ids.get("Noel")!, 4);
+        answerRight(noel, ids.get("Noel")!, 4);
         for (const zone of [1, 2, 3]) {
           noel.sendMsg({ type: "tower.drop", zone });
           clock.advance(DROP_COOLDOWN_MS);

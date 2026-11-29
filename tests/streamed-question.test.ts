@@ -11,15 +11,8 @@ import { FEEDBACK_MS } from "../src/server/game/stream.ts";
 import { TowerGame } from "../src/server/game/tower.ts";
 import { FakeClock, sampleQuiz } from "./helpers.ts";
 
-/** why: Tallest Tower answers through its Streamed session (spec #459); the other modes keep their own answer method until their ticket. */
-function answerIn(game: object, id: string, seq: number, option: number): boolean {
-  if (game instanceof TowerGame || game instanceof FightGame || game instanceof SiegeGame) return game.session.answer(id, seq, option) !== null;
-  if (game instanceof SledGame) return game.session.answer(id, seq, option) !== null;
-  if (game instanceof RobotGame) return game.session.answer(id, seq, option) !== null;
-  if (game instanceof GiftGame) return game.session.answer(id, seq, option) !== null;
-  if (game instanceof LandGame) return game.session.answer(id, seq, option) !== null;
-  if (game instanceof CupGame) return game.session.answer(id, seq, option) !== null;
-  return (game as { answer(id: string, seq: number, option: number): boolean }).answer(id, seq, option);
+function answerIn(game: { session: { answer(id: string, seq: number, option: number): object | null } }, id: string, seq: number, option: number): boolean {
+  return game.session.answer(id, seq, option) !== null;
 }
 
 interface StreamedGame {
@@ -28,7 +21,7 @@ interface StreamedGame {
   readonly phaseEndsAt?: number;
   playerView(id: string): { question: { seq: number } | null; feedback: unknown } | null;
   start(): void;
-  readonly session: { end(): void };
+  readonly session: { end(): void; answer(id: string, seq: number, option: number): object | null };
 }
 
 interface Scenario {

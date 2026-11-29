@@ -14,7 +14,7 @@ import type { Nickname } from "./departure-harness.ts";
 import { departureHub } from "./departure-harness.ts";
 import { HubSocket } from "./hub-harness.ts";
 
-// why: pins today's Streamed answer and join (spec #459) at the hub seam before the Streamed session owns them.
+// why: the Streamed answer and join (spec #459) in all eight Streamed modes, at the hub seam.
 
 const h = departureHub();
 
@@ -48,18 +48,14 @@ function question(n: Nickname) {
   return q;
 }
 
-/** why: modes moved onto the shared Streamed answer (spec #459) send streamed.answer; the rest keep their own until their ticket. */
-const MOVED: readonly Streamed[] = ["tower", "sled", "robot", "gift", "fight", "siege", "land", "cup"];
-
-function answerMsg(mode: Streamed, n: Nickname, right: boolean, seq?: number): ClientMsg {
+function answerMsg(n: Nickname, right: boolean, seq?: number): ClientMsg {
   const q = question(n);
   const label = right ? RIGHT[q.text]! : q.options.find((o) => o !== RIGHT[q.text])!;
-  // checked: every Streamed mode's answer message is StreamAnswerMsg with its own prefix.
-  return { type: MOVED.includes(mode) ? "streamed.answer" : `${mode}.answer`, seq: seq ?? q.seq, option: q.options.indexOf(label) } as ClientMsg;
+  return { type: "streamed.answer", seq: seq ?? q.seq, option: q.options.indexOf(label) };
 }
 
 function answer(mode: Streamed, n: Nickname, right = true): Delivery {
-  const d = deliveryDuring(() => h.send(n, answerMsg(mode, n, right)));
+  const d = deliveryDuring(() => h.send(n, answerMsg(n, right)));
   h.ctx.clock.advance(FEEDBACK_MS);
   return d;
 }
@@ -91,19 +87,19 @@ describe("the Streamed answer in every Streamed mode", () => {
       reachQuestions(mode);
       const seq = question("Noel").seq;
       answer(mode, "Noel", false);
-      const d = deliveryDuring(() => h.send("Noel", answerMsg(mode, "Noel", true, seq)));
+      const d = deliveryDuring(() => h.send("Noel", answerMsg("Noel", true, seq)));
       expect(d).toEqual({ broadcasts: 0, activity: 0, refreshes: 1 });
     });
 
     test(`${mode}: an answer to an unknown question is refused and the phone is told to resend`, () => {
       reachQuestions(mode);
-      const d = deliveryDuring(() => h.send("Noel", answerMsg(mode, "Noel", true, 9_999)));
+      const d = deliveryDuring(() => h.send("Noel", answerMsg("Noel", true, 9_999)));
       expect(d).toEqual({ broadcasts: 0, activity: 0, refreshes: 1 });
     });
 
     test(`${mode}: an answer once the podium is up is refused and the phone is told to resend`, () => {
       reachQuestions(mode);
-      const msg = answerMsg(mode, "Noel", true);
+      const msg = answerMsg("Noel", true);
       h.ctx.host.sendMsg({ type: "host.end" });
       expect(h.host<{ phase: string }>().phase).toBe("podium");
       expect(deliveryDuring(() => h.send("Noel", msg))).toEqual({ broadcasts: 0, activity: 0, refreshes: 1 });
@@ -127,7 +123,7 @@ describe("Land Grab", () => {
     reachQuestions("land");
     answer("land", "Noel", false);
     answer("land", "Noel", false);
-    h.send("Noel", answerMsg("land", "Noel", false));
+    h.send("Noel", answerMsg("Noel", false));
     expect(h.view<PlayerLandView>("Noel").state).toBe("empty");
     expect(h.view<PlayerLandView>("Noel").emptyRemainingMs).toBe(FEEDBACK_MS + LAND_EMPTY_MS);
     h.ctx.clock.advance(FEEDBACK_MS + LAND_EMPTY_MS - 1);
@@ -142,7 +138,7 @@ describe("Sled Squad", () => {
     reachQuestions("sled");
     for (let i = 1; i < CORRECT_PER_BOOST; i++) answer("sled", "Noel");
     expect(h.view<PlayerSledView>("Noel").state).toBe("question");
-    h.send("Noel", answerMsg("sled", "Noel", true));
+    h.send("Noel", answerMsg("Noel", true));
     expect(h.view<PlayerSledView>("Noel").state).toBe("boost");
     // why: the server takes a boost held 1.5 s from when it became ready.
     h.ctx.clock.advance(FEEDBACK_MS + 1_499);
@@ -162,8 +158,10 @@ describe("Cup of Death", () => {
     expect(h.view<PlayerCupView>("Noel").me).toMatchObject({ progress: 1, safe: true });
     answer("cup", "Holly");
     expect(h.host<HostCupState>().phase).toBe("quiz");
-    answer("cup", "Ivy");
+    // why: the hook ends the quiz with a full change before the session sends the answer's activity; the extra activity only refreshes Ivy's phone.
+    expect(answer("cup", "Ivy")).toEqual({ broadcasts: 1, activity: 1, refreshes: 1 });
     expect(h.host<HostCupState>().phase).toBe("reveal");
+    expect(h.view<PlayerCupView>("Ivy").question).toBeNull();
   });
 
   test("a player out of the round still answers, but a correct answer does not progress", () => {

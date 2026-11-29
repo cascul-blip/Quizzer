@@ -15,8 +15,8 @@ describe("Robot Attack podium", () => {
       (id) => {
         game = running() as RobotGame;
         ctx.clock.advance(COUNTDOWN_MS);
-        answerRight("robot", "Noel", id("Noel"), 2);
-        answerRight("robot", "Ivy", id("Ivy"), 2);
+        answerRight("Noel", id("Noel"), 2);
+        answerRight("Ivy", id("Ivy"), 2);
         // why: laser hits depend on the random board, so set the lives an attack would leave.
         player(id("Holly")).lives--;
         player(id("Holly")).moves = 3;

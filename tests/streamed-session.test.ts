@@ -21,7 +21,7 @@ function setup({
   onDeparted = undefined as Departed | undefined,
   onEnd = undefined as (() => void) | undefined,
   onDispose = undefined as (() => void) | undefined,
-  onAnswer = undefined as ((player: TestPlayer, correct: boolean) => "changed" | "activity") | undefined,
+  onAnswer = (() => "activity") as (player: TestPlayer, correct: boolean) => "changed" | "activity",
 } = {}) {
   const departures: string[] = [];
   const clock = new FakeClock();

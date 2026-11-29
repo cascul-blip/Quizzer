@@ -12,8 +12,8 @@ describe("Gift Grab podium", () => {
       (id) => {
         player(id("Noel")).score = 10;
         ctx.clock.advance(3000);
-        answerRight("gift", "Holly", id("Holly"), 1);
-        answerRight("gift", "Ivy", id("Ivy"), 1);
+        answerRight("Holly", id("Holly"), 1);
+        answerRight("Ivy", id("Ivy"), 1);
       },
       (id) => {
         player(id("Ivy")).score = 99;

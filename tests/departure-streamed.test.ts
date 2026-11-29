@@ -6,7 +6,6 @@ import type { HostGiftState, PlayerGiftView } from "../src/shared/modes/gift.ts"
 import type { HostLandState, PlayerLandView } from "../src/shared/modes/land.ts";
 import type { HostSiegeState, PlayerSiegeView } from "../src/shared/modes/siege.ts";
 import type { HostSledState, PlayerSledView } from "../src/shared/modes/sled.ts";
-import type { ClientMsg } from "../src/shared/protocol.ts";
 import type { Nickname } from "./departure-harness.ts";
 import { departureHub } from "./departure-harness.ts";
 
@@ -15,18 +14,16 @@ import { departureHub } from "./departure-harness.ts";
 const h = departureHub();
 
 /** why: modes moved onto the shared Streamed answer (spec #459) send streamed.answer; the rest keep their own until their ticket. */
-const MOVED = new Set<string>(["sled", "robot", "gift", "land", "cup"]);
 
 const roster = () => [...h.running().players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);
 
 const RIGHT: Record<string, string> = { One: "True", Two: "False", Three: "True" };
 
-function answer(n: Nickname, prefix: string, right = true) {
+function answer(n: Nickname, right = true) {
   const q = h.view<{ question: { seq: number; text: string; options: string[] } | null }>(n).question;
   if (!q) throw new Error(`${n} has no question`);
   const label = right ? RIGHT[q.text]! : q.options.find((o) => o !== RIGHT[q.text])!;
-  // checked: every streamed mode's answer message is StreamAnswerMsg with its own prefix.
-  h.send(n, { type: MOVED.has(prefix) ? "streamed.answer" : `${prefix}.answer`, seq: q.seq, option: q.options.indexOf(label) } as ClientMsg);
+  h.send(n, { type: "streamed.answer", seq: q.seq, option: q.options.indexOf(label) });
   h.ctx.clock.advance(1_000);
 }
 
@@ -47,7 +44,7 @@ describe("Departure in Sled Squad", () => {
     h.start("sled");
     h.ctx.clock.advance(3_000);
     for (let cycle = 0; cycle < 2; cycle++) {
-      for (let i = 0; i < 4; i++) for (const n of ["Noel", "Holly", "Ivy"] as const) answer(n, "sled");
+      for (let i = 0; i < 4; i++) for (const n of ["Noel", "Holly", "Ivy"] as const) answer(n);
       h.ctx.clock.advance(1_500);
       for (const n of ["Noel", "Holly", "Ivy"] as const) h.send(n, { type: "sled.boost" });
     }
@@ -120,8 +117,8 @@ describe("Departure in Cup of Death", () => {
   for (const reason of ["kicked", "away"] as const) {
     test(`the quiz ends early when the last player not yet safe is ${reason}`, () => {
       reachQuiz();
-      answer("Noel", "cup");
-      answer("Holly", "cup");
+      answer("Noel");
+      answer("Holly");
       expect(h.view<PlayerCupView>("Holly").me.safe).toBe(true);
       expect(h.host<HostCupState>().phase).toBe("quiz");
 
@@ -135,7 +132,7 @@ describe("Departure in Cup of Death", () => {
 
     test(`the drink phase ends early when the last drinker yet to pick is ${reason}`, () => {
       reachQuiz();
-      answer("Noel", "cup");
+      answer("Noel");
       while (h.host<HostCupState>().phase === "quiz") h.ctx.clock.advance(500);
       expect(h.host<HostCupState>().phase).toBe("drink");
       h.send("Holly", { type: "cup.pick", cup: 0 });
@@ -155,7 +152,7 @@ describe("Departure in Gift Grab", () => {
   function reachFinishingWithNoelInBonus() {
     h.start("gift", { minutes: 3 });
     h.ctx.clock.advance(3_000 + 170_000);
-    for (let i = 0; i < 5; i++) answer("Noel", "gift");
+    for (let i = 0; i < 5; i++) answer("Noel");
     expect(h.view<PlayerGiftView>("Noel").bonus).not.toBeNull();
     h.ctx.clock.advance(5_000);
     expect(h.host<HostGiftState>().phase).toBe("finishing");
@@ -186,7 +183,7 @@ describe("Departure in Gift Grab", () => {
   test("kicking a player in a bonus round while play goes on clears their bonus from the standings", () => {
     h.start("gift", { minutes: 3 });
     h.ctx.clock.advance(3_000);
-    for (let i = 0; i < 5; i++) answer("Noel", "gift");
+    for (let i = 0; i < 5; i++) answer("Noel");
     expect(h.host<HostGiftState>().standings.find((s) => s.nickname === "Noel")?.inBonus).toBe(true);
 
     expect(h.depart("Noel", "kicked")).toBe(1);
@@ -202,7 +199,7 @@ describe("Departure in Land Grab", () => {
   function reachNoelEmpty() {
     h.start("land");
     h.ctx.clock.advance(3_000);
-    for (let i = 0; i < 3; i++) answer("Noel", "land", false);
+    for (let i = 0; i < 3; i++) answer("Noel", false);
     expect(h.view<PlayerLandView>("Noel").state).toBe("empty");
   }
 
@@ -234,7 +231,7 @@ describe("Departure in Tower Fight", () => {
   function reachNoelWatching() {
     h.start("fight");
     h.ctx.clock.advance(3_000);
-    for (let i = 0; i < 4; i++) answer("Noel", "streamed");
+    for (let i = 0; i < 4; i++) answer("Noel");
     expect(h.view<PlayerFightView>("Noel").state).toBe("aim");
     h.send("Noel", { type: "fight.fire", dx: -90, dy: -90 });
     const shot = h.view<PlayerFightView>("Noel").shot;

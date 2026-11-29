@@ -41,7 +41,7 @@ interface StreamedSessionOptions<P, Ph extends string, T> {
   podium: { build: () => T; empty: () => T };
   onDeparted?: (player: P, reason: DepartureReason) => void;
   /** why: the mode scores an accepted Streamed answer and names the one broadcast it needs. */
-  onAnswer?: (player: P, correct: boolean) => AnswerBroadcast;
+  onAnswer: (player: P, correct: boolean) => AnswerBroadcast;
   hub: HubCallbacks;
 }
 
@@ -61,7 +61,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   private readonly onActivity: (playerId: string) => void;
   private readonly onDeparted: (player: P, reason: DepartureReason) => void;
   private readonly onEnd: () => void;
-  private readonly onAnswer: ((player: P, correct: boolean) => AnswerBroadcast) | null;
+  private readonly onAnswer: (player: P, correct: boolean) => AnswerBroadcast;
   private readonly onDispose: () => void;
   private readonly hold: BroadcastHold;
   private started = false;
@@ -82,7 +82,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.onActivity = opts.hub.onActivity ?? (() => onChange());
     this.onDeparted = opts.onDeparted ?? (() => {});
     this.onEnd = opts.onEnd ?? (() => {});
-    this.onAnswer = opts.onAnswer ?? null;
+    this.onAnswer = opts.onAnswer;
     this.onDispose = opts.onDispose ?? (() => {});
     const onFinish = opts.hub.onFinish ?? (() => {});
     this.gameFinish = new GameFinish<Ph | SessionPhase, T>(this.phases, "podium", { cleanup: opts.cleanup, podium: opts.podium, onFinish, onChange });
@@ -146,10 +146,8 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     if (!player || this.phase === "podium") return null;
     const correct = this.stream.answer(player, seq, value);
     if (correct === null) return null;
-    if (this.onAnswer) {
-      if (this.onAnswer(player, correct) === "changed") this.onChange();
-      else this.onActivity(player.id);
-    }
+    if (this.onAnswer(player, correct) === "changed") this.onChange();
+    else this.onActivity(player.id);
     return { player, correct };
   }
 

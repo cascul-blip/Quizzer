@@ -16,7 +16,7 @@ describe("Cup of Death podium", () => {
         player(id("Ivy")).outRound = 1;
         player(id("Ivy")).poisonedFrom = CUP_DEFAULT_CUPS;
         ctx.clock.advance(COUNTDOWN_MS + CUP_ROLL_MS);
-        answerRight("cup", "Noel", id("Noel"), 1);
+        answerRight("Noel", id("Noel"), 1);
         player(id("Holly")).drinksSurvived = 2;
         player(id("Holly")).safeRounds = 1;
         player(id("Ivy")).safeRounds = 1;
