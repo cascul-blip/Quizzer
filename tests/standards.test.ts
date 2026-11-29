@@ -463,3 +463,24 @@ describe("Coding standards: phone question modules", () => {
     expect(offending(QUESTION_PHONE_PIECES, files)).toEqual([]);
   });
 });
+
+const PACED_PROJECTOR_SCREENS = ["classic", "memory", "racer", "duel"].map((mode) => `src/client/host/${mode}.tsx`);
+const QUESTION_PROJECTOR_PIECES = /\b(?:PinBoard|ProjectorPinNote|visibleLength)\b|["'`]tick(?:High)?["'`]/;
+
+describe("Coding standards: projector Paced question module", () => {
+  test("finds hand-rolled projector question pieces", () => {
+    expect(QUESTION_PROJECTOR_PIECES.test("<PinBoard question={q} counts={counts} />")).toBe(true);
+    expect(QUESTION_PROJECTOR_PIECES.test("<ProjectorPinNote question={q} correct={c} />")).toBe(true);
+    expect(QUESTION_PROJECTOR_PIECES.test("visibleLength(q.text) > 160")).toBe(true);
+    expect(QUESTION_PROJECTOR_PIECES.test('play(secs <= 3 ? "tickHigh" : "tick");')).toBe(true);
+    expect(QUESTION_PROJECTOR_PIECES.test("play('tick')")).toBe(true);
+    expect(QUESTION_PROJECTOR_PIECES.test("<PacedQuestionBody question={q} phase={phase} />")).toBe(false);
+    expect(QUESTION_PROJECTOR_PIECES.test('play("timeUp");')).toBe(false);
+  });
+
+  test("among the paced projector screens, only paced-question.tsx wires the Pin question board, projector Pin note, visible-length sizing and tick sounds", () => {
+    const files = PACED_PROJECTOR_SCREENS.map((path) => read(join(ROOT, path)));
+    expect(offending(QUESTION_PROJECTOR_PIECES, files)).toEqual([]);
+    expect(offending(QUESTION_PROJECTOR_PIECES, [read(join(ROOT, "src/client/host/paced-question.tsx"))]).length).toBeGreaterThan(0);
+  });
+});

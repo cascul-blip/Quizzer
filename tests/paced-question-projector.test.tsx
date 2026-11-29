@@ -317,6 +317,8 @@ function expectScreenControls() {
   expect(dom.root.querySelector('header button[aria-label$="sounds"]')).not.toBeNull();
 }
 
+type PacedView = Parameters<typeof stageOf>[0];
+
 describe("Paced question through the projector mode entries", () => {
   const quiz = { id: "quiz", title: "Christmas Quiz", questionCount: 3 };
   const person = { id: "noel", nickname: "Noel", avatar, connected: true };
@@ -1249,5 +1251,64 @@ describe("Paced question through the projector mode entries", () => {
     show(<Stage view={{ ...showdown, phase: "reveal", question: { ...textQuestion, options: ["One"] }, correct: [0] }} send={send} enteredFromLobby={false} />);
     expect(dom.root.querySelector(".typing-note")).toBeNull();
     expect(dom.root.querySelector(".tile.right")?.textContent).toBe("One✓");
+  });
+
+  test("all four paced modes show open and reveal for choice, text and Pin questions through their mode entries", () => {
+    const textQuestion: QuestionView = { ...question, type: "text", options: [] };
+    const asked = { choice: question, text: textQuestion, pin: pinQuestion } as const;
+    const revealed = { choice: question, text: { ...textQuestion, options: ["Two"] }, pin: pinQuestion } as const;
+    const entries = [
+      { name: "Classic", view: classic, everyone: 1, revealSound: "reveal", pinCounts: true },
+      { name: "Memory Game", view: memory, everyone: 1, revealSound: null, pinCounts: true },
+      { name: "Racer", view: { ...racer, lastTurn: null }, everyone: 2, revealSound: "reveal", pinCounts: true },
+      { name: "Showdown", view: showdown, everyone: 2, revealSound: "reveal", pinCounts: false },
+    ] satisfies { name: string; view: PacedView; everyone: number; revealSound: sounds.Sfx | null; pinCounts: boolean }[];
+    const send = mock((_message: HostMsg) => {});
+
+    for (const entry of entries) {
+      for (const type of ["choice", "text", "pin"] as const) {
+        const label = `${entry.name} ${type}`;
+        const view = (phase: "open" | "reveal", extra: object) =>
+          ({ ...entry.view, phase, answeredCount: entry.everyone, phaseRemainingMs: 6_000, ...extra }) as PacedView;
+        const Stage = stageOf(entry.view);
+        const timed = { ...asked[type], remainingMs: 6_000, timeLimitSec: 6 };
+
+        show(null);
+        const play = expectTickSchedule(() => {
+          show(<Stage view={view("open", { question: timed, correct: null, answerCounts: null })} send={send} enteredFromLobby={false} />);
+        });
+        expect(dom.root.textContent, label).toContain("How many?");
+        expect(dom.root.querySelector(".tile.right, .tile.wrong"), label).toBeNull();
+        if (type === "choice") expect(dom.root.querySelectorAll(".tiles .tile"), label).toHaveLength(2);
+        else expect(dom.root.querySelector(".tiles"), label).toBeNull();
+        expect(dom.root.querySelector(".typing-note")?.textContent ?? null, label).toBe(type === "text" ? "Type your answer on your phone" : null);
+        expect(dom.root.querySelector(".pin-img")?.getAttribute("src") ?? null, label).toBe(type === "pin" ? "/locations.png" : null);
+        if (type === "pin") expect(dom.root.querySelector(".pin-note")?.textContent, label).toContain("Drag the pin");
+
+        play.mockClear();
+        const counts = type === "text" ? [2] : [1, 1];
+        show(
+          <Stage
+            view={view("reveal", { question: revealed[type], correct: type === "text" ? [0] : [1], answerCounts: counts, answerAvatars: null })}
+            send={send}
+            enteredFromLobby={false}
+          />,
+        );
+        expect(play.mock.calls, label).toEqual(entry.revealSound ? [[entry.revealSound]] : []);
+        expect(dom.root.textContent, label).toContain("How many?");
+        expect(dom.root.querySelector(".typing-note"), label).toBeNull();
+        if (type === "pin") {
+          expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label"), label).toBe("Spot Two");
+          expect(dom.root.querySelector(".pin-note.right")?.textContent, label).toBe("✓ Spot Two");
+          expect(dom.root.querySelectorAll(".pin-count"), label).toHaveLength(entry.pinCounts ? 2 : 0);
+          expect(dom.root.querySelector(".tiles"), label).toBeNull();
+        } else {
+          expect(dom.root.querySelector(".tile.right")?.textContent, label).toContain("Two");
+          expect(dom.root.querySelector(".tile.right .tick")?.textContent, label).toBe("✓");
+          expect(dom.root.querySelectorAll(".tile.wrong"), label).toHaveLength(type === "choice" ? 1 : 0);
+        }
+        play.mockRestore();
+      }
+    }
   });
 });
