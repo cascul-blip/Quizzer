@@ -1,6 +1,6 @@
 import shotUrl from "./sfx/shot.mp3";
 
-type Sfx =
+export type Sfx =
   | "cheerBlast"
   | "tick"
   | "tickHigh"
