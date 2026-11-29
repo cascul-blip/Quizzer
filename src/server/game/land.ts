@@ -124,6 +124,7 @@ export class LandGame {
       inPlay: (phase) => phase === "playing",
       minutes: settings.minutes,
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
       onAnswer: (p, correct) => this.scoreAnswer(p, correct),
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(landShared.awards) },
       onDeparted: (player, reason) => this.departed(player, reason),
@@ -191,9 +192,7 @@ export class LandGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): LandPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base, this.smallestTeam()));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   private smallestTeam(): number {

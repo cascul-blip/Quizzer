@@ -109,6 +109,7 @@ export class CupGame {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase !== "countdown",
       canAnswer: (p) => this.answering(p),
+      newJoiner: (base) => this.newPlayer(base),
       onAnswer: (p, correct) => this.scoreAnswer(p, correct),
       cleanup: () => {
         // why: ending mid-reveal, the drinks already poured still count.
@@ -291,9 +292,7 @@ export class CupGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): CupPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   private departed(p: CupPlayer, reason: DepartureReason): void {

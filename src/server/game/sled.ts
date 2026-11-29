@@ -109,6 +109,7 @@ export class SledGame {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "chase",
       canAnswer: (p) => this.phase === "chase" && p.state === "question",
+      newJoiner: (base) => ({ ...this.newPlayer(base), state: this.phase === "trail" ? "waiting" : "question" }),
       onAnswer: (p, correct) => {
         if (correct && ++p.towardBoost >= CORRECT_PER_BOOST) {
           p.towardBoost = 0;
@@ -340,10 +341,7 @@ export class SledGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): SledPlayer {
-    const onTrail = this.phase === "trail";
-    const p = this.session.addPlayer(rawNickname, avatar, (base) => ({ ...this.newPlayer(base), state: onTrail ? "waiting" : "question" }));
-    this.session.changed();
-    return p;
+    return this.session.join(rawNickname, avatar);
   }
 
   private departed(p: SledPlayer, reason: DepartureReason): void {

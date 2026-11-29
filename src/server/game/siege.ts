@@ -153,6 +153,7 @@ export class SiegeGame {
       countdownMs: SIEGE_COUNTDOWN_MS,
       inPlay: () => this.playing,
       canAnswer: () => this.playing,
+      newJoiner: (base) => this.newPlayer(base),
       onAnswer: (p, correct) => {
         this.periodAnswered++;
         if (!correct) return "activity";
@@ -405,9 +406,7 @@ export class SiegeGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): SiegePlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   /** why: the player's defenders stay on the board; a kicked player's unspent gold goes with them, kept for the results. */

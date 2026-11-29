@@ -114,6 +114,7 @@ export class RobotGame {
       inPlay: (phase) => phase !== "countdown",
       // why: only in the quiz phase, so a wrong-answer wait never covers the arrows in the move phase.
       canAnswer: () => this.phase === "quiz",
+      newJoiner: (base) => this.newPlayer(base),
       onAnswer: (p, correct) => {
         if (correct && p.outRound === null) p.points++;
         return "activity";
@@ -263,9 +264,7 @@ export class RobotGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): RobotPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   move(playerId: string, dir: RobotDir): boolean {

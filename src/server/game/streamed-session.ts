@@ -42,6 +42,8 @@ interface StreamedSessionOptions<P, Ph extends string, T> {
   onDeparted?: (player: P, reason: DepartureReason) => void;
   /** why: the mode scores an accepted Streamed answer and names the one broadcast it needs. */
   onAnswer: (player: P, correct: boolean) => AnswerBroadcast;
+  /** why: the mode's state for a player who joins after the lobby. */
+  newJoiner: NewPlayerState<P>;
   hub: HubCallbacks;
 }
 
@@ -63,6 +65,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   private readonly onEnd: () => void;
   private readonly onAnswer: (player: P, correct: boolean) => AnswerBroadcast;
   private readonly onDispose: () => void;
+  private readonly newJoiner: NewPlayerState<P>;
   private readonly hold: BroadcastHold;
   private started = false;
 
@@ -83,6 +86,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.onDeparted = opts.onDeparted ?? (() => {});
     this.onEnd = opts.onEnd ?? (() => {});
     this.onAnswer = opts.onAnswer;
+    this.newJoiner = opts.newJoiner;
     this.onDispose = opts.onDispose ?? (() => {});
     const onFinish = opts.hub.onFinish ?? (() => {});
     this.gameFinish = new GameFinish<Ph | SessionPhase, T>(this.phases, "podium", { cleanup: opts.cleanup, podium: opts.podium, onFinish, onChange });
@@ -107,10 +111,11 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.roster.adoptFrom(lobby.players, (base) => this.register(base, newPlayer));
   }
 
-  addPlayer(rawNickname: unknown, avatar: AvatarChoice | null | undefined, newPlayer: NewPlayerState<P>): P {
+  join(rawNickname: unknown, avatar: AvatarChoice | null | undefined): P {
     if (this.phase === "podium") throw new GameError("This game has finished");
-    const player = this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), (base) => this.register(base, newPlayer));
+    const player = this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), (base) => this.register(base, this.newJoiner));
     this.stream.openOnJoin(player, this.inPlay(this.phase));
+    this.onChange();
     return player;
   }
 

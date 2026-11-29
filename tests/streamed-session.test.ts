@@ -46,6 +46,7 @@ function setup({
     onEnd,
     onDispose,
     onAnswer,
+    newJoiner: (base) => base,
     onDeparted: (player, reason) => {
       departures.push(`${player.nickname} ${reason}`);
       onDeparted?.(session, player, reason);
@@ -57,7 +58,7 @@ function setup({
     },
   });
   const newPlayer = (base: BasePlayer) => base;
-  const join = (name: string) => session.addPlayer(name, null, newPlayer);
+  const join = (name: string) => session.join(name, null);
   const start = () =>
     session.start(() => {
       session.startGameLength("playing");
@@ -67,6 +68,33 @@ function setup({
 }
 
 describe("Streamed session", () => {
+  test("a join adds the player and broadcasts one full change", () => {
+    const { join, session, calls } = setup();
+    const ann = join("Ann");
+    expect(session.players.get(ann.id)?.nickname).toBe("Ann");
+    expect(calls).toMatchObject({ change: 1, activity: 0 });
+  });
+
+  test("a player joining mid-game gets a question", () => {
+    const { join, start, session, clock } = setup();
+    join("Ann");
+    start();
+    clock.advance(COUNTDOWN_MS);
+    const bob = join("Bob");
+    expect(session.stream.questionView(bob)).not.toBeNull();
+  });
+
+  test("a join once the podium is up is refused without a broadcast", () => {
+    const { join, start, session, calls } = setup();
+    join("Ann");
+    start();
+    session.end();
+    const before = { ...calls };
+    expect(() => join("Bob")).toThrow("This game has finished");
+    expect(session.players.size).toBe(1);
+    expect(calls).toEqual(before);
+  });
+
   test("a kick removes the player, calls the departure hook and broadcasts once", () => {
     const { join, start, session, calls, departures } = setup();
     const ann = join("Ann");
@@ -321,12 +349,6 @@ describe("Streamed session", () => {
     expect(session.stream.fragment(late).question).toBeTruthy();
   });
 
-  test("adding a player leaves the broadcast to the mode", () => {
-    const { join, calls } = setup();
-    join("Ann");
-    expect(calls.change).toBe(0);
-  });
-
   test("start enters the countdown for its duration and broadcasts", () => {
     const { session, join, start, calls } = setup();
     join("Ann");
@@ -334,7 +356,7 @@ describe("Streamed session", () => {
     start();
     expect(session.phase).toBe("countdown");
     expect(session.phases.remainingMs()).toBe(COUNTDOWN_MS);
-    expect(calls.change).toBe(1);
+    expect(calls.change).toBe(2);
   });
 
   test("startGameLength without minutes refuses", () => {

@@ -113,6 +113,7 @@ export class GiftGame {
       inPlay: (phase) => phase === "playing",
       minutes,
       canAnswer: (player) => !player.bonus && this.phase === "playing" && this.session.phases.remainingMs() > 0,
+      newJoiner: (base) => this.newPlayer(base),
       onAnswer: (player, correct) => {
         if (correct && player.correct % GIFT_CORRECT_TO_PLAY === 0) this.earnBonus(player);
         return "activity";
@@ -176,10 +177,7 @@ export class GiftGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): GiftPlayer {
-    if (this.phase === "podium" || this.phase === "finishing") throw new GameError("This game has finished accepting players");
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   private departed(player: GiftPlayer, reason: DepartureReason): void {

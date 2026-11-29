@@ -125,6 +125,7 @@ export class FightGame {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
       onAnswer: (p, correct) => {
         if (correct && ++p.towardDecision >= CORRECT_PER_DECISION) {
           p.towardDecision = 0;
@@ -224,9 +225,7 @@ export class FightGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): FightPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base, this.smallestTeam()));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   private smallestTeam(): number {

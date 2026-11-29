@@ -102,6 +102,7 @@ export class TowerGame {
       inPlay: (phase) => phase === "playing",
       minutes: settings.minutes,
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
       onAnswer: (p, correct) => {
         if (correct) p.blocksHeld++;
         if (p.blocksHeld >= BLOCKS_PER_BUILD) p.state = "build";
@@ -208,9 +209,7 @@ export class TowerGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): TowerPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base, this.smallestTeam()));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   private smallestTeam(): number {
