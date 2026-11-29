@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { HostView } from "../../shared/protocol.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import { ordinal, StreakBadge } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import { NextButton, PacedQuestionIntro, PacedQuestionScreen, PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { revealCue } from "./reveal-cue.ts";
 
 type GameView = Extract<HostView, { kind: "classic" }>;
@@ -109,7 +109,6 @@ function Leaderboard({ view, send }: { view: GameView; send: Send }) {
 }
 
 function Podium({ view, send }: { view: GameView; send: Send }) {
-  const [showErrors, setShowErrors] = useState(false);
   const lb = view.leaderboard;
   const byPlace = (rankIdx: number) => lb[rankIdx];
   const places = [
@@ -118,55 +117,39 @@ function Podium({ view, send }: { view: GameView; send: Send }) {
     { entry: byPlace(2), cls: "third" },
   ];
   return (
-    <main class="podium">
-      <h1>🏆 Final results</h1>
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
-        <>
-          <div class="podium-blocks">
-            {places.map(({ entry, cls }) =>
-              entry ? (
-                <div key={cls} class={`place ${cls}`}>
-                  <div class="place-avatar">
-                    <Avatar choice={entry.avatar} title={entry.nickname} />
-                  </div>
-                  <div class="place-name">
-                    {entry.nickname}
-                    <StreakBadge streak={entry.streak} />
-                  </div>
-                  <div class="place-score">{entry.score.toLocaleString()}</div>
-                  <div class="place-block">{ordinal(entry.rank)}</div>
-                </div>
-              ) : (
-                <div key={cls} class={`place ${cls} empty`} />
-              ),
-            )}
-          </div>
-          {lb.length > 3 && (
-            <ol class="rest" start={4}>
-              {lb.slice(3).map((p) => (
-                <li key={p.id}>
-                  <span class="rest-who">
-                    {ordinal(p.rank)} <Avatar choice={p.avatar} class="rest-avatar" /> {p.nickname}
-                    <StreakBadge streak={p.streak} />
-                  </span>
-                  <span>{p.score.toLocaleString()}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </>
+    <PodiumScreen view={view} send={send} class="podium" heading={<h1>🏆 Final results</h1>}>
+      <div class="podium-blocks">
+        {places.map(({ entry, cls }) =>
+          entry ? (
+            <div key={cls} class={`place ${cls}`}>
+              <div class="place-avatar">
+                <Avatar choice={entry.avatar} title={entry.nickname} />
+              </div>
+              <div class="place-name">
+                {entry.nickname}
+                <StreakBadge streak={entry.streak} />
+              </div>
+              <div class="place-score">{entry.score.toLocaleString()}</div>
+              <div class="place-block">{ordinal(entry.rank)}</div>
+            </div>
+          ) : (
+            <div key={cls} class={`place ${cls} empty`} />
+          ),
+        )}
+      </div>
+      {lb.length > 3 && (
+        <ol class="rest" start={4}>
+          {lb.slice(3).map((p) => (
+            <li key={p.id}>
+              <span class="rest-who">
+                {ordinal(p.rank)} <Avatar choice={p.avatar} class="rest-avatar" /> {p.nickname}
+                <StreakBadge streak={p.streak} />
+              </span>
+              <span>{p.score.toLocaleString()}</span>
+            </li>
+          ))}
+        </ol>
       )}
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-    </main>
+    </PodiumScreen>
   );
 }

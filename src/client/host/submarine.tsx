@@ -1,7 +1,6 @@
 import type { RefObject } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { SubAward } from "../../shared/mode-views.ts";
-import { submarineShared } from "../../shared/modes/submarine.ts";
+import { SUBMARINE_PODIUM_AWARDS } from "../../shared/modes/submarine.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
@@ -10,8 +9,8 @@ import { useEventFlash } from "../shared/tower-art.tsx";
 import type { SledRider } from "../shared/winter-art.tsx";
 import { ChristmasGoblin, DogSled, WinterBackdrop, winterGradient } from "../shared/winter-art.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry } from "./lobby-modes.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { StreamedStage } from "./streamed-stage.tsx";
 
 type SubView = Extract<HostView, { kind: "submarine" }>;
@@ -241,55 +240,21 @@ function Dive({ view, faces, craftRef }: { view: SubView; faces: SledRider[]; cr
 }
 
 function SubPodium({ view, send }: { view: SubView; send: Send }) {
-  const [showErrors, setShowErrors] = useState(false);
-  const a = view.awards;
   return (
-    <main class="podium sub-podium winter-podium" style={{ background: winterGradient() }}>
-      <h1>🛷 Caught at {view.depthMeters} m</h1>
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
-        <>
-          <div class="sub-final">
-            <div class="sub-final-depth">{view.depthMeters} m</div>
-            <div class="sub-final-level">The squad reached level {view.level}</div>
-          </div>
-          <div class="awards">
-            <Award icon="⚡" title={submarineShared.awards.topBooster} award={a?.topBooster ?? null} unit="boosts" />
-            <Award icon="👀" title={submarineShared.awards.sharpestEyes} award={a?.sharpestEyes ?? null} unit="symbols found" />
-            <Award icon="🎯" title={submarineShared.awards.mostCorrect} award={a?.mostCorrect ?? null} unit="correct" />
-          </div>
-        </>
-      )}
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-    </main>
-  );
-}
-
-function Award({ icon, title, award, unit }: { icon: string; title: string; award: SubAward | null; unit: string }) {
-  return (
-    <div class="award">
-      <div class="award-icon" aria-hidden="true">
-        {icon}
+    <PodiumScreen
+      view={view}
+      send={send}
+      class="podium sub-podium winter-podium"
+      style={{ background: winterGradient() }}
+      heading={<h1>🛷 Caught at {view.depthMeters} m</h1>}
+      awards={SUBMARINE_PODIUM_AWARDS}
+      awardValues={view.awards}
+    >
+      <div class="sub-final">
+        <div class="sub-final-depth">{view.depthMeters} m</div>
+        <div class="sub-final-level">The squad reached level {view.level}</div>
       </div>
-      <div>
-        <div class="award-title">{title}</div>
-        <div class="award-who">{award ? award.nicknames.join(", ") : "—"}</div>
-        {award && (
-          <div class="award-value">
-            {award.value} {unit}
-          </div>
-        )}
-      </div>
-    </div>
+    </PodiumScreen>
   );
 }
 

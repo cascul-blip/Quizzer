@@ -27,6 +27,7 @@ const turnView: MemoryView = {
   players: [],
   podium: null,
   awards: null,
+  errors: null,
   boardSize: 6,
   board: board(),
   turn: { id: 4, playerId: "noel", nickname: "Noel" },

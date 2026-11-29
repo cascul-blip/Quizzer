@@ -1,7 +1,7 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { AfterAnswerWaitView, QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward, TeamInfo } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
-import { MOST_CORRECT_LABEL, sharedModeEntry } from "../shared-mode-entry.ts";
+import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
 import { modeTheme, themedIcon, themedName } from "../themed-modes.ts";
 
@@ -47,6 +47,11 @@ export interface MonsterAttack {
 }
 
 const TOWER_AWARDS = { mostCorrect: MOST_CORRECT_LABEL, masterBuilder: "Master builder" } as const;
+
+export const TOWER_PODIUM_AWARDS = podiumAwards(TOWER_AWARDS, {
+  mostCorrect: { icon: "🎯", unit: "correct" },
+  masterBuilder: { icon: "🧱", unit: "blocks placed" },
+});
 
 export type TowerAwardKey = keyof typeof TOWER_AWARDS;
 export type TowerAwards = Record<TowerAwardKey, SubAward | null>;

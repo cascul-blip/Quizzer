@@ -1,12 +1,18 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol, NoSettings } from "../shared-mode-entry.ts";
-import { MOST_CORRECT_LABEL, sharedModeEntry } from "../shared-mode-entry.ts";
+import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 
 export type SubPhase = "countdown" | "chase" | "escaped" | "dive" | "caught" | "podium";
 export const CORRECT_PER_BOOST = 4;
 
 const SUB_AWARDS = { topBooster: "Top booster", sharpestEyes: "Sharpest eyes", mostCorrect: MOST_CORRECT_LABEL } as const;
+
+export const SUBMARINE_PODIUM_AWARDS = podiumAwards(SUB_AWARDS, {
+  topBooster: { icon: "⚡", unit: "boosts" },
+  sharpestEyes: { icon: "👀", unit: "symbols found" },
+  mostCorrect: { icon: "🎯", unit: "correct" },
+});
 
 export type SubAwardKey = keyof typeof SUB_AWARDS;
 export type SubAwards = Record<SubAwardKey, SubAward | null>;

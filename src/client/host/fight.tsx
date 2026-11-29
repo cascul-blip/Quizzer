@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { FightEvent, FightShot, HillSetting } from "../../shared/modes/fight.ts";
-import { CORRECT_PER_DECISION, FIGHT_MAX_DAMAGE, fightShared, HILL_SETTINGS } from "../../shared/modes/fight.ts";
+import { CORRECT_PER_DECISION, FIGHT_MAX_DAMAGE, FIGHT_PODIUM_AWARDS, HILL_SETTINGS } from "../../shared/modes/fight.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
@@ -11,10 +11,9 @@ import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import { teamInk, teamVars } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { StreamedStage } from "./streamed-stage.tsx";
-import { Award } from "./tower.tsx";
 
 type FightView = Extract<HostView, { kind: "fight" }>;
 
@@ -128,7 +127,6 @@ function EventFeed({ events, teams }: { events: FightEvent[]; teams: FightView["
 }
 
 function FightPodium({ view, send }: { view: FightView; send: Send }) {
-  const [showErrors, setShowErrors] = useState(false);
   const o = view.outcome;
   const winner = o && o.winner !== null ? view.teams[o.winner]! : null;
   const loser = winner ? view.teams[1 - winner.index]! : null;
@@ -141,54 +139,43 @@ function FightPodium({ view, send }: { view: FightView; send: Send }) {
         : o.reason === "correct"
           ? "Equal damage, but they answered more questions correctly."
           : "Equal damage and equal correct answers.";
-  const a = view.awards;
   return (
-    <main class="podium tower-podium fight-podium">
-      <div class="podium-bg" aria-hidden="true">
-        <Battlefield
-          hill={view.hill}
-          shots={view.shots}
-          terrain={view.terrain}
-          damage={view.teams.map((t) => t.damage)}
-          colors={view.teams.map((t) => t.color)}
-        />
+    <PodiumScreen
+      view={view}
+      send={send}
+      class="podium tower-podium fight-podium"
+      background={
+        <div class="podium-bg" aria-hidden="true">
+          <Battlefield
+            hill={view.hill}
+            shots={view.shots}
+            terrain={view.terrain}
+            damage={view.teams.map((t) => t.damage)}
+            colors={view.teams.map((t) => t.color)}
+          />
+        </div>
+      }
+      heading={
+        <h1 style={winner ? { background: winner.color, color: teamInk(winner.color) } : undefined}>
+          {winner ? `🏆 Team ${winner.name} wins!` : "🤝 It's a draw!"}
+        </h1>
+      }
+      awards={FIGHT_PODIUM_AWARDS}
+      awardValues={view.awards}
+    >
+      <p class="fight-reason">{reason}</p>
+      <div class="fight-scores">
+        {view.teams.map((t) => (
+          <div key={t.index} class={`fight-score ${winner?.index === t.index ? "won" : ""}`} style={teamVars(t.color)}>
+            <div class="place-name">Team {t.name}</div>
+            <HealthBar damage={t.damage} color={t.color} />
+            <div class="fight-score-line">
+              {t.damage} damage · {t.correct} correct
+            </div>
+          </div>
+        ))}
       </div>
-      <h1 style={winner ? { background: winner.color, color: teamInk(winner.color) } : undefined}>
-        {winner ? `🏆 Team ${winner.name} wins!` : "🤝 It's a draw!"}
-      </h1>
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
-        <>
-          <p class="fight-reason">{reason}</p>
-          <div class="fight-scores">
-            {view.teams.map((t) => (
-              <div key={t.index} class={`fight-score ${winner?.index === t.index ? "won" : ""}`} style={teamVars(t.color)}>
-                <div class="place-name">Team {t.name}</div>
-                <HealthBar damage={t.damage} color={t.color} />
-                <div class="fight-score-line">
-                  {t.damage} damage · {t.correct} correct
-                </div>
-              </div>
-            ))}
-          </div>
-          <div class="awards">
-            <Award icon="🎯" title={fightShared.awards.topGunner} award={a?.topGunner ?? null} unit="tower hits" />
-            <Award icon="🧱" title={fightShared.awards.masterBuilder} award={a?.masterBuilder ?? null} unit="rebuilds" />
-            <Award icon="✅" title={fightShared.awards.mostCorrect} award={a?.mostCorrect ?? null} unit="correct" />
-          </div>
-        </>
-      )}
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-    </main>
+    </PodiumScreen>
   );
 }
 

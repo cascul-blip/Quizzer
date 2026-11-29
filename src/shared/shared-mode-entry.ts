@@ -1,3 +1,4 @@
+import { keysOf } from "./keys-of.ts";
 export interface SharedModeEntry<T extends string = string> {
   name: string;
   flags: {
@@ -10,6 +11,22 @@ export interface SharedModeEntry<T extends string = string> {
 }
 
 export const MOST_CORRECT_LABEL = "Most correct answers";
+
+export interface AwardDisplay {
+  icon: string;
+  unit?: string;
+  valueText?: (value: number) => string;
+}
+
+export interface PodiumAward<K extends string = string> extends AwardDisplay {
+  key: K;
+  label: string;
+}
+
+/** why: the compiler holds the display to exactly the mode's awards; its key order is the screen's order. */
+export function podiumAwards<K extends string>(labels: Readonly<Record<K, string>>, display: { readonly [P in K]: AwardDisplay }): PodiumAward<K>[] {
+  return keysOf(display).map((key) => ({ ...display[key], key, label: labels[key] }));
+}
 
 export type NoSettings = Record<string, never>;
 

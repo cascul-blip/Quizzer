@@ -1,7 +1,7 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol, NoSettings } from "../shared-mode-entry.ts";
-import { MOST_CORRECT_LABEL, sharedModeEntry } from "../shared-mode-entry.ts";
+import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 
 export type RobotPhase = "countdown" | "quiz" | "move" | "attack" | "podium";
 export type RobotDir = "up" | "down" | "left" | "right";
@@ -35,6 +35,8 @@ export function robotInBounds(x: number, y: number, inset: number): boolean {
 }
 
 const ROBOT_AWARDS = { mostCorrect: MOST_CORRECT_LABEL, mostMoves: "Fancy footwork" } as const;
+
+export const ROBOT_PODIUM_AWARDS = podiumAwards(ROBOT_AWARDS, { mostCorrect: { icon: "✅", unit: "correct" }, mostMoves: { icon: "👟", unit: "moves" } });
 
 export type RobotAwardKey = keyof typeof ROBOT_AWARDS;
 export type RobotAwards = Record<RobotAwardKey, SubAward | null>;

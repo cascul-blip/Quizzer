@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
-import { ROBOT_LIVES, ROBOT_SHRINK_EVERY, robotShared } from "../../shared/modes/robot.ts";
+import { useEffect, useRef } from "preact/hooks";
+import { ROBOT_LIVES, ROBOT_PODIUM_AWARDS, ROBOT_SHRINK_EVERY } from "../../shared/modes/robot.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
@@ -11,11 +11,10 @@ import { play } from "../shared/sounds.ts";
 import { ordinal, useCountdown } from "../shared/ui.tsx";
 import { preloadVoice, say } from "../shared/voice.ts";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import { useDelayedCues } from "./delayed-cues.ts";
 import type { LobbyModeEntry } from "./lobby-modes.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { StreamedStage } from "./streamed-stage.tsx";
-import { Award } from "./tower.tsx";
 
 type RobotView = Extract<HostView, { kind: "robot" }>;
 
@@ -175,48 +174,35 @@ function AttackBanner({ hit, out, names }: { hit: number; out: number; names: st
 }
 
 function RobotPodium({ view, send }: { view: RobotView; send: Send }) {
-  const [showErrors, setShowErrors] = useState(false);
   const standings = view.standings ?? [];
   const winners = standings.filter((s) => s.rank === 1);
-  const a = view.awards;
   const title =
     winners.length === 0 ? "Game over" : winners.length === 1 ? `🏆 ${winners[0]!.nickname} wins!` : `🏆 ${winners.map((w) => w.nickname).join(" & ")} win!`;
   return (
-    <main class="podium tower-podium robot-podium">
-      <div class="podium-bg" aria-hidden="true">
-        <Arena players={[]} marked={[]} />
-      </div>
-      <h1>{title}</h1>
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
-        <>
-          <ol class="robot-standings">
-            {standings.slice(0, Math.max(5, winners.length)).map((s, i) => (
-              <li key={s.id} class={s.rank === 1 ? "won" : ""} style={{ animationDelay: `${i * 80}ms` }}>
-                <span class="lb-rank">{ordinal(s.rank)}</span>
-                <Avatar choice={s.avatar} />
-                <span class="lb-name">{s.nickname}</span>
-                <span class="robot-status">{s.outRound === null ? <Hearts lives={s.lives} /> : `Out in round ${s.outRound}`}</span>
-              </li>
-            ))}
-          </ol>
-          <div class="awards">
-            <Award icon="✅" title={robotShared.awards.mostCorrect} award={a?.mostCorrect ?? null} unit="correct" />
-            <Award icon="👟" title={robotShared.awards.mostMoves} award={a?.mostMoves ?? null} unit="moves" />
-          </div>
-        </>
-      )}
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-    </main>
+    <PodiumScreen
+      view={view}
+      send={send}
+      class="podium tower-podium robot-podium"
+      background={
+        <div class="podium-bg" aria-hidden="true">
+          <Arena players={[]} marked={[]} />
+        </div>
+      }
+      heading={<h1>{title}</h1>}
+      awards={ROBOT_PODIUM_AWARDS}
+      awardValues={view.awards}
+    >
+      <ol class="robot-standings">
+        {standings.slice(0, Math.max(5, winners.length)).map((s, i) => (
+          <li key={s.id} class={s.rank === 1 ? "won" : ""} style={{ animationDelay: `${i * 80}ms` }}>
+            <span class="lb-rank">{ordinal(s.rank)}</span>
+            <Avatar choice={s.avatar} />
+            <span class="lb-name">{s.nickname}</span>
+            <span class="robot-status">{s.outRound === null ? <Hearts lives={s.lives} /> : `Out in round ${s.outRound}`}</span>
+          </li>
+        ))}
+      </ol>
+    </PodiumScreen>
   );
 }
 

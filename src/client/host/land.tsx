@@ -1,7 +1,7 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 import { captureThreat } from "../../shared/land-board.ts";
 import type { HostLandTeam, LandBoard } from "../../shared/modes/land.ts";
-import { LAND_GUARD_COST, LAND_MIN_TEAMS, LAND_MINUTES, LAND_STEAL_COST, landShared } from "../../shared/modes/land.ts";
+import { LAND_GUARD_COST, LAND_MIN_TEAMS, LAND_MINUTES, LAND_PODIUM_AWARDS, LAND_STEAL_COST } from "../../shared/modes/land.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { MAX_TEAMS } from "../../shared/protocol.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
@@ -13,10 +13,9 @@ import { play } from "../shared/sounds.ts";
 import { useEventFlash } from "../shared/tower-art.tsx";
 import { formatClock, ordinal, teamInk, teamVars, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { StreamedStage } from "./streamed-stage.tsx";
-import { Award } from "./tower.tsx";
 
 type LandView = Extract<HostView, { kind: "land" }>;
 
@@ -120,7 +119,6 @@ function TeamCard({ team, leading, by }: { team: HostLandTeam; leading: boolean;
 }
 
 function LandPodium({ view, send }: { view: LandView; send: Send }) {
-  const [showErrors, setShowErrors] = useState(false);
   const ranked = [...view.teams].sort((a, b) => a.rank - b.rank || a.index - b.index);
   const places = [
     { team: ranked[1], cls: "second" },
@@ -128,59 +126,46 @@ function LandPodium({ view, send }: { view: LandView; send: Send }) {
     { team: ranked[2], cls: "third" },
   ] as const;
   const score = (t: HostLandTeam) => (t.out ? `surrounded by Team ${view.teams[t.conqueredBy ?? 0]?.name}` : plural(t.tiles, "tile"));
-  const a = view.awards;
   return (
-    <main class="podium tower-podium land-podium">
-      <div class="podium-bg" aria-hidden="true">
-        <HexBoard board={view.board} />
+    <PodiumScreen
+      view={view}
+      send={send}
+      class="podium tower-podium land-podium"
+      background={
+        <div class="podium-bg" aria-hidden="true">
+          <HexBoard board={view.board} />
+        </div>
+      }
+      heading={<h1>🏆 Land Grab</h1>}
+      awards={LAND_PODIUM_AWARDS}
+      awardValues={view.awards}
+    >
+      <div class="podium-blocks">
+        {places.map(({ team, cls }) =>
+          team ? (
+            <div key={cls} class={`place ${cls}`} style={teamVars(team.color)}>
+              <div class="place-name">Team {team.name}</div>
+              <div class="place-score">{score(team)}</div>
+              <Plinth place={cls} team={team.index} color={team.color} rank={ordinal(team.rank)} />
+            </div>
+          ) : (
+            <div key={cls} class={`place ${cls} empty`} />
+          ),
+        )}
       </div>
-      <h1>🏆 Land Grab</h1>
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
-        <>
-          <div class="podium-blocks">
-            {places.map(({ team, cls }) =>
-              team ? (
-                <div key={cls} class={`place ${cls}`} style={teamVars(team.color)}>
-                  <div class="place-name">Team {team.name}</div>
-                  <div class="place-score">{score(team)}</div>
-                  <Plinth place={cls} team={team.index} color={team.color} rank={ordinal(team.rank)} />
-                </div>
-              ) : (
-                <div key={cls} class={`place ${cls} empty`} />
-              ),
-            )}
-          </div>
-          {ranked.length > 3 && (
-            <ol class="rest">
-              {ranked.slice(3).map((t) => (
-                <li key={t.index}>
-                  <span>
-                    {ordinal(t.rank)} Team {t.name}
-                  </span>
-                  <span>{score(t)}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-          <div class="awards">
-            <Award icon="🎯" title={landShared.awards.mostCorrect} award={a?.mostCorrect ?? null} unit="correct" />
-            <Award icon="🚩" title={landShared.awards.topSettler} award={a?.topSettler ?? null} unit="tiles placed" />
-            <Award icon="🪢" title={landShared.awards.topSurrounder} award={a?.topSurrounder ?? null} unit="tiles surrounded" />
-          </div>
-        </>
+      {ranked.length > 3 && (
+        <ol class="rest">
+          {ranked.slice(3).map((t) => (
+            <li key={t.index}>
+              <span>
+                {ordinal(t.rank)} Team {t.name}
+              </span>
+              <span>{score(t)}</span>
+            </li>
+          ))}
+        </ol>
       )}
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-    </main>
+    </PodiumScreen>
   );
 }
 

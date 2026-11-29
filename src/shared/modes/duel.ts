@@ -1,7 +1,7 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { PacedAnswerMsg, Pacing, QuestionError, QuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
-import { sharedModeEntry } from "../shared-mode-entry.ts";
+import { podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
 import { modeTheme } from "../themed-modes.ts";
 
@@ -128,3 +128,11 @@ export const duelShared = sharedModeEntry<ModeProtocol<DuelMsg, DuelSettings, Ho
 
 export const duelArenaName = (arena: number, theme?: SeasonTheme) =>
   arena === 1 ? (modeTheme("duel", theme) === "christmas" ? "North Pole Plaza" : "High Noon") : `Arena ${arena}`;
+
+export function duelPodiumAwards(theme?: SeasonTheme) {
+  return podiumAwards(DUEL_AWARDS, {
+    mostArenaOneWins: { icon: "⭐", valueText: (v) => `${v} round${v === 1 ? "" : "s"} at ${duelArenaName(1, theme)}` },
+    mostWins: { icon: modeTheme("duel", theme) === "christmas" ? "❄️" : "🔫", valueText: (v) => `${v} win${v === 1 ? "" : "s"}` },
+    mostArenasClimbed: { icon: "⬆", valueText: (v) => `${v} arena${v === 1 ? "" : "s"}` },
+  });
+}

@@ -2,7 +2,7 @@ import type { AvatarChoice } from "../avatars.ts";
 import type { HillHeight, ShotImpact } from "../fight-physics.ts";
 import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward, TeamInfo } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
-import { MOST_CORRECT_LABEL, sharedModeEntry } from "../shared-mode-entry.ts";
+import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
 
 export type FightPhase = "countdown" | "playing" | "collapse" | "podium";
@@ -43,6 +43,12 @@ export interface FightEvent {
 }
 
 const FIGHT_AWARDS = { topGunner: "Top gunner", masterBuilder: "Master builder", mostCorrect: MOST_CORRECT_LABEL } as const;
+
+export const FIGHT_PODIUM_AWARDS = podiumAwards(FIGHT_AWARDS, {
+  topGunner: { icon: "🎯", unit: "tower hits" },
+  masterBuilder: { icon: "🧱", unit: "rebuilds" },
+  mostCorrect: { icon: "✅", unit: "correct" },
+});
 
 export type FightAwardKey = keyof typeof FIGHT_AWARDS;
 export type FightAwards = Record<FightAwardKey, SubAward | null>;

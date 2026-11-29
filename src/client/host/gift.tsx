@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { GIFT_MINUTES } from "../../shared/gift-rules.ts";
 import type { GiftStanding } from "../../shared/modes/gift.ts";
-import { giftShared } from "../../shared/modes/gift.ts";
+import { GIFT_PODIUM_AWARDS } from "../../shared/modes/gift.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { themedLabel, themedTrack } from "../../shared/themed-modes.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
@@ -14,10 +14,9 @@ import workshop from "../shared/gift/workshop-projector.webp";
 import type { MusicCue } from "../shared/music/index.ts";
 import { formatClock, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { StreamedStage } from "./streamed-stage.tsx";
-import { Award } from "./tower.tsx";
 import "./gift.css";
 
 type GiftView = Extract<HostView, { kind: "gift" }>;
@@ -60,7 +59,6 @@ function GiftStation({ player, standingsIndex, final }: { player: GiftStanding; 
 
 export function GiftStage({ view, send }: { view: GiftView; send: Send }) {
   const seconds = useCountdown(view.remainingMs, view.phase);
-  const [showErrors, setShowErrors] = useState(false);
   const final = view.phase === "podium";
   const seats = useRef(new Map<string, number>());
   for (const player of view.standings) {
@@ -81,7 +79,6 @@ export function GiftStage({ view, send }: { view: GiftView; send: Send }) {
           <GiftStation key={player.id} player={player} standingsIndex={standingsIndices.get(player.id)!} final={final} />
         ))}
       </ul>
-      {final && view.mostCorrect && <Award icon="✓" title={giftShared.awards.mostCorrect} award={view.mostCorrect} unit="correct" />}
     </>
   );
 
@@ -110,22 +107,22 @@ export function GiftStage({ view, send }: { view: GiftView; send: Send }) {
         </>
       }
       podium={
-        <main class="gift-host-main" style={{ "--workshop": `url("${workshop}")` }}>
-          <div class="gift-host-heading">
-            <h1>🎁 Gift Grab</h1>
-            <h2>Final standings</h2>
-          </div>
-          {showErrors ? <ErrorsTable errors={view.errors} /> : standingsList}
-          <footer class="gift-host-controls">
-            <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-            <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-              Play again
-            </button>
-            <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-              Done
-            </button>
-          </footer>
-        </main>
+        <PodiumScreen
+          view={view}
+          send={send}
+          class="gift-host-main"
+          style={{ "--workshop": `url("${workshop}")` }}
+          heading={
+            <div class="gift-host-heading">
+              <h1>🎁 Gift Grab</h1>
+              <h2>Final standings</h2>
+            </div>
+          }
+          awards={GIFT_PODIUM_AWARDS}
+          awardValues={{ mostCorrect: view.mostCorrect }}
+        >
+          {standingsList}
+        </PodiumScreen>
       }
     />
   );

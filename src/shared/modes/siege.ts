@@ -1,7 +1,7 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
-import { MOST_CORRECT_LABEL, sharedModeEntry } from "../shared-mode-entry.ts";
+import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SiegeDefenderType, SiegeMonsterType, SiegeWaves } from "../siege-rules.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
 import { modeTheme } from "../themed-modes.ts";
@@ -196,4 +196,15 @@ export function siegeWords(theme?: SeasonTheme) {
 export function siegeAwardLabels(theme?: SeasonTheme): Record<SiegeAwardKey, string> {
   const words = siegeWords(theme);
   return { topArcher: words.topArcher, masterMason: words.masterMason, mostCorrect: MOST_CORRECT_LABEL };
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export function siegePodiumAwards(theme?: SeasonTheme) {
+  const words = siegeWords(theme);
+  return podiumAwards(siegeAwardLabels(theme), {
+    topArcher: { icon: "🏹", valueText: (n) => `${plural(n, "monster")} defeated by their ${words.archers}` },
+    masterMason: { icon: "🧱", valueText: (n) => `${plural(n, words.wall)} and upgrades` },
+    mostCorrect: { icon: "🎯", unit: "correct" },
+  });
 }
