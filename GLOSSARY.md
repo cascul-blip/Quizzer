@@ -71,6 +71,10 @@ _Avoid_: base game, mode lifecycle
 The projector frame every Streamed session mode shares: topbar, End game, fullscreen key, countdown overlay, podium switch and stage sounds. The mode supplies its board and podium.
 _Avoid_: stage frame, host shell
 
+**Paced stage**:
+The projector frame the paced modes share: topbar, pacing controls, End game with its confirm, next and skip shortcuts, fullscreen key, start and fanfare sounds on phase change, and the swap to the Podium screen. The mode supplies its phase screens and podium. The paced counterpart of the Streamed stage.
+_Avoid_: paced header, paced shell
+
 **Paced session**:
 The paced counterpart of the Streamed session: the parts every paced game mode assembles, built together: Roster, Paced question round (with its Phase timer), Game finish, the start guard and the hub callbacks. It ends a game by settling and revealing an open question first, and broadcasts once per disconnect, answer or pacing change. The mode still owns its join, kick, answer and next.
 _Avoid_: base game, mode lifecycle

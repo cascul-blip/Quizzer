@@ -5,7 +5,8 @@ import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import { ordinal, StreakBadge } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { NextButton, PacedQuestionIntro, PacedQuestionScreen, PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
+import { NextButton, PacedQuestionIntro, PacedQuestionScreen } from "./paced-question.tsx";
+import { PacedStage } from "./paced-stage.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
 import { revealCue } from "./reveal-cue.ts";
 
@@ -27,38 +28,25 @@ export function ClassicStage({ view, send, enteredFromLobby }: { view: GameView;
   useEffect(() => {
     const p = prev.current;
     prev.current = view;
-    if (view.phase === "intro" && (p ? p.phase !== "intro" : enteredFromLobby)) play("start");
-    if (!p) return;
-    if (view.phase !== p.phase) {
-      if (view.phase === "reveal") play(revealCue(p.phase === "open", view.answeredCount, view.players));
-      if (view.phase === "podium") play("fanfare");
-    }
-  }, [view, enteredFromLobby]);
-
-  const inGame = view.phase !== "podium";
-  usePacedShortcuts(
-    {
-      advance: inGame ? "send" : "prevent-default",
-      canSkip: view.phase === "open" || view.phase === "intro",
-      ignoreButtons: false,
-    },
-    send,
-  );
-  const connectedCount = view.players.filter((p) => p.connected).length;
+    if (p && view.phase !== p.phase && view.phase === "reveal") play(revealCue(p.phase === "open", view.answeredCount, view.players));
+  }, [view]);
 
   return (
-    <div class="stage">
-      <PacedStageHeader
-        title={view.quiz.title}
-        progressLabel={view.question && inGame ? `Question ${view.question.index + 1} / ${view.question.total}` : undefined}
-        connectedCount={connectedCount}
-        totalPlayerCount={view.players.length}
-        join={view.join}
-        gameControls={inGame ? { pacing: view.pacing, autoAdvanceTitle: "Auto-advance after the reveal and leaderboard" } : undefined}
-        send={send}
-      />
+    <PacedStage
+      phase={view.phase}
+      enteredFromLobby={enteredFromLobby}
+      title={view.quiz.title}
+      progressLabel={view.question ? `Question ${view.question.index + 1} / ${view.question.total}` : undefined}
+      players={view.players}
+      join={view.join}
+      pacing={view.pacing}
+      autoAdvanceTitle="Auto-advance after the reveal and leaderboard"
+      canSkip={view.phase === "open" || view.phase === "intro"}
+      send={send}
+      podium={<Podium view={view} send={send} />}
+    >
       <PhaseView view={view} send={send} />
-    </div>
+    </PacedStage>
   );
 }
 
@@ -79,7 +67,7 @@ function PhaseView({ view, send }: { view: GameView; send: Send }) {
     case "leaderboard":
       return <Leaderboard view={view} send={send} />;
     case "podium":
-      return <Podium view={view} send={send} />;
+      return null;
   }
 }
 
