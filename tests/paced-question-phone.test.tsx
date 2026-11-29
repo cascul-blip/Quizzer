@@ -4,7 +4,13 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import type { PhoneView } from "../src/client/player/common.tsx";
 import { PhoneModeScreen } from "../src/client/player/modes.tsx";
-import { PacedQuestionAnswering, PacedQuestionAnswerReveal, PacedQuestionFeedback, PacedQuestionIntro } from "../src/client/player/paced-question.tsx";
+import {
+  longQuestionClass,
+  PacedQuestionAnswering,
+  PacedQuestionAnswerReveal,
+  PacedQuestionFeedback,
+  PacedQuestionIntro,
+} from "../src/client/player/paced-question.tsx";
 import type { QuestionView } from "../src/shared/mode-views.ts";
 import type { ClassicView } from "../src/shared/modes/classic.ts";
 import type { DuelArenaResult, DuelistResult, DuelPlayerRef, PlayerDuelView } from "../src/shared/modes/duel.ts";
@@ -40,6 +46,17 @@ function show(screen: VNode) {
 
 function click(selector: string) {
   act(() => dom.root.querySelector<HTMLButtonElement>(selector)!.click());
+}
+
+function submitText(value: string) {
+  const input = dom.root.querySelector("input")!;
+  act(() => {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  act(() => {
+    dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
 }
 
 describe("Paced question on the phone", () => {
@@ -78,14 +95,7 @@ describe("Paced question on the phone", () => {
     const text: QuestionView = { ...question, type: "text", options: [], image: "image.png" };
     show(<PacedQuestionAnswering question={text} view={unanswered} submit={submit} />);
     expect(dom.root.querySelector(".q-img")?.getAttribute("src")).toBe("/image.png");
-    const input = dom.root.querySelector("input")!;
-    act(() => {
-      input.value = "  holly  ";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => {
-      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
+    submitText("  holly  ");
     expect(submit.mock.calls).toEqual([[0, "holly"]]);
     expect(dom.vibrate.mock.calls).toEqual([[30]]);
     expect(dom.root.querySelector(".locked-text")?.textContent).toBe("holly");
@@ -108,6 +118,13 @@ describe("Paced question on the phone", () => {
     expect(submit.mock.calls).toEqual([[1]]);
     expect(dom.vibrate.mock.calls).toEqual([[30]]);
     expect(dom.root.textContent).toContain("Answer locked in");
+  });
+
+  test("longQuestionClass returns long only above 140 visible characters, counting KaTeX by visible length", () => {
+    expect(longQuestionClass("a".repeat(140))).toBe("");
+    expect(longQuestionClass("a".repeat(141))).toBe("long");
+    expect(longQuestionClass(`${"a".repeat(137)} $\\frac{1}{2}$`)).toBe("");
+    expect(longQuestionClass(`${"a".repeat(138)} $\\frac{1}{2}$`)).toBe("long");
   });
 
   test("applies the long class only when visible question text exceeds 140 characters", () => {
@@ -168,16 +185,9 @@ describe("Paced question on the phone", () => {
 
     const textQuestion: QuestionView = { ...question, type: "text", options: [] };
     show(<PacedQuestionAnswering question={textQuestion} view={unanswered} submit={submit} disabled />);
-    const input = dom.root.querySelector("input")!;
-    expect(input.disabled).toBe(true);
-    act(() => {
-      input.value = "holly";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    expect(dom.root.querySelector("input")!.disabled).toBe(true);
+    submitText("holly");
     expect(dom.root.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
-    act(() => {
-      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
     expect(submit).not.toHaveBeenCalled();
     expect(dom.vibrate).not.toHaveBeenCalled();
 
@@ -368,14 +378,7 @@ describe("Showdown on the phone", () => {
 
     const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: [] };
     show(<PhoneModeScreen view={duelView({ question: textQuestion })} send={send} resumeVersion={0} />);
-    const input = dom.root.querySelector("input")!;
-    act(() => {
-      input.value = "  holly  ";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => {
-      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
+    submitText("  holly  ");
     expect(send.mock.calls[1]).toEqual([{ type: "duel.answer", index: 3, option: 0, text: "holly" }]);
     expect(dom.vibrate.mock.calls).toEqual([[30], [30]]);
 
@@ -600,14 +603,7 @@ describe("Racer phone Paced question", () => {
     dom.vibrate.mockClear();
     const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: [] };
     show(<PhoneModeScreen view={{ ...racerBaseView, question: textQuestion }} send={send} resumeVersion={0} />);
-    const input = dom.root.querySelector("input")!;
-    act(() => {
-      input.value = "  holly  ";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => {
-      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
+    submitText("  holly  ");
     expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 3, option: 0, text: "holly" }]]);
     expect(dom.root.querySelector(".locked-text")?.textContent).toBe("holly");
     expect(dom.root.querySelector("h1")?.textContent).toBe("Answer locked in");
@@ -648,15 +644,8 @@ describe("Racer phone Paced question", () => {
     dom.advance(599);
     expect(dom.root.querySelector("input")!.disabled).toBe(true);
     dom.advance(1);
-    const input = dom.root.querySelector("input")!;
-    expect(input.disabled).toBe(false);
-    act(() => {
-      input.value = "two";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => {
-      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
+    expect(dom.root.querySelector("input")!.disabled).toBe(false);
+    submitText("two");
     expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 4, option: 0, text: "two" }]]);
 
     send.mockClear();
@@ -747,14 +736,7 @@ describe("Racer phone Paced question", () => {
     const send = mock((_message: ClientMsg) => {});
     const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: [] };
     show(<PhoneModeScreen view={{ ...racerBaseView, question: textQuestion }} send={send} resumeVersion={0} />);
-    const input = dom.root.querySelector("input")!;
-    act(() => {
-      input.value = "holly";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    act(() => {
-      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
+    submitText("holly");
     expect(dom.vibrate.mock.calls).toEqual([[30]]);
   });
 
@@ -863,6 +845,7 @@ interface PacedPhoneRevealParams {
 
 interface PacedPhoneModeCase {
   mode: "classic" | "memory" | "duel" | "racer";
+  label: string;
   lockedHeading: string;
   openView: (q: QuestionView) => PhoneView;
   revealView: (params: PacedPhoneRevealParams) => PhoneView;
@@ -872,6 +855,7 @@ interface PacedPhoneModeCase {
 const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
   {
     mode: "classic",
+    label: "Classic",
     lockedHeading: "Answer locked in",
     openView: (q) => ({ ...classicBaseView, phase: "open", question: q }),
     revealView: ({ question: q, choice, myText, correct, wasCorrect }) => ({
@@ -886,6 +870,7 @@ const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
   },
   {
     mode: "memory",
+    label: "Memory Game",
     lockedHeading: "Answer locked in",
     openView: (q) => ({ ...memoryBaseView, phase: "open", question: q }),
     revealView: ({ question: q, choice, myText, correct, wasCorrect }) => ({
@@ -900,6 +885,7 @@ const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
   },
   {
     mode: "duel",
+    label: "Showdown",
     lockedHeading: "Locked in",
     openView: (q) => duelView({ phase: "open", question: q }),
     revealView: ({ question: q, choice, myText, correct, wasCorrect }) =>
@@ -917,6 +903,7 @@ const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
   },
   {
     mode: "racer",
+    label: "Racer",
     lockedHeading: "Answer locked in",
     openView: (q) => ({ ...racerBaseView, phase: "open", question: q }),
     revealView: ({ question: q, choice, myText, correct, wasCorrect }) => ({
@@ -934,7 +921,7 @@ const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
 
 describe("Paced question across all paced game modes", () => {
   for (const entry of pacedPhoneModes) {
-    test(`${entry.mode} shares long-question sizing, choice/text/Pin answering with vibration, local locking and answer reveal through PhoneModeScreen`, () => {
+    test(`${entry.label} shares long-question sizing, choice/text/Pin answering with vibration, local locking and answer reveal through PhoneModeScreen`, () => {
       const send = mock((_message: ClientMsg) => {});
 
       show(<PhoneModeScreen view={entry.openView({ ...question, text: "a".repeat(140) })} send={send} resumeVersion={0} />);
@@ -953,14 +940,7 @@ describe("Paced question across all paced game modes", () => {
       dom.vibrate.mockClear();
       const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: ["Two"] };
       show(<PhoneModeScreen view={entry.openView(textQuestion)} send={send} resumeVersion={0} />);
-      const input = dom.root.querySelector("input")!;
-      act(() => {
-        input.value = "  holly  ";
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      act(() => {
-        dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      });
+      submitText("  holly  ");
       expect(send.mock.calls).toEqual([[entry.expectedMessage(3, 0, "holly")]]);
       expect(dom.vibrate.mock.calls).toEqual([[30]]);
       expect(dom.root.querySelector("h1")?.textContent).toBe(entry.lockedHeading);
