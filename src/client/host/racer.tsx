@@ -7,14 +7,13 @@ import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
-import { PinBoard, ProjectorPinNote } from "../shared/pin.tsx";
 import { RacerScene } from "../shared/racer-art.tsx";
 import type { Rev } from "../shared/sounds.ts";
 import { onMuteChange, play, startRev } from "../shared/sounds.ts";
-import { Tex, visibleLength } from "../shared/tex.tsx";
-import { optionColor, Shape, useCountdown } from "../shared/ui.tsx";
+import { useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PacedQuestionBody, revealCue } from "./paced-question.tsx";
 import { PacedStage } from "./paced-stage.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
 
@@ -43,16 +42,9 @@ export function RacerStage({ view, send, enteredFromLobby }: { view: RacerView; 
       else if (t?.crashed) play("crash");
       else if (t && t.fails > 0) play("skid");
       else if (t?.repaired) play("repair");
-      else play(p.phase === "open" && view.answeredCount < connected ? "timeUp" : "reveal");
+      else play(revealCue(p.phase === "open", view.answeredCount, view.players));
     }
   }, [view]);
-
-  const lastTick = useRef(-1);
-  useEffect(() => {
-    if (view.phase !== "open" || secs === lastTick.current) return;
-    lastTick.current = secs;
-    if (secs > 0 && secs <= 5) play(secs <= 3 ? "tickHigh" : "tick");
-  }, [secs, view.phase]);
 
   useEngineHum(view.phase !== "podium" && !view.car.crashed && shownSpeed > 0, Math.min(1, shownSpeed / SPEED_FOR_MAX_ENGINE_HUM_MPH) * ENGINE_MAX_REV_SHARE);
 
@@ -186,63 +178,38 @@ function Countdown({ secs, totalMs }: { secs: number; totalMs: number }) {
 function Turn({ view, send, secs }: { view: RacerView; send: Send; secs: number }) {
   const q = view.question!;
   const reveal = view.phase === "reveal";
-  const correct = new Set(view.correct ?? []);
-  const counts = view.answerCounts ?? [];
-  const longest = Math.max(0, ...q.options.map(visibleLength));
   const turn = reveal && view.lastTurn?.index === q.index ? view.lastTurn : null;
-  const pin = q.type === "pin" && q.image && q.spots ? { image: q.image, spots: q.spots } : null;
   return (
-    <>
-      <div class={`racer-question ${visibleLength(q.text) > 160 ? "long" : visibleLength(q.text) > 80 ? "medium" : ""} ${pin ? "is-pin" : ""}`}>
-        <h1>
-          <Tex text={q.text} />
-        </h1>
-        {pin ? (
-          <PinBoard
-            image={pin.image}
-            spots={pin.spots}
-            labels={q.options}
-            correctSpotIndexes={reveal ? [...correct] : undefined}
-            revealPickCountsBySpot={reveal ? counts : undefined}
-          />
-        ) : (
-          q.image && <img src={`/${q.image}`} alt="" />
-        )}
-      </div>
-      {view.phase === "intro" && <p class="racer-intro">The car has crashed. Get at least half right to repair it.</p>}
-      {view.phase === "confidence" && view.driver && (
-        <div class="racer-confidence">
-          <div class="racer-driver">
-            <Avatar choice={view.driver.avatar} />
-            <div>
-              <div class="racer-driver-name">{view.driver.nickname} is driving</div>
-              <div class="racer-driver-ask">How confident are they in the class?</div>
-            </div>
-          </div>
-          <Lever level={view.lever} />
-          <Countdown secs={secs} totalMs={view.phaseDurationMs} />
-        </div>
-      )}
-      {view.phase === "open" && q.type === "text" && <p class="typing-note">Type your answer on your phone</p>}
-      {(view.phase === "open" || reveal) && pin && <ProjectorPinNote open={!reveal} labels={[...correct].map((i) => q.options[i]!)} />}
-      {(view.phase === "open" || reveal) && !pin && (
-        <div class={`tiles racer-tiles n${q.options.length} ${longest > 60 ? "long" : longest > 30 ? "medium" : ""}`}>
-          {q.options.map((text, i) => {
-            const c = optionColor(q.type, i);
-            const state = reveal ? (correct.has(i) ? "right" : "wrong") : "";
-            return (
-              <div key={i} class={`tile opt-${c} ${state}`}>
-                <Shape index={c} />
-                <span class="tile-text">
-                  <Tex text={text} />
-                </span>
-                {state === "right" && <span class="tick">✓</span>}
-                {reveal && q.type !== "text" && <span class="racer-count">{counts[i] ?? 0}</span>}
+    <PacedQuestionBody
+      question={q}
+      phase={view.phase}
+      secs={secs}
+      correct={view.correct}
+      answerCounts={view.answerCounts}
+      showPinCounts
+      showTileCounts
+      questionClass="racer-question"
+      tilesClass="racer-tiles"
+      tileCountClass="racer-count"
+      between={
+        <>
+          {view.phase === "intro" && <p class="racer-intro">The car has crashed. Get at least half right to repair it.</p>}
+          {view.phase === "confidence" && view.driver && (
+            <div class="racer-confidence">
+              <div class="racer-driver">
+                <Avatar choice={view.driver.avatar} />
+                <div>
+                  <div class="racer-driver-name">{view.driver.nickname} is driving</div>
+                  <div class="racer-driver-ask">How confident are they in the class?</div>
+                </div>
               </div>
-            );
-          })}
-        </div>
-      )}
+              <Lever level={view.lever} />
+              <Countdown secs={secs} totalMs={view.phaseDurationMs} />
+            </div>
+          )}
+        </>
+      }
+    >
       {reveal && (
         <div class="racer-result">
           {turn && <ResultBanner turn={turn} stillCrashed={view.car.crashed} />}
@@ -253,7 +220,7 @@ function Turn({ view, send, secs }: { view: RacerView; send: Send; secs: number 
           )}
         </div>
       )}
-    </>
+    </PacedQuestionBody>
   );
 }
 

@@ -1021,7 +1021,7 @@ describe("Paced question through the projector mode entries", () => {
     }
   });
 
-  test("Racer sizes question text and tiles, hides tiles in intro and Confidence, shows Pin counts, result banner, manual Next, and today's empty tiles container on open text questions", () => {
+  test("Racer sizes question text and tiles, hides tiles in intro and Confidence, shows Pin counts, result banner, manual Next, and no tiles container on open text questions", () => {
     const Stage = stageOf(racer);
     const send = mock((_message: HostMsg) => {});
 
@@ -1107,7 +1107,7 @@ describe("Paced question through the projector mode entries", () => {
     const textQuestion: QuestionView = { ...question, type: "text", options: [] };
     show(<Stage view={{ ...racer, phase: "open", question: textQuestion }} send={send} enteredFromLobby={false} />);
     expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
-    expect(dom.root.querySelector(".tiles.racer-tiles.n0")?.children).toHaveLength(0);
+    expect(dom.root.querySelector(".tiles")).toBeNull();
 
     show(
       <Stage
