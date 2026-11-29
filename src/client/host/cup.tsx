@@ -11,7 +11,7 @@ import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import { ordinal, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
 import { useDelayedCues } from "./delayed-cues.ts";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
 import { Award } from "./tower.tsx";
@@ -64,13 +64,7 @@ function CupStageContent({ view, send }: { view: CupView; send: Send }) {
     if (isLastSeconds) play("tick");
   }, [secs, view.phase]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useFullscreenKey();
 
   const alive = view.players.filter((p) => !p.out);
   const r = view.phase === "reveal" ? view.reveal : null;

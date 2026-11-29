@@ -28,7 +28,7 @@ import {
 import { ChristmasBackdrop, TowerThemeProvider, useChristmasTower } from "../shared/tower-skin.tsx";
 import { formatClock, ordinal, teamVars, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
 
 type TowerView = Extract<HostView, { kind: "tower" }>;
@@ -80,13 +80,7 @@ function TowerStageContent({ view, send }: { view: TowerView; send: Send }) {
     if (secs > 0 && secs <= 10) play(secs <= 3 ? "tickHigh" : "tick");
   }, [secs, view.phase]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useFullscreenKey();
 
   return (
     <div class={`stage tower-stage ${christmas ? "tower-christmas" : ""}`}>

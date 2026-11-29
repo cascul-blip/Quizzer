@@ -196,6 +196,8 @@ describe("Paced question on the projector", () => {
     expect(key(" ")).toBe(true);
     expect(key("ArrowRight")).toBe(true);
     key("S");
+    key("F", dom.root.querySelector("input")!);
+    expect(fullscreen).not.toHaveBeenCalled();
     key("F");
     expect(fullscreen).toHaveBeenCalledTimes(1);
     act(() => render(null, dom.root));

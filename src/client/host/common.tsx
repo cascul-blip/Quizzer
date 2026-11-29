@@ -13,6 +13,19 @@ export function toggleFullscreen() {
   else void document.documentElement.requestFullscreen?.().catch(() => {});
 }
 
+export function useFullscreenKey() {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "f" && event.key !== "F") return;
+      const target = event.target;
+      if (target && "closest" in target && typeof target.closest === "function" && target.closest("input, select, textarea")) return;
+      toggleFullscreen();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+}
+
 export function ScreenControls({ voice = false, join }: { voice?: boolean; join?: JoinInfo } = {}) {
   const [muted, setMutedState] = useState(isMuted());
   const [musicOn, setMusicOn] = useState(musicEnabled());

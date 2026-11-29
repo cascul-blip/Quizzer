@@ -23,7 +23,7 @@ import { SiegeThemeProvider, useChristmasSiege } from "../shared/siege-skin.tsx"
 import { play } from "../shared/sounds.ts";
 import { useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
 import { useDelayedCues } from "./delayed-cues.ts";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
 import { Award } from "./tower.tsx";
@@ -50,13 +50,7 @@ export function SiegeStage({ view, send }: { view: SiegeView; send: Send }) {
 function SiegeStageContent({ view, send }: { view: SiegeView; send: Send }) {
   const christmas = useChristmasSiege();
   useSiegeSounds(view);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useFullscreenKey();
   const battle = view.phase !== "podium";
   return (
     <div class={`stage siege-stage ${christmas ? "siege-christmas" : ""}`}>
