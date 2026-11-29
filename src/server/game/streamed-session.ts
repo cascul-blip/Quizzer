@@ -1,12 +1,15 @@
 import type { AnswerValue } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
+import type { GameMode } from "../../shared/mode-entries.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { BroadcastHold } from "./broadcast-hold.ts";
 import type { Clock } from "./common.ts";
 import { GameError, realClock } from "./common.ts";
-import type { LobbyChoices } from "./lobby-facts.ts";
+import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import { GameFinish, GameLengthClock, PhaseTimer } from "./phase-timer.ts";
+import type { Podium } from "./podium.ts";
+import { emptyPodium } from "./podium.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { Roster } from "./roster.ts";
 import type { AnswerTotals } from "./stream.ts";
@@ -47,6 +50,25 @@ interface StreamedSessionOptions<P, Ph extends string, T> {
   /** why: a mode that stops taking players before its podium (Gift Grab's finishing bonus rounds) names that phase and its own refusal. */
   joinsClose?: { phase: NoInfer<Ph>; message: string };
   hub: HubCallbacks;
+}
+
+/** why: what a mode still supplies once the session adopts the lobby: its rules, its lobby-player state, its awards and its podium builder. */
+type LobbyAdoptionOptions<P extends BasePlayer, Ph extends string, E extends object, K extends string> = Omit<
+  StreamedSessionOptions<P, Ph, Podium<E, P, K>>,
+  "questions" | "shuffleAnswers" | "protect" | "clock" | "rng" | "minutes" | "podium" | "hub"
+> & {
+  lobbyPlayer: NewPlayerState<P>;
+  awards: Readonly<Record<K, string>>;
+  podium: { build: () => Podium<E, P, K> };
+};
+
+/** why: the part of the hub's start context the session wires; onFinish receives the game that owns the session. */
+interface HubStart<G> {
+  clock?: Clock;
+  rng?: () => number;
+  onChange: () => void;
+  onActivity: (playerId: string) => void;
+  onFinish: (game: G) => void;
 }
 
 export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends string, T = unknown> {
@@ -96,6 +118,29 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.gameFinish = new GameFinish<Ph | SessionPhase, T>(this.phases, "podium", { cleanup: opts.cleanup, podium: opts.podium, onFinish, onChange });
     this.gameLength = opts.minutes === undefined ? null : new GameLengthClock(this.phases, this.gameFinish);
     this.gameLengthMs = (opts.minutes ?? 0) * 60_000;
+  }
+
+  /** why: the session adopts the lobby (players, choices, shuffle answers, Protect, game length), wires the hub callbacks with onFinish handing back the game, and builds the empty podium from the mode's awards. */
+  static fromLobby<P extends BasePlayer & AnswerTotals, Ph extends string, E extends object, K extends string, G>(
+    lobby: LobbyFacts<GameMode>,
+    ctx: HubStart<G>,
+    game: G,
+    opts: LobbyAdoptionOptions<P, Ph, E, K>,
+  ): StreamedSession<P, Ph, Podium<E, P, K>> {
+    const { lobbyPlayer, awards, podium, ...rules } = opts;
+    const session = new StreamedSession<P, Ph, Podium<E, P, K>>({
+      ...rules,
+      questions: lobby.quiz.questions,
+      shuffleAnswers: lobby.shuffle.answers,
+      protect: lobby.protect,
+      minutes: "minutes" in lobby.settings ? lobby.settings.minutes : undefined,
+      clock: ctx.clock,
+      rng: ctx.rng,
+      podium: { build: podium.build, empty: () => emptyPodium<E, P, K>(awards) },
+      hub: { onChange: ctx.onChange, onActivity: ctx.onActivity, onFinish: () => ctx.onFinish(game) },
+    });
+    session.adoptLobby(lobby, lobbyPlayer);
+    return session;
   }
 
   get phase(): Ph | SessionPhase {

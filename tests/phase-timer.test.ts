@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { GameFinish, GameLengthClock, PhaseTimer } from "../src/server/game/phase-timer.ts";
 import { RobotGame } from "../src/server/game/robot.ts";
-import { COUNTDOWN_MS, TowerGame } from "../src/server/game/tower.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { COUNTDOWN_MS, towerMode } from "../src/server/game/tower.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 type Phase = "countdown" | "playing" | "podium";
 
@@ -236,7 +236,7 @@ describe("Phase timer through the game modes", () => {
     lobby.setModeSettings("tower", { teams: 2, minutes: 5, monster: true });
     lobby.join("Ann");
     lobby.join("Bo");
-    const game = TowerGame.fromLobby(lobby.handoffFacts("tower"), { clock, onFinish });
+    const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock, onFinish })).game;
     return { clock, game };
   }
 

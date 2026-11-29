@@ -3,14 +3,14 @@ import { ACCESSORY_ART, AVATAR_ART } from "../src/client/shared/avatar-art.tsx";
 import { GameError } from "../src/server/game/classic.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { SledGame } from "../src/server/game/sled.ts";
-import { TowerGame } from "../src/server/game/tower.ts";
+import { towerMode } from "../src/server/game/tower.ts";
 import type { AccessoryId, AvatarId } from "../src/shared/avatars.ts";
 import { ACCESSORIES, AVATAR_SET, AVATARS, cleanAvatar, OFFERED_ACCESSORIES, OFFERED_AVATARS, randomAvatar } from "../src/shared/avatars.ts";
 
 const [A1, A2, A3] = OFFERED_AVATARS.map((a) => a.id) as [AvatarId, AvatarId, AvatarId];
 const [, X1, X2, X3] = OFFERED_ACCESSORIES.map((a) => a.id) as [AccessoryId, AccessoryId, AccessoryId, AccessoryId];
 
-import { classicGame, FakeClock, sampleQuiz } from "./helpers.ts";
+import { classicGame, FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 describe("catalog", () => {
   test("a wide choice of unique ids, each with art", () => {
@@ -86,7 +86,7 @@ describe("in the lobby", () => {
 
   test("the avatar carries over into Tallest Tower and Sled Squad", () => {
     for (const make of [
-      (g: Lobby) => TowerGame.fromLobby(g.handoffFacts("tower"), { clock: new FakeClock() }),
+      (g: Lobby) => towerMode.start(g.handoffFacts("tower"), startContext({ clock: new FakeClock() })).game,
       (g: Lobby) => SledGame.fromLobby(g.handoffFacts("sled"), { clock: new FakeClock() }),
     ]) {
       const lobby = new Lobby(sampleQuiz());

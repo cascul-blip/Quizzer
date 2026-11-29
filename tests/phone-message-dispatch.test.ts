@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { dispatchPhoneMessage } from "../src/server/game/phone-message-dispatch.ts";
-import { TowerGame } from "../src/server/game/tower.ts";
+import { towerMode } from "../src/server/game/tower.ts";
 import { OFFERED_ACCESSORIES, OFFERED_AVATARS } from "../src/shared/avatars.ts";
-import { classicGame, FakeClock, sampleQuiz } from "./helpers.ts";
+import { classicGame, FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 const drop = { type: "tower.drop", zone: 2 } as const;
 const look = { avatar: OFFERED_AVATARS[0]!.id, accessory: OFFERED_ACCESSORIES[1]!.id };
@@ -21,7 +21,7 @@ describe("Phone message dispatch", () => {
   test("ignores a current-mode message from an unattached phone", () => {
     const lobby = new Lobby(sampleQuiz(), { mode: "tower" });
     lobby.join("Noel");
-    const game = TowerGame.fromLobby(lobby.handoffFacts("tower"), { clock: new FakeClock() });
+    const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock: new FakeClock() })).game;
     game.start();
     expect(dispatchPhoneMessage(game, null, drop)).toBeUndefined();
   });
@@ -45,7 +45,7 @@ describe("Phone message dispatch", () => {
   test("returns the current mode handler's resend request", () => {
     const lobby = new Lobby(sampleQuiz(), { mode: "tower" });
     const player = lobby.join("Noel");
-    const game = TowerGame.fromLobby(lobby.handoffFacts("tower"), { clock: new FakeClock() });
+    const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock: new FakeClock() })).game;
     game.start();
     expect(dispatchPhoneMessage(game, player.id, drop)).toBe("resend");
     expect(dispatchPhoneMessage(game, player.id, setAvatar)).toBeUndefined();

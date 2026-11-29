@@ -8,8 +8,8 @@ import { RobotGame } from "../src/server/game/robot.ts";
 import { SiegeGame } from "../src/server/game/siege.ts";
 import { SledGame } from "../src/server/game/sled.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
-import { TowerGame } from "../src/server/game/tower.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { towerMode } from "../src/server/game/tower.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function answerIn(game: { session: { answer(id: string, seq: number, option: number): object | null } }, id: string, seq: number, option: number): boolean {
   return game.session.answer(id, seq, option) !== null;
@@ -77,7 +77,7 @@ function answerThenQuizEnds({ clock, game, id }: Scenario) {
 
 const MODES: Record<string, StreamedMode> = {
   "Tallest Tower": {
-    game: (clock) => TowerGame.fromLobby(lobbyFor("tower").handoffFacts("tower"), { clock }),
+    game: (clock) => towerMode.start(lobbyFor("tower").handoffFacts("tower"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: null,
   },

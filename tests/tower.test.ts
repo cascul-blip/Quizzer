@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
-import type { TowerPlayer } from "../src/server/game/tower.ts";
+import type { TowerGame, TowerPlayer } from "../src/server/game/tower.ts";
 import {
   buildTowerResults,
   COUNTDOWN_MS,
@@ -11,10 +11,10 @@ import {
   SWEEP_START_MS,
   SWEEP_STEP_MS,
   sweepMsFor,
-  TowerGame,
+  towerMode,
 } from "../src/server/game/tower.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function allYesQuiz(): Quiz {
   return sampleQuiz({
@@ -41,7 +41,7 @@ function setup(
   if (opts.shuffleAnswers) lobby.setShuffle({ questions: false, answers: true });
   if (opts.protect !== undefined) lobby.setProtect(opts.protect);
   for (const n of names) lobby.join(n);
-  const game = TowerGame.fromLobby(lobby.handoffFacts("tower"), { clock, rng: opts.rng, onFinish: () => finished++ });
+  const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock, rng: opts.rng, onFinish: () => finished++ })).game;
   return { clock, game, lobby, finished: () => finished };
 }
 
@@ -73,7 +73,7 @@ describe("Lobby handoff", () => {
       lobby.setModeSettings("tower", { teams: 2, minutes: 5, theme });
       lobby.setModeSettings("tower", { teams: 3, minutes: 3 });
       expect(lobby.settings.tower.theme).toBe(theme);
-      const game = TowerGame.fromLobby(lobby.handoffFacts("tower"), { clock });
+      const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock })).game;
       expect(game.hostView().theme).toBe(theme);
       expect(game.playerView(player.id)?.theme).toBe(theme);
       game.start();

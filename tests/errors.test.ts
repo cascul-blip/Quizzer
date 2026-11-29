@@ -7,12 +7,13 @@ import { Lobby } from "../src/server/game/lobby.ts";
 import { COUNTDOWN_MS as ROBOT_COUNTDOWN_MS, RobotGame } from "../src/server/game/robot.ts";
 import { COUNTDOWN_MS as SLED_COUNTDOWN_MS, SledGame } from "../src/server/game/sled.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
-import { COUNTDOWN_MS as TOWER_COUNTDOWN_MS, TowerGame } from "../src/server/game/tower.ts";
+import type { TowerGame } from "../src/server/game/tower.ts";
+import { COUNTDOWN_MS as TOWER_COUNTDOWN_MS, towerMode } from "../src/server/game/tower.ts";
 import type { GameMode } from "../src/shared/mode-entries.ts";
 import type { QuestionError } from "../src/shared/mode-views.ts";
 import { ERRORS_SHOWN } from "../src/shared/protocol.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { classicGame, FakeClock, sampleQuiz } from "./helpers.ts";
+import { classicGame, FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function answerIn(game: { session: { answer(id: string, seq: number, option: number): object | null } }, id: string, seq: number, option: number): boolean {
   return game.session.answer(id, seq, option) !== null;
@@ -113,7 +114,7 @@ describe("Classic", () => {
 describe("own-pace modes", () => {
   type Live = TowerGame | SledGame | FightGame | RobotGame | LandGame;
   const modes: [GameMode, number, (lobby: Lobby, clock: FakeClock) => Live][] = [
-    ["tower", TOWER_COUNTDOWN_MS, (l, clock) => TowerGame.fromLobby(l.handoffFacts("tower"), { clock })],
+    ["tower", TOWER_COUNTDOWN_MS, (l, clock) => towerMode.start(l.handoffFacts("tower"), startContext({ clock })).game],
     ["sled", SLED_COUNTDOWN_MS, (l, clock) => SledGame.fromLobby(l.handoffFacts("sled"), { clock })],
     ["fight", FIGHT_COUNTDOWN_MS, (l, clock) => FightGame.fromLobby(l.handoffFacts("fight"), { clock })],
     ["robot", ROBOT_COUNTDOWN_MS, (l, clock) => RobotGame.fromLobby(l.handoffFacts("robot"), { clock })],
