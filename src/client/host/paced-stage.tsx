@@ -4,7 +4,7 @@ import type { Pacing } from "../../shared/mode-views.ts";
 import type { JoinInfo } from "../../shared/protocol.ts";
 import { play } from "../shared/sounds.ts";
 import type { Send } from "./common.tsx";
-import { PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
+import { ScreenControls, useFullscreenKey } from "./common.tsx";
 
 export function PacedStage({
   phase,
@@ -54,22 +54,57 @@ export function PacedStage({
   }, [phase, enteredFromLobby]);
 
   const inGame = phase !== "podium";
-  usePacedShortcuts({ advance: !inGame ? "prevent-default" : canAdvance ? "send" : "ignore", canSkip, ignoreButtons }, send);
+  const advance = !inGame ? "prevent-default" : canAdvance ? "send" : "ignore";
+  useFullscreenKey();
+  useEffect(() => {
+    const controlSelector = ignoreButtons ? "input, select, textarea, button" : "input, select, textarea";
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target && (!ignoreButtons || target instanceof HTMLElement) && "closest" in target && typeof target.closest === "function") {
+        if (target.closest(controlSelector)) return;
+      }
+      if (event.key === " " || event.key === "ArrowRight") {
+        if (advance === "ignore") return;
+        event.preventDefault();
+        if (advance === "send") send({ type: "host.next" });
+      } else if (event.key === "s" || event.key === "S") {
+        if (canSkip) send({ type: "host.skip" });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [advance, canSkip, ignoreButtons, send]);
   const connectedCount = players.filter((p) => p.connected).length;
 
   return (
     <div class={className ? `stage ${className}` : "stage"}>
-      <PacedStageHeader
-        title={title}
-        modeLabel={modeLabel}
-        progressLabel={inGame ? progressLabel : undefined}
-        beforePacing={beforePacing}
-        connectedCount={connectedCount}
-        totalPlayerCount={players.length}
-        join={join}
-        gameControls={inGame ? { pacing, autoAdvanceTitle } : undefined}
-        send={send}
-      />
+      <header class="topbar">
+        <div class="title">{title}</div>
+        {modeLabel && <div class="pill">{modeLabel}</div>}
+        {inGame && progressLabel && <div class="pill">{progressLabel}</div>}
+        <div class="spacer" />
+        {beforePacing}
+        {inGame && (
+          <label class="pacing-toggle" title={autoAdvanceTitle}>
+            <input
+              type="checkbox"
+              checked={pacing === "auto"}
+              onChange={(event) => send({ type: "host.setPacing", pacing: event.currentTarget.checked ? "auto" : "manual" })}
+            />
+            Auto-advance
+          </label>
+        )}
+        <div class="pill">
+          👥 {connectedCount}
+          {connectedCount < players.length && <span class="dim"> / {players.length}</span>}
+        </div>
+        <ScreenControls join={join} />
+        {inGame && (
+          <button class="btn ghost small" onClick={() => confirm("End the game now and show the final results?") && send({ type: "host.end" })}>
+            End game
+          </button>
+        )}
+      </header>
       {inGame ? children : podium}
     </div>
   );

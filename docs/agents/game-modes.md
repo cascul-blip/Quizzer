@@ -85,7 +85,7 @@ When every mode's host or phone screen must offer the same thing, assert it in t
 
 # Paced projector controls
 
-Classic, Racer, Showdown and Memory Game use `PacedStageHeader` and `usePacedShortcuts` from `src/client/host/paced-question.tsx`. The stage supplies its own labels, counts and open-question header content, along with the phase and focus rules for Next and Skip. The shared module renders and dispatches the common controls and owns keyboard event handling.
+Classic, Racer, Showdown and Memory Game render through `PacedStage` in `src/client/host/paced-stage.tsx`. The stage supplies its own labels, counts and open-question header content, along with the phase and focus rules for Next and Skip. The Paced stage renders the topbar and common controls, owns keyboard handling (next, skip, fullscreen), phase sounds and the podium swap.
 
 # Projector cues
 
