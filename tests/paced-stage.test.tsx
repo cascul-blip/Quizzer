@@ -13,12 +13,17 @@ const dom = usePhoneDom();
 const join: JoinInfo = { url: "http://localhost:4321", qrSvg: "", address: "localhost", addresses: [], port: 4321 };
 const send = mock((_m: HostMsg) => {});
 
-function show(phase: string, { enteredFromLobby = false, canSkip = phase === "open" } = {}) {
+function show(
+  phase: string,
+  { enteredFromLobby = false, canSkip = phase === "open", startPhases = undefined as string[] | undefined, className = undefined as string | undefined } = {},
+) {
   act(() =>
     render(
       <PacedStage
         phase={phase}
         enteredFromLobby={enteredFromLobby}
+        startPhases={startPhases}
+        class={className}
         title="Christmas Quiz"
         progressLabel="Question 1 / 3"
         players={[{ connected: true }, { connected: false }]}
@@ -118,4 +123,22 @@ test("Paced stage swaps the board for the podium and drops the game controls", (
   expect(dom.root.querySelector(".pacing-toggle")).toBeNull();
   expect(dom.root.textContent).not.toContain("End game");
   expect(dom.root.textContent).not.toContain("Question 1 / 3");
+});
+
+test("Paced stage sounds the start on entering each of the mode's start phases", () => {
+  reset();
+  act(() => render(null, dom.root));
+  const startPhases = ["intro", "confidence"];
+  show("confidence", { enteredFromLobby: true, startPhases });
+  show("open", { startPhases });
+  show("reveal", { startPhases });
+  show("intro", { startPhases });
+  show("confidence", { startPhases });
+  expect(played).toEqual(["start", "start", "start"]);
+});
+
+test("Paced stage adds the mode's class to the stage", () => {
+  reset();
+  show("open", { className: "racer-stage" });
+  expect(dom.root.querySelector(".stage.racer-stage")).not.toBeNull();
 });
