@@ -272,6 +272,7 @@ describe("Paced question through the projector mode entries", () => {
       players: [{ ...person, chips: 1, pairs: 0 }],
       podium: null,
       awards: null,
+      errors: null,
       boardSize: 6,
       board: [],
       turn: null,

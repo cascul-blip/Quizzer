@@ -820,6 +820,29 @@ describe("Memory Game", () => {
     expect(player(noel!).result?.awards).not.toContain("Most correct");
   });
 
+  test("the projector gets the questions answered wrong only on the podium, most missed first", async () => {
+    const {
+      host,
+      phones: [noel, holly, ivy],
+    } = await launch(["Noel", "Holly", "Ivy"], { count: 2 });
+    let index = openQuestion(host);
+    submit(noel!, index, 1);
+    submit(holly!, index, 0);
+    host.sendMsg({ type: "host.skip" });
+    host.sendMsg({ type: "host.next" });
+    index = openQuestion(host);
+    submit(noel!, index, 1);
+    submit(holly!, index, 1);
+    submit(ivy!, index, 0);
+    expect(projector().errors).toBeNull();
+    host.sendMsg({ type: "host.end" });
+
+    expect(projector().errors).toEqual([
+      { wrong: 2, text: "Question 2", answers: ["True"] },
+      { wrong: 1, text: "Question 1", answers: ["True"] },
+    ]);
+  });
+
   test("nobody gets Most correct or Fastest answers when nobody answered correctly", async () => {
     const {
       host,

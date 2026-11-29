@@ -1,5 +1,5 @@
 import type { AvatarChoice } from "../avatars.ts";
-import type { PacedAnswerMsg, Pacing, QuestionView, SubAward } from "../mode-views.ts";
+import type { PacedAnswerMsg, Pacing, QuestionError, QuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
 import { sharedModeEntry } from "../shared-mode-entry.ts";
 
@@ -48,6 +48,7 @@ export interface HostMemoryState {
   players: (MemoryPlayer & { connected: boolean })[];
   podium: { place: number; player: MemoryPlayer }[] | null;
   awards: MemoryAwards | null;
+  errors: QuestionError[] | null;
   boardSize: number;
   board: MemoryCardView[];
   turn: { id: number; playerId: string; nickname: string } | null;

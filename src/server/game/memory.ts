@@ -1,6 +1,6 @@
 import type { AnswerValue } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
-import type { Pacing } from "../../shared/mode-views.ts";
+import type { Pacing, QuestionError } from "../../shared/mode-views.ts";
 import type { HostMemoryState, MemoryAwardKey, MemoryBoardSize, MemoryCardView, MemoryPlayer, PlayerMemoryView } from "../../shared/modes/memory.ts";
 import {
   encodeFastestAnswers,
@@ -12,7 +12,7 @@ import {
 } from "../../shared/modes/memory.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import type { Clock } from "./common.ts";
-import { GameError, preparePlayOrder, shuffle } from "./common.ts";
+import { GameError, preparePlayOrder, shuffle, topErrors } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
@@ -312,6 +312,11 @@ export class MemoryGame {
     return this.phase === "intro" || this.phase === "open" || this.phase === "reveal" ? this.session.paced.view() : null;
   }
 
+  errors(): QuestionError[] {
+    const wrong = this.questions.map((_, i) => [...this.players.values()].filter((p) => p.answers[i] && !p.answers[i]!.correct).length);
+    return topErrors(this.questions, wrong);
+  }
+
   hostView(): HostMemoryState {
     const quiz = this.lobby.quiz;
     const question = this.questionView();
@@ -332,6 +337,7 @@ export class MemoryGame {
       answerCounts: revealed && question ? question.options.map((_, i) => answers.filter((a) => a.option === i).length) : null,
       players: rankBy([...this.players.values()], PLACE_ORDER, SHARED_PLACE_ORDER).map((p) => ({ ...playerView(p), connected: p.connected })),
       awards: this.phase === "podium" ? this.podium.awards : null,
+      errors: this.phase === "podium" ? this.errors() : null,
       podium: this.phase === "podium" ? this.podium.rows.map((r) => ({ place: r.place, player: playerView(r.player) })) : null,
       boardSize: this.boardSize,
       board: this.boardView(),
