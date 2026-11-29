@@ -91,7 +91,7 @@ const fund = (game: SiegeGame, gold = 1000) => {
 function answer(game: SiegeGame, clock: FakeClock, p: SiegePlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
   const option = right ? cur.options.indexOf("yes") : cur.options.findIndex((option) => option !== "yes");
-  expect(game.answer(p.id, cur.seq, option)).toBe(true);
+  expect(game.session.answer(p.id, cur.seq, option)).not.toBeNull();
   clock.advance(FEEDBACK_MS);
 }
 
@@ -785,7 +785,7 @@ describe("players", () => {
     const ana = byName(game, "Ana");
     answer(game, clock, ana, false);
     const cur = game.playerView(ana.id)!.question!;
-    expect(game.answer(ana.id, cur.seq, 1)).toBe(true);
+    expect(game.session.answer(ana.id, cur.seq, 1)).not.toBeNull();
     expect(game.playerView(ana.id)!.feedback!.remainingMs).toBe(4000);
   });
 
@@ -855,7 +855,7 @@ describe("players", () => {
           const view = game.playerView(p.id)!;
           if (!view.question || view.feedback || rng() < 0.6) continue;
           const right = rng() < 0.75;
-          game.answer(p.id, view.question.seq, right ? 0 : 1);
+          game.session.answer(p.id, view.question.seq, right ? 0 : 1);
           const lane = Math.floor(rng() * 5);
           const type = (["archer", "knight", "wall"] as const)[Math.floor(rng() * 3)]!;
           if (game.place(p.id, type, lane, 1 + Math.floor(rng() * 7)) !== null) game.upgrade(p.id, lane, 1 + Math.floor(rng() * 7));

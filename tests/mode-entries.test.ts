@@ -4,7 +4,7 @@ import { keysOf } from "../src/shared/keys-of.ts";
 import { SHARED_MODES } from "../src/shared/mode-entries.ts";
 
 describe("Shared mode entries", () => {
-  test("no two modes list the same phone message type, but for the shared Streamed answer", () => {
+  test("no two modes list the same phone message type, except the shared Streamed answer", () => {
     const listed = keysOf(SHARED_MODES).flatMap((mode) =>
       SHARED_MODES[mode].msgTypes.filter((type) => type !== "streamed.answer").map((type) => `${type} (${mode})`),
     );

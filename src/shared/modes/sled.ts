@@ -1,5 +1,5 @@
 import type { AvatarChoice } from "../avatars.ts";
-import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
+import type { QuestionError, StreamedAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol, NoSettings } from "../shared-mode-entry.ts";
 import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 
@@ -80,12 +80,12 @@ export interface PlayerSledView {
   result: { distance: number; level: number; awards: string[] } | null;
 }
 
-export type SledMsg = StreamAnswerMsg<"sled"> | { type: "sled.boost" } | { type: "sled.tap"; symbol: string };
+export type SledMsg = StreamedAnswerMsg | { type: "sled.boost" } | { type: "sled.tap"; symbol: string };
 
 export const sledShared = sharedModeEntry<ModeProtocol<SledMsg, NoSettings, HostSledState, PlayerSledView>>()({
   name: "Sled Squad",
   flags: { paced: false, protect: true },
   lobbyBanner: false,
-  msgTypes: ["sled.answer", "sled.boost", "sled.tap"],
+  msgTypes: ["streamed.answer", "sled.boost", "sled.tap"],
   awards: SLED_AWARDS,
 });

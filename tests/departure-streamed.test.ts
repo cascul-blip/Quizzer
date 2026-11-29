@@ -14,6 +14,9 @@ import { departureHub } from "./departure-harness.ts";
 
 const h = departureHub();
 
+/** why: modes moved onto the shared Streamed answer (spec #459) send streamed.answer; the rest keep their own until their ticket. */
+const MOVED = new Set<string>(["sled", "robot", "gift", "land", "cup"]);
+
 const roster = () => [...h.running().players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);
 
 const RIGHT: Record<string, string> = { One: "True", Two: "False", Three: "True" };
@@ -23,7 +26,7 @@ function answer(n: Nickname, prefix: string, right = true) {
   if (!q) throw new Error(`${n} has no question`);
   const label = right ? RIGHT[q.text]! : q.options.find((o) => o !== RIGHT[q.text])!;
   // checked: every streamed mode's answer message is StreamAnswerMsg with its own prefix.
-  h.send(n, { type: ["land", "cup"].includes(prefix) ? "streamed.answer" : `${prefix}.answer`, seq: q.seq, option: q.options.indexOf(label) } as ClientMsg);
+  h.send(n, { type: MOVED.has(prefix) ? "streamed.answer" : `${prefix}.answer`, seq: q.seq, option: q.options.indexOf(label) } as ClientMsg);
   h.ctx.clock.advance(1_000);
 }
 
@@ -231,7 +234,7 @@ describe("Departure in Tower Fight", () => {
   function reachNoelWatching() {
     h.start("fight");
     h.ctx.clock.advance(3_000);
-    for (let i = 0; i < 4; i++) answer("Noel", "fight");
+    for (let i = 0; i < 4; i++) answer("Noel", "streamed");
     expect(h.view<PlayerFightView>("Noel").state).toBe("aim");
     h.send("Noel", { type: "fight.fire", dx: -90, dy: -90 });
     const shot = h.view<PlayerFightView>("Noel").shot;

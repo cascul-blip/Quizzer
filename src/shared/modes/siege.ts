@@ -1,5 +1,5 @@
 import type { AvatarChoice } from "../avatars.ts";
-import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
+import type { QuestionError, StreamedAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
 import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SiegeDefenderType, SiegeMonsterType, SiegeWaves } from "../siege-rules.ts";
@@ -154,7 +154,7 @@ export interface PlayerSiegeView {
 }
 
 export type SiegeMsg =
-  | StreamAnswerMsg<"siege">
+  | StreamedAnswerMsg
   /** why: lane is 0-based top first; square 1 is next to the castle wall. */
   | { type: "siege.place"; defender: SiegeDefenderType; lane: number; square: number }
   | { type: "siege.upgrade"; lane: number; square: number }
@@ -164,7 +164,7 @@ export const siegeShared = sharedModeEntry<ModeProtocol<SiegeMsg, SiegeSettings,
   name: "Kingdom Siege",
   flags: { paced: false, protect: true },
   lobbyBanner: true,
-  msgTypes: ["siege.answer", "siege.place", "siege.upgrade", "siege.map"],
+  msgTypes: ["streamed.answer", "siege.place", "siege.upgrade", "siege.map"],
   get awards() {
     return siegeAwardLabels();
   },

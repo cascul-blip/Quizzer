@@ -49,7 +49,7 @@ function question(n: Nickname) {
 }
 
 /** why: modes moved onto the shared Streamed answer (spec #459) send streamed.answer; the rest keep their own until their ticket. */
-const MOVED: readonly Streamed[] = ["tower", "land", "cup"];
+const MOVED: readonly Streamed[] = ["tower", "sled", "robot", "gift", "fight", "siege", "land", "cup"];
 
 function answerMsg(mode: Streamed, n: Nickname, right: boolean, seq?: number): ClientMsg {
   const q = question(n);
