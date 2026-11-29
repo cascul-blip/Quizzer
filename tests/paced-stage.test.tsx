@@ -142,3 +142,9 @@ test("Paced stage adds the mode's class to the stage", () => {
   show("open", { className: "racer-stage" });
   expect(dom.root.querySelector(".stage.racer-stage")).not.toBeNull();
 });
+
+test("Paced stage adds the mode's own class to its root element", () => {
+  reset();
+  show("open", { className: "duel-stage christmas" });
+  expect(dom.root.firstElementChild?.className.split(/\s+/).filter(Boolean)).toEqual(["stage", "duel-stage", "christmas"]);
+});

@@ -477,6 +477,7 @@ describe("Paced question through the projector mode entries", () => {
         expect(dom.root.querySelector("header .dim")?.textContent).toBe(" / 4");
         expect(dom.root.querySelector("main h1")?.textContent).toBe("How many?");
         expect(dom.root.querySelector(".duel-sign")?.textContent).toBe(arenaName);
+        expect(dom.root.querySelector(".stage.duel-stage")?.classList.contains("christmas")).toBe(theme === "christmas");
         if (phase === "open") expect(dom.root.querySelector(".duel-timer-secs")?.textContent).toBe("6");
       }
 
