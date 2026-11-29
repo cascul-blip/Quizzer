@@ -40,6 +40,7 @@ export function ClassicStage({ view, send, enteredFromLobby }: { view: GameView;
     {
       advance: inGame ? "send" : "prevent-default",
       canSkip: view.phase === "open" || view.phase === "intro",
+      ignoreButtons: false,
     },
     send,
   );
@@ -49,7 +50,7 @@ export function ClassicStage({ view, send, enteredFromLobby }: { view: GameView;
     <div class="stage">
       <PacedStageHeader
         title={view.quiz.title}
-        questionLabel={view.question && inGame ? `Question ${view.question.index + 1} / ${view.question.total}` : undefined}
+        progressLabel={view.question && inGame ? `Question ${view.question.index + 1} / ${view.question.total}` : undefined}
         connectedCount={connectedCount}
         totalPlayerCount={view.players.length}
         join={view.join}

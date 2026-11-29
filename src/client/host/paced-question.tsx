@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { Pacing, QuestionView } from "../../shared/mode-views.ts";
@@ -12,7 +13,7 @@ import { ScreenControls, useFullscreenKey } from "./common.tsx";
 import { everyoneAnswered } from "./reveal-cue.ts";
 
 export function usePacedShortcuts(
-  { advance, canSkip, ignoreButtons = false }: { advance: "send" | "prevent-default" | "ignore"; canSkip: boolean; ignoreButtons?: boolean },
+  { advance, canSkip, ignoreButtons }: { advance: "send" | "prevent-default" | "ignore"; canSkip: boolean; ignoreButtons: boolean },
   send: Send,
 ) {
   useFullscreenKey();
@@ -38,7 +39,9 @@ export function usePacedShortcuts(
 
 export function PacedStageHeader({
   title,
-  questionLabel,
+  modeLabel,
+  progressLabel,
+  beforePacing,
   connectedCount,
   totalPlayerCount,
   join,
@@ -46,7 +49,9 @@ export function PacedStageHeader({
   send,
 }: {
   title: string;
-  questionLabel?: string;
+  modeLabel?: string;
+  progressLabel?: string;
+  beforePacing?: ComponentChildren;
   connectedCount: number;
   totalPlayerCount?: number;
   join: JoinInfo;
@@ -56,8 +61,10 @@ export function PacedStageHeader({
   return (
     <header class="topbar">
       <div class="title">{title}</div>
-      {questionLabel && <div class="pill">{questionLabel}</div>}
+      {modeLabel && <div class="pill">{modeLabel}</div>}
+      {progressLabel && <div class="pill">{progressLabel}</div>}
       <div class="spacer" />
+      {beforePacing}
       {gameControls && (
         <label class="pacing-toggle" title={gameControls.autoAdvanceTitle}>
           <input

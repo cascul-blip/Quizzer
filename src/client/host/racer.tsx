@@ -14,8 +14,8 @@ import { onMuteChange, play, startRev } from "../shared/sounds.ts";
 import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
 
 type RacerView = Extract<HostView, { kind: "racer" }>;
@@ -57,64 +57,40 @@ export function RacerStage({ view, send }: { view: RacerView; send: Send }) {
 
   useEngineHum(view.phase !== "podium" && !view.car.crashed && shownSpeed > 0, Math.min(1, shownSpeed / SPEED_FOR_MAX_ENGINE_HUM_MPH) * ENGINE_MAX_REV_SHARE);
 
-  useFullscreenKey();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
-      if (e.key === " " || e.key === "ArrowRight") {
-        e.preventDefault();
-        if (view.phase !== "podium") send({ type: "host.next" });
-      } else if (e.key === "s" || e.key === "S") {
-        if (view.phase === "intro" || view.phase === "confidence" || view.phase === "open") send({ type: "host.skip" });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [view.phase]);
-
   const podium = view.phase === "podium";
+  usePacedShortcuts(
+    {
+      advance: podium ? "prevent-default" : "send",
+      canSkip: view.phase === "intro" || view.phase === "confidence" || view.phase === "open",
+      ignoreButtons: false,
+    },
+    send,
+  );
+
   const lever = view.phase === "confidence" ? view.lever : view.confidence;
 
   return (
     <div class="stage racer-stage">
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="pill">{themedLabel("racer", view.theme)}</div>
-        {q && !podium && (
-          <div class="pill">
-            Question {q.index + 1} / {q.total}
-          </div>
-        )}
-        <div class="spacer" />
-        {view.phase === "open" && (
-          <>
-            <div class="pill">
-              {view.answeredCount} / {connected} answered
-            </div>
-            <Countdown secs={secs} totalMs={view.phaseDurationMs} />
-          </>
-        )}
-        {!podium && (
-          <label class="pacing-toggle" title="Auto-advance after the reveal">
-            <input
-              type="checkbox"
-              checked={view.pacing === "auto"}
-              onChange={(e) => send({ type: "host.setPacing", pacing: e.currentTarget.checked ? "auto" : "manual" })}
-            />
-            Auto-advance
-          </label>
-        )}
-        <div class="pill">
-          👥 {connected}
-          {connected < view.players.length && <span class="dim"> / {view.players.length}</span>}
-        </div>
-        <ScreenControls join={view.join} />
-        {!podium && (
-          <button class="btn ghost small" onClick={() => confirm("End the game now and show the final results?") && send({ type: "host.end" })}>
-            End game
-          </button>
-        )}
-      </header>
+      <PacedStageHeader
+        title={view.quiz.title}
+        modeLabel={themedLabel("racer", view.theme)}
+        progressLabel={q && !podium ? `Question ${q.index + 1} / ${q.total}` : undefined}
+        beforePacing={
+          view.phase === "open" && (
+            <>
+              <div class="pill">
+                {view.answeredCount} / {connected} answered
+              </div>
+              <Countdown secs={secs} totalMs={view.phaseDurationMs} />
+            </>
+          )
+        }
+        connectedCount={connected}
+        totalPlayerCount={view.players.length}
+        join={view.join}
+        gameControls={podium ? undefined : { pacing: view.pacing, autoAdvanceTitle: "Auto-advance after the reveal" }}
+        send={send}
+      />
       {podium ? (
         <RacerPodium view={view} send={send} />
       ) : (

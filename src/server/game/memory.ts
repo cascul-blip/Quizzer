@@ -12,7 +12,7 @@ import {
 } from "../../shared/modes/memory.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import type { Clock } from "./common.ts";
-import { GameError, preparePlayOrder, shuffle, topErrors } from "./common.ts";
+import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
@@ -89,6 +89,7 @@ export class MemoryGame {
       initial: "intro",
       pacing: lobby.pacing,
       questions: () => this.questions,
+      source: lobby.quiz.questions,
       settle: () => {},
       advance: () => this.afterQuestion(),
       cleanup: () => {
@@ -313,8 +314,7 @@ export class MemoryGame {
   }
 
   errors(): QuestionError[] {
-    const wrong = this.questions.map((_, i) => [...this.players.values()].filter((p) => p.answers[i] && !p.answers[i]!.correct).length);
-    return topErrors(this.questions, wrong);
+    return this.session.errors();
   }
 
   hostView(): HostMemoryState {

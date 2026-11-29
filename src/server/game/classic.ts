@@ -6,7 +6,7 @@ import type { ClassicPhase, HostClassicState, RankedEntry } from "../../shared/m
 import type { PlayerView, ShuffleOptions } from "../../shared/protocol.ts";
 import type { Question, Quiz } from "../../shared/quiz-schema.ts";
 import type { Clock } from "./common.ts";
-import { GameError, preparePlayOrder, topErrors } from "./common.ts";
+import { GameError, preparePlayOrder } from "./common.ts";
 import type { LobbyChoices } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
@@ -72,6 +72,7 @@ export class ClassicGame {
       initial: "lobby",
       pacing: opts.pacing ?? "manual",
       questions: () => this.questions,
+      source: quiz.questions,
       afterReveal: ["leaderboard"],
       hideAutoCountdown: true,
       settle: () => this.settleQuestion(),
@@ -271,8 +272,7 @@ export class ClassicGame {
   }
 
   errors(): QuestionError[] {
-    const wrong = this.questions.map((_, i) => [...this.players.values()].filter((p) => p.answers[i] && !p.answers[i]!.correct).length);
-    return topErrors(this.questions, wrong);
+    return this.session.errors();
   }
 
   private questionView(): QuestionView | null {

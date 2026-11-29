@@ -23,7 +23,7 @@ Moving logic into a shared module (an extraction, or a new rule on the Paced que
 
 `bun run build` replaces the `dist/` executables the user runs; check the build with `bun run build -- linux --outdir <scratch dir>`. Run `bun run format` after a codemod. `bun test` and `bun run check` run outside the sandbox, because the server tests listen on loopback.
 
-For phone component DOM tests, see `tests/stream-question.test.tsx` for the Happy DOM and Preact setup.
+For phone and projector component DOM tests, use the shared Happy DOM and Preact fixture in `tests/phone-dom.ts`.
 
 ### Game modes
 

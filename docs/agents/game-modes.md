@@ -83,6 +83,10 @@ To remove a mode, delete it from each of these places, then run `bun run typeche
 
 When every mode's host or phone screen must offer the same thing, assert it in the loops that cover all modes (`tests/podium-screens.test.tsx`, `tests/streamed-modes.test.tsx`), not in one mode's test. A mode that drifts then fails the loop. Shared screen code goes in a shared module; `scripts/check-mode-imports.ts` fails when one mode's screen imports another's.
 
+# Paced projector controls
+
+Classic, Racer, Showdown and Memory Game use `PacedStageHeader` and `usePacedShortcuts` from `src/client/host/paced-question.tsx`. The stage supplies its own labels, counts and open-question header content, along with the phase and focus rules for Next and Skip. The shared module renders and dispatches the common controls and owns keyboard event handling.
+
 # Projector cues
 
 For sound and voice cues scheduled with `useDelayedCues`, call the hook before the effect that schedules cues. On a phase change its cleanup must clear the previous phase's timers before the new phase queues its cues.
