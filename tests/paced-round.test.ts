@@ -23,6 +23,7 @@ function round(opts: { pacing?: Pacing; hideAutoCountdown?: boolean; asked?: Pac
     initial: "intro",
     pacing: opts.pacing ?? "manual",
     questions: () => questions,
+    source: questions,
     asked: () => asked,
     opensFrom: ["confidence"],
     hideAutoCountdown: opts.hideAutoCountdown,
@@ -271,5 +272,31 @@ describe("Paced question round", () => {
       expect(paced.closeIfAllAnswered()).toBe(false);
       expect(paced.phase).toBe("open");
     });
+  });
+  test("errors count every played copy of a quiz question as one row, shown with the quiz question's own answers", () => {
+    const [a, b] = questions;
+    const reordered = { ...a!, options: ["y", "x"], correct: [1] };
+    const played = [a!, b!, reordered];
+    const paced = new PacedRound(new FakeClock(), {
+      initial: "intro",
+      pacing: "manual",
+      questions: () => played,
+      source: questions,
+      asked: () => [],
+      settle: () => {},
+      advance: () => {},
+      onChange: () => {},
+    });
+    const wrong = { correct: false };
+    const right = { correct: true };
+    const players = [
+      { connected: true, answers: [wrong, right, wrong] },
+      { connected: true, answers: [undefined, wrong, wrong] },
+    ];
+
+    expect(paced.errors(players)).toEqual([
+      { wrong: 3, text: "A?", answers: ["x"] },
+      { wrong: 1, text: "B?", answers: ["answer"] },
+    ]);
   });
 });

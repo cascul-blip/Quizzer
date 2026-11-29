@@ -1,6 +1,6 @@
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
-import type { Pacing } from "../../shared/mode-views.ts";
+import type { Pacing, QuestionError } from "../../shared/mode-views.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import type { Clock } from "./common.ts";
 import { GameError, realClock } from "./common.ts";
@@ -23,6 +23,7 @@ interface PacedSessionOptions<P, Extra extends string, T, G> {
   initial: PacedPhase | Extra;
   pacing: Pacing;
   questions: () => readonly Question[];
+  source: readonly Question[];
   asked?: () => Iterable<P>;
   opensFrom?: readonly Extra[];
   afterReveal?: readonly Extra[];
@@ -34,7 +35,7 @@ interface PacedSessionOptions<P, Extra extends string, T, G> {
   hub: HubCallbacks<G>;
 }
 
-export class PacedSession<P extends BasePlayer & PacedAnswerer<unknown>, Extra extends string, T = never, G = unknown> {
+export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolean }>, Extra extends string, T = never, G = unknown> {
   readonly paced: PacedRound<Extra | "podium">;
   readonly clock: Clock;
   readonly rng: () => number;
@@ -56,6 +57,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<unknown>, Extra e
       initial: opts.initial,
       pacing: opts.pacing,
       questions: opts.questions,
+      source: opts.source,
       asked: asked ?? (() => this.players.values()),
       opensFrom: opts.opensFrom,
       afterReveal: opts.afterReveal,
@@ -90,6 +92,10 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<unknown>, Extra e
 
   get podium(): T {
     return this.gameFinish.podium;
+  }
+
+  errors(): QuestionError[] {
+    return this.paced.errors(this.players.values());
   }
 
   adoptPlayers(players: Iterable<BasePlayer>, newPlayer: (base: BasePlayer) => P): void {

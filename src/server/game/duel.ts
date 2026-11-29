@@ -20,7 +20,7 @@ import type { Question, Quiz } from "../../shared/quiz-schema.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import type { Clock } from "./common.ts";
-import { GameError, preparePlayOrder, shuffle, topErrors } from "./common.ts";
+import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
 import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
@@ -88,7 +88,6 @@ export class DuelGame {
   } | null = null;
 
   private readonly source: Question[];
-  private readonly slotSource: number[];
   private readonly session: PacedSession<DuelPlayer, never, Podium<DuelPlayer, DuelPlayer, DuelAwardKey>, DuelGame>;
 
   constructor(quiz: Quiz, settings: DuelGameSettings, opts: DuelOptions = {}) {
@@ -103,6 +102,7 @@ export class DuelGame {
       initial: "intro",
       pacing: settings.pacing ?? "manual",
       questions: () => this.questions,
+      source: quiz.questions,
       asked: () => this.arenas.flat().map((id) => this.players.get(id)!),
       settle: () => this.settleRound(),
       advance: () => this.afterReveal(),
@@ -115,14 +115,11 @@ export class DuelGame {
     const rounds = settings.rounds ?? DUEL_DEFAULT_ROUNDS;
     this.rounds = (DUEL_ROUNDS as readonly number[]).includes(rounds) ? rounds : DUEL_DEFAULT_ROUNDS;
     this.source = quiz.questions;
-    const sourceIndex = new Map(quiz.questions.map((q, i) => [q.id, i]));
     this.questions = [];
-    this.slotSource = [];
     while (this.questions.length < this.rounds) {
       for (const q of preparePlayOrder(quiz.questions, settings.shuffle, this.session.rng)) {
         if (this.questions.length >= this.rounds) break;
         this.questions.push(q);
-        this.slotSource.push(sourceIndex.get(q.id) ?? 0);
       }
     }
   }
@@ -353,13 +350,8 @@ export class DuelGame {
     return this.session.podium;
   }
 
-  /** why: counted per quiz question over every round it was asked; unanswered doesn't count. */
   errors(): QuestionError[] {
-    const wrong = this.source.map(() => 0);
-    this.questions.forEach((_, slot) => {
-      for (const p of this.players.values()) if (p.answers[slot] && !p.answers[slot]!.correct) wrong[this.slotSource[slot]!]!++;
-    });
-    return topErrors(this.source, wrong);
+    return this.session.errors();
   }
 
   private questionView(): QuestionView | null {

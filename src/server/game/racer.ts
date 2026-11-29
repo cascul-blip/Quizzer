@@ -11,7 +11,7 @@ import { applyRacerTurn, newRacerCar, RACER_CONFIDENCE_LEVELS } from "../../shar
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import type { Clock } from "./common.ts";
-import { GameError, preparePlayOrder, shuffle, topErrors } from "./common.ts";
+import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
 import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
@@ -88,6 +88,7 @@ export class RacerGame {
       initial: "intro",
       pacing: settings.pacing ?? "manual",
       questions: () => this.questions,
+      source: quiz.questions,
       opensFrom: ["confidence"],
       settle: () => this.settleQuestion(),
       advance: () => this.afterReveal(),
@@ -335,8 +336,7 @@ export class RacerGame {
   }
 
   errors(): QuestionError[] {
-    const wrong = this.questions.map((_, i) => [...this.players.values()].filter((p) => p.answers[i] && !p.answers[i]!.correct).length);
-    return topErrors(this.questions, wrong);
+    return this.session.errors();
   }
 
   private questionView(): QuestionView | null {
