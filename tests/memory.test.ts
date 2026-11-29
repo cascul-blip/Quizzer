@@ -848,7 +848,8 @@ describe("Memory Game", () => {
     { questions: true, answers: true },
   ]) {
     test(`a question missed in every round it repeats is one errors row with every miss counted (shuffle ${shuffle.answers ? "on" : "off"})`, async () => {
-      random = Math.random;
+      let seed = 7;
+      random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       const {
         host,
         phones: [noel, holly],
