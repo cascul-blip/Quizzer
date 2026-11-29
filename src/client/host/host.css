@@ -2561,6 +2561,14 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+.robot-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .robot-wrap {
   position: relative;
   flex: 1;

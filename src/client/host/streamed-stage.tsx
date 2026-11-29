@@ -30,6 +30,7 @@ export function StreamedStage({
   countdownKey = view.phase,
   headerExtras,
   clockMs,
+  voice = false,
   stageClass = "",
   boardClass,
   boardStyle,
@@ -47,6 +48,7 @@ export function StreamedStage({
   countdownKey?: string;
   headerExtras?: ComponentChildren;
   clockMs?: number;
+  voice?: boolean;
   stageClass?: string;
   boardClass?: string;
   boardStyle?: JSX.CSSProperties;
@@ -75,7 +77,7 @@ export function StreamedStage({
         {headerExtras}
         <div class="spacer" />
         <div class="pill">👥 {view.playerCount}</div>
-        <ScreenControls join={view.join} />
+        <ScreenControls voice={voice} join={view.join} />
         {!onPodium && (
           <button class="btn ghost small" onClick={() => confirm(confirmText) && send({ type: "host.end" })}>
             End game

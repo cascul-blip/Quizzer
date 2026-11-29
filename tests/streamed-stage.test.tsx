@@ -104,6 +104,14 @@ describe("Streamed stage", () => {
     for (const text of ["Fake quiz", "Fake mode", "4", "Round 2"]) expect(bar).toContain(text);
   });
 
+  test("the announcer voice toggle shows only for a mode with a voice", () => {
+    const voiceToggle = () => root.querySelector("button.voice-btn");
+    mount({ phase: "playing" });
+    expect(voiceToggle()).toBeNull();
+    mount({ phase: "playing" }, { voice: true });
+    expect(voiceToggle()).not.toBeNull();
+  });
+
   test("the podium replaces the board and hides End game", () => {
     const stage = mount({ phase: "playing" });
     expect(root.querySelector(".fake-board")).not.toBeNull();
