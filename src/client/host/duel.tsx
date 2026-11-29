@@ -29,15 +29,13 @@ import {
 import { preloadSnowballArt, SnowballLobbyPreview, SnowballScene, snowballBackground } from "../shared/duel-christmas.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
 import { music } from "../shared/music/index.ts";
-import { PinBoard, ProjectorPinNote } from "../shared/pin.tsx";
 import { play } from "../shared/sounds.ts";
-import { Tex, visibleLength } from "../shared/tex.tsx";
-import { optionColor, ordinal, Shape, useCountdown } from "../shared/ui.tsx";
+import { ordinal, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PacedQuestionBody, revealCue } from "./paced-question.tsx";
 import { PacedStage } from "./paced-stage.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
-import { revealCue } from "./reveal-cue.ts";
 
 type DuelView = Extract<HostView, { kind: "duel" }>;
 type Facing = "left" | "right";
@@ -109,13 +107,6 @@ export function DuelStage({ view, send, enteredFromLobby }: { view: DuelView; se
     if (step === STEP_MOVE && round.arenas.some((a) => a.duelists.some((d) => d.nextArena !== a.arena))) play("whoosh");
   }, [step, round?.round]);
 
-  const lastTick = useRef(-1);
-  useEffect(() => {
-    if (view.phase !== "open" || secs === lastTick.current) return;
-    lastTick.current = secs;
-    if (secs > 0 && secs <= 5) play(secs <= 3 ? "tickHigh" : "tick");
-  }, [secs, view.phase]);
-
   const open = view.phase === "open";
 
   return (
@@ -168,54 +159,30 @@ function useRevealStep(round: number | null, initialElapsedMs = 0): RevealStep {
 }
 
 function Question({ view, send, secs }: { view: DuelView; send: Send; secs: number }) {
-  const q = view.question!;
-  const open = view.phase === "open";
-  const reveal = view.phase === "reveal";
-  const correct = new Set(view.correct ?? []);
-  const longest = Math.max(0, ...q.options.map(visibleLength));
-  const pin = q.type === "pin" && q.image && q.spots ? { image: q.image, spots: q.spots } : null;
   return (
-    <>
-      <div class={`duel-question ${visibleLength(q.text) > 160 ? "long" : visibleLength(q.text) > 80 ? "medium" : ""} ${pin ? "is-pin" : ""}`}>
-        <h1>
-          <Tex text={q.text} />
-        </h1>
-        {pin ? (
-          <PinBoard image={pin.image} spots={pin.spots} labels={q.options} correctSpotIndexes={reveal ? [...correct] : undefined} />
-        ) : (
-          q.image && <img src={`/${q.image}`} alt="" />
-        )}
-      </div>
-      <TimerBar view={view} secs={secs} />
-      {view.phase === "intro" && <p class="duel-intro">{modeTheme("duel", view.theme) === "christmas" ? "Snowballs ready…" : "Hands off your holsters…"}</p>}
-      {open && q.type === "text" && <p class="typing-note">Type your answer on your phone</p>}
-      {(open || reveal) && pin && <ProjectorPinNote open={!reveal} labels={[...correct].map((i) => q.options[i]!)} />}
-      {(open || reveal) && !pin && (q.type !== "text" || reveal) && (
-        <div
-          class={`tiles duel-tiles n${q.options.length} ${longest > 60 ? "long" : longest > 30 ? "medium" : ""}`}
-          style={{ gridTemplateColumns: `repeat(${q.options.length}, minmax(0, 1fr))` }}
-        >
-          {q.options.map((text, i) => {
-            const c = optionColor(q.type, i);
-            const state = reveal ? (correct.has(i) ? "right" : "wrong") : "";
-            return (
-              <div key={i} class={`tile opt-${c} ${state}`}>
-                <Shape index={c} />
-                <span class="tile-text">
-                  <Tex text={text} />
-                </span>
-                {state === "right" && <span class="tick">✓</span>}
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {reveal && view.pacing === "manual" && (
+    <PacedQuestionBody
+      question={view.question!}
+      phase={view.phase}
+      secs={secs}
+      correct={view.correct}
+      singleRowTiles
+      questionClass="duel-question"
+      tilesClass="duel-tiles"
+      afterQuestion={
+        <>
+          <TimerBar view={view} secs={secs} />
+          {view.phase === "intro" && (
+            <p class="duel-intro">{modeTheme("duel", view.theme) === "christmas" ? "Snowballs ready…" : "Hands off your holsters…"}</p>
+          )}
+        </>
+      }
+    >
+      {view.phase === "reveal" && view.pacing === "manual" && (
         <button class="btn primary next duel-next" onClick={() => send({ type: "host.next" })}>
           Next →
         </button>
       )}
-    </>
+    </PacedQuestionBody>
   );
 }
 

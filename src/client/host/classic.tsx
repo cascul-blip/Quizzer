@@ -5,10 +5,9 @@ import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import { ordinal, StreakBadge } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { NextButton, PacedQuestionIntro, PacedQuestionScreen } from "./paced-question.tsx";
+import { NextButton, PacedQuestionIntro, PacedQuestionScreen, revealCue } from "./paced-question.tsx";
 import { PacedStage } from "./paced-stage.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
-import { revealCue } from "./reveal-cue.ts";
 
 type GameView = Extract<HostView, { kind: "classic" }>;
 

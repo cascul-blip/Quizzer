@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { stageOf } from "../src/client/host/modes.tsx";
-import { PacedQuestionIntro, PacedQuestionScreen } from "../src/client/host/paced-question.tsx";
+import { everyoneAnswered, NextButton, PacedQuestionBody, PacedQuestionIntro, PacedQuestionScreen, revealCue } from "../src/client/host/paced-question.tsx";
 import * as sounds from "../src/client/shared/sounds.ts";
 import type { QuestionView } from "../src/shared/mode-views.ts";
 import type { HostMsg, HostView, JoinInfo } from "../src/shared/protocol.ts";
@@ -145,11 +145,175 @@ describe("Paced question on the projector", () => {
     const text: QuestionView = { ...question, type: "text", options: [] };
     show(<PacedQuestionScreen question={text} view={{ ...view, phase: "open" }} send={send} nextLabel="Next question" />);
     expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
     show(
       <PacedQuestionScreen question={{ ...text, options: ["One"] }} view={{ ...view, phase: "reveal", correct: [0] }} send={send} nextLabel="Next question" />,
     );
     expect(dom.root.querySelector(".tile.right")?.textContent).toContain("One");
     expect(dom.root.querySelector(".bars")).toBeNull();
+  });
+
+  test("counts only connected players from the given list when choosing timeUp vs reveal", () => {
+    const room = [{ connected: true }, { connected: true }, { connected: false }];
+    expect(everyoneAnswered(2, room)).toBe(true);
+    expect(everyoneAnswered(1, room)).toBe(false);
+    expect(revealCue(true, 2, room)).toBe("reveal");
+    expect(revealCue(true, 1, room)).toBe("timeUp");
+    expect(revealCue(false, 0, room)).toBe("reveal");
+    expect(revealCue(false, 1, room)).toBe("reveal");
+
+    const duelists = [{ connected: true }, { connected: false }];
+    expect(everyoneAnswered(1, duelists)).toBe(true);
+    expect(revealCue(true, 1, duelists)).toBe("reveal");
+    expect(revealCue(true, 0, duelists)).toBe("timeUp");
+  });
+
+  test("split-screen body sizes question text by visible length and renders image and surrounding slots", () => {
+    for (const [text, expectedClass] of [
+      ["a".repeat(79) + "$x$", null],
+      ["a".repeat(81), "medium"],
+      ["a".repeat(160), "medium"],
+      ["a".repeat(161), "long"],
+    ] as const) {
+      show(
+        <PacedQuestionBody question={{ ...question, text, image: "pic.png" }} phase="open" secs={10} afterQuestion={<div class="mode-band">Timer</div>}>
+          <div class="mode-after">Next</div>
+        </PacedQuestionBody>,
+      );
+      const box = dom.root.querySelector(".split-question")!;
+      expect(box.classList.contains("medium")).toBe(expectedClass === "medium");
+      expect(box.classList.contains("long")).toBe(expectedClass === "long");
+      expect(box.querySelector("img")?.getAttribute("src")).toBe("/pic.png");
+      expect(dom.root.querySelector(".mode-band")?.textContent).toBe("Timer");
+      expect(dom.root.querySelector(".mode-after")?.textContent).toBe("Next");
+    }
+  });
+
+  test("split-screen body plays the last-five-seconds tick schedule only during open and without repeating within a second", () => {
+    const play = spyOn(sounds, "play").mockImplementation(() => {});
+
+    for (const phase of ["intro", "confidence", "reveal"] as const) {
+      for (const secs of [6, 5, 4, 3, 2, 1, 0]) {
+        show(<PacedQuestionBody question={question} phase={phase} secs={secs} />);
+      }
+    }
+    expect(play).not.toHaveBeenCalled();
+
+    show(<PacedQuestionBody question={question} phase="open" secs={6} />);
+    expect(play).not.toHaveBeenCalled();
+    show(<PacedQuestionBody question={question} phase="open" secs={5} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={5} afterQuestion={<span>re-render</span>} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={4} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={3} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={2} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={1} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={0} />);
+    expect(play.mock.calls).toEqual([["tick"], ["tick"], ["tickHigh"], ["tickHigh"], ["tickHigh"]]);
+
+    play.mockClear();
+    show(<PacedQuestionBody question={question} phase="reveal" secs={5} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={5} />);
+    expect(play.mock.calls).toEqual([["tick"]]);
+  });
+
+  test("split-screen body ticks again when the next question opens on the same second the last tick played", () => {
+    const play = spyOn(sounds, "play").mockImplementation(() => {});
+    show(<PacedQuestionBody question={question} phase="open" secs={4} />);
+    show(<PacedQuestionBody question={question} phase="reveal" secs={0} />);
+    show(<PacedQuestionBody question={{ ...question, index: 3 }} phase="intro" secs={4} />);
+    show(<PacedQuestionBody question={{ ...question, index: 3 }} phase="open" secs={4} />);
+    expect(play.mock.calls).toEqual([["tick"], ["tick"]]);
+  });
+
+  test("next button marks automatic pacing with (auto) and manual pacing with an arrow", () => {
+    const send = mock((_message: HostMsg) => {});
+    show(<NextButton pacing="auto" send={send} label="Next question" />);
+    expect(dom.root.querySelector("button.next")?.textContent).toBe("Next question (auto)");
+    expect(dom.root.querySelector(".auto-note")?.textContent).toBe("(auto)");
+    show(<NextButton pacing="manual" send={send} label="Next question" />);
+    expect(dom.root.querySelector("button.next")?.textContent).toBe("Next question →");
+    expect(dom.root.querySelector(".auto-note")).toBeNull();
+    act(() => dom.root.querySelector<HTMLButtonElement>("button.next")!.click());
+    expect(send.mock.calls).toEqual([[{ type: "host.next" }]]);
+  });
+
+  test("split-screen body sizes tiles, manages phase visibility, reveal counts, single-row layout, and text typing note", () => {
+    for (const phase of ["intro", "confidence"] as const) {
+      show(<PacedQuestionBody question={question} phase={phase} secs={5} />);
+      expect(dom.root.querySelector(".tiles")).toBeNull();
+      expect(dom.root.querySelector(".typing-note")).toBeNull();
+    }
+
+    for (const [option, expectedClass] of [
+      ["a".repeat(29) + "$x$", null],
+      ["a".repeat(31), "medium"],
+      ["a".repeat(60), "medium"],
+      ["a".repeat(61), "long"],
+    ] as const) {
+      show(<PacedQuestionBody question={{ ...question, options: ["Short", "Mid", option] }} phase="open" secs={10} />);
+      const tiles = dom.root.querySelector<HTMLElement>(".split-tiles")!;
+      expect(tiles.classList.contains("medium")).toBe(expectedClass === "medium");
+      expect(tiles.classList.contains("long")).toBe(expectedClass === "long");
+      expect(tiles.style.gridTemplateColumns).toBe("");
+    }
+
+    show(<PacedQuestionBody question={question} phase="open" secs={10} singleRowTiles />);
+    const singleRow = dom.root.querySelector<HTMLElement>(".tiles.split-tiles.n2")!;
+    expect(singleRow.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(dom.root.querySelector(".tile.right")).toBeNull();
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
+
+    show(<PacedQuestionBody question={question} phase="reveal" secs={0} correct={[1]} answerCounts={[3, 5]} showTileCounts />);
+    expect(dom.root.querySelector(".tile.wrong .tile-count")?.textContent).toBe("3");
+    expect(dom.root.querySelector(".tile.right .tick")?.textContent).toBe("✓");
+    expect(dom.root.querySelector(".tile.right .tile-count")?.textContent).toBe("5");
+
+    show(<PacedQuestionBody question={question} phase="reveal" secs={0} correct={[1]} answerCounts={[3, 5]} />);
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
+
+    const textQuestion: QuestionView = { ...question, type: "text", options: [] };
+    show(<PacedQuestionBody question={textQuestion} phase="open" secs={10} />);
+    expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<PacedQuestionBody question={{ ...textQuestion, options: ["One"] }} phase="reveal" secs={0} correct={[0]} answerCounts={[2]} showTileCounts />);
+    expect(dom.root.querySelector(".typing-note")).toBeNull();
+    expect(dom.root.querySelector(".tile.right")?.textContent).toContain("One");
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
+  });
+
+  test("split-screen body renders Pin question board, optional pick counts, and projector Pin note", () => {
+    const pin: QuestionView = {
+      ...question,
+      type: "pin",
+      image: "locations.png",
+      spots: [
+        { x: 0.2, y: 0.4 },
+        { x: 0.7, y: 0.2 },
+      ],
+    };
+
+    show(<PacedQuestionBody question={pin} phase="intro" secs={3} />);
+    expect(dom.root.querySelector(".split-question.is-pin")).not.toBeNull();
+    expect(dom.root.querySelector(".pin-img")?.getAttribute("src")).toBe("/locations.png");
+    expect(dom.root.querySelector(".pin-note")).toBeNull();
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<PacedQuestionBody question={pin} phase="open" secs={10} showPinCounts />);
+    expect(dom.root.querySelector(".pin-note")?.textContent).toContain("Drag the pin");
+    expect(dom.root.querySelectorAll(".pin-count")).toHaveLength(0);
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<PacedQuestionBody question={pin} phase="reveal" secs={0} correct={[1]} answerCounts={[2, 4]} showPinCounts />);
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot Two");
+    expect([...dom.root.querySelectorAll(".pin-count")].map((n) => n.textContent)).toEqual(["2", "4"]);
+    expect(dom.root.querySelector(".pin-note.right")?.textContent).toBe("✓ Spot Two");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<PacedQuestionBody question={pin} phase="reveal" secs={0} correct={[0]} answerCounts={[2, 4]} />);
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot One");
+    expect(dom.root.querySelectorAll(".pin-count")).toHaveLength(0);
+    expect(dom.root.querySelector(".pin-note.right")?.textContent).toBe("✓ Spot One");
   });
 });
 
@@ -173,6 +337,8 @@ function expectScreenControls() {
   expect(dom.root.querySelector('header [aria-label="Music volume"]')).not.toBeNull();
   expect(dom.root.querySelector('header button[aria-label$="sounds"]')).not.toBeNull();
 }
+
+type PacedView = Parameters<typeof stageOf>[0];
 
 describe("Paced question through the projector mode entries", () => {
   const quiz = { id: "quiz", title: "Christmas Quiz", questionCount: 3 };
@@ -627,5 +793,543 @@ describe("Paced question through the projector mode entries", () => {
     expect(key("ArrowRight")).toBe(true);
     expect(key("S")).toBe(false);
     expect(send.mock.calls).toEqual([[{ type: "host.next" }], [{ type: "host.next" }]]);
+  });
+
+  const pinQuestion: QuestionView = {
+    ...question,
+    type: "pin",
+    image: "locations.png",
+    spots: [
+      { x: 0.2, y: 0.4 },
+      { x: 0.7, y: 0.2 },
+    ],
+  };
+
+  function expectTickSchedule(advanceToTicks: () => void) {
+    const play = spyOn(sounds, "play").mockImplementation(() => {});
+    advanceToTicks();
+    expect(play).not.toHaveBeenCalled();
+    dom.advance(1_005);
+    expect(play.mock.calls).toEqual([["tick"]]);
+    for (let i = 0; i < 5; i++) dom.advance(1_000);
+    expect(play.mock.calls).toEqual([["tick"], ["tick"], ["tickHigh"], ["tickHigh"], ["tickHigh"]]);
+    return play;
+  }
+
+  test("Classic ticks only in the last five seconds of open and counts connected players for the reveal sound and verdict", () => {
+    const Stage = stageOf(classic);
+    const send = mock((_message: HostMsg) => {});
+    const timed = { ...question, remainingMs: 6_000, timeLimitSec: 6 };
+
+    const playIntro = spyOn(sounds, "play").mockImplementation(() => {});
+    show(<Stage view={{ ...classic, phase: "intro", question: timed }} send={send} enteredFromLobby={false} />);
+    dom.advance(6_005);
+    expect(playIntro).not.toHaveBeenCalled();
+    playIntro.mockRestore();
+
+    show(null);
+    const play = expectTickSchedule(() => {
+      show(<Stage view={{ ...classic, phase: "open", question: timed, correct: null, answerCounts: null }} send={send} enteredFromLobby={false} />);
+    });
+
+    play.mockClear();
+    show(<Stage view={{ ...classic, phase: "reveal", question: timed, answeredCount: 1 }} send={send} enteredFromLobby={false} />);
+    expect(play.mock.calls).toEqual([["reveal"]]);
+    expect(dom.root.querySelector(".side-label")?.textContent).toBe("Everyone answered!");
+    dom.advance(6_000);
+    expect(play.mock.calls).toEqual([["reveal"]]);
+
+    const twoConnected = [
+      { ...person, id: "one", connected: true, score: 0 },
+      { ...person, id: "two", connected: true, score: 0 },
+      { ...person, id: "three", connected: false, score: 0 },
+    ];
+    for (const [fromPhase, answeredCount, expectedSound, expectedLabel] of [
+      ["open", 1, "timeUp", "Time's up"],
+      ["open", 2, "reveal", "Everyone answered!"],
+      ["intro", 0, "reveal", "Time's up"],
+    ] as const) {
+      show(null);
+      play.mockClear();
+      show(
+        <Stage
+          view={{ ...classic, phase: fromPhase, players: twoConnected, answeredCount, correct: null, answerCounts: null }}
+          send={send}
+          enteredFromLobby={false}
+        />,
+      );
+      play.mockClear();
+      show(<Stage view={{ ...classic, phase: "reveal", players: twoConnected, answeredCount }} send={send} enteredFromLobby={false} />);
+      expect(play.mock.calls).toEqual([[expectedSound]]);
+      expect(dom.root.querySelector(".side-label")?.textContent).toBe(expectedLabel);
+    }
+  });
+
+  test("Classic shows answer bars with picker avatars, Pin question pick counts, and omits tiles on open text questions", () => {
+    const Stage = stageOf(classic);
+    const send = mock((_message: HostMsg) => {});
+
+    show(
+      <Stage
+        view={{
+          ...classic,
+          phase: "reveal",
+          correct: [1],
+          answerCounts: [1, 2],
+          answerAvatars: [[avatar], [avatar, avatar]],
+        }}
+        send={send}
+        enteredFromLobby={false}
+      />,
+    );
+    expect(dom.root.querySelectorAll(".bars .bar-col")).toHaveLength(2);
+    expect([...dom.root.querySelectorAll(".bar-count")].map((n) => n.textContent)).toEqual(["1", "✓ 2"]);
+    expect(dom.root.querySelector(".bar.opt-0.dim")).not.toBeNull();
+    expect(dom.root.querySelector(".bar.opt-1:not(.dim)")).not.toBeNull();
+    expect(dom.root.querySelectorAll(".bar-col:first-child .pickers.dim .picker")).toHaveLength(1);
+    expect(dom.root.querySelectorAll(".bar-col:last-child .pickers:not(.dim) .picker")).toHaveLength(2);
+
+    show(<Stage view={{ ...classic, phase: "open", question: pinQuestion, correct: null, answerCounts: null }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".question.is-pin")).not.toBeNull();
+    expect(dom.root.querySelector(".pin-img")?.getAttribute("src")).toBe("/locations.png");
+    expect(dom.root.querySelector(".pin-note")?.textContent).toContain("Drag the pin");
+    expect(dom.root.querySelectorAll(".pin-count")).toHaveLength(0);
+
+    show(<Stage view={{ ...classic, phase: "reveal", question: pinQuestion, correct: [0], answerCounts: [3, 1] }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot One");
+    expect([...dom.root.querySelectorAll(".pin-count")].map((n) => n.textContent)).toEqual(["3", "1"]);
+    expect(dom.root.querySelector(".pin-note.right")?.textContent).toBe("✓ Spot One");
+
+    const textQuestion: QuestionView = { ...question, type: "text", options: [] };
+    show(<Stage view={{ ...classic, phase: "open", question: textQuestion, correct: null, answerCounts: null }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+    show(
+      <Stage
+        view={{ ...classic, phase: "reveal", question: { ...textQuestion, options: ["One"] }, correct: [0], answerCounts: [1] }}
+        send={send}
+        enteredFromLobby={false}
+      />,
+    );
+    expect(dom.root.querySelector(".bars")).toBeNull();
+    expect(dom.root.querySelector(".tile.right")?.textContent).toContain("One");
+  });
+
+  test("Memory Game keeps the full-screen question with open ticks, silent reveal, and omits tiles on open text questions", () => {
+    const Stage = stageOf(memory);
+    const send = mock((_message: HostMsg) => {});
+    const timed = { ...question, remainingMs: 6_000, timeLimitSec: 6 };
+
+    const playIntro = spyOn(sounds, "play").mockImplementation(() => {});
+    show(<Stage view={{ ...memory, phase: "intro", question: timed }} send={send} enteredFromLobby={false} />);
+    dom.advance(6_005);
+    expect(playIntro).not.toHaveBeenCalled();
+    playIntro.mockRestore();
+
+    show(null);
+    const play = expectTickSchedule(() => {
+      show(
+        <Stage
+          view={{ ...memory, phase: "open", question: timed, answeredCount: 0, correct: null, answerCounts: null }}
+          send={send}
+          enteredFromLobby={false}
+        />,
+      );
+      expect(dom.root.querySelector("main.question.is-open")).not.toBeNull();
+    });
+
+    play.mockClear();
+    show(<Stage view={{ ...memory, phase: "reveal", question: timed, answeredCount: 0 }} send={send} enteredFromLobby={false} />);
+    dom.advance(6_000);
+    expect(play).not.toHaveBeenCalled();
+    expect(dom.root.querySelector("main.question.is-reveal")).not.toBeNull();
+    expect(dom.root.querySelector("button.next")?.textContent).toBe("Next question →");
+
+    show(<Stage view={{ ...memory, phase: "reveal", revealTurnsNext: true }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector("button.next")?.textContent).toBe("Reveal turns →");
+
+    const textQuestion: QuestionView = { ...question, type: "text", options: [] };
+    show(<Stage view={{ ...memory, phase: "open", question: textQuestion, correct: null, answerCounts: null }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+  });
+
+  test("Racer drives open ticks from the phase countdown and keeps intro, Confidence and reveal quiet", () => {
+    const Stage = stageOf(racer);
+    const send = mock((_message: HostMsg) => {});
+    const mismatchedQuestion = { ...question, remainingMs: 20_000, timeLimitSec: 20 };
+
+    for (const quietPhase of ["intro", "confidence"] as const) {
+      show(null);
+      const playQuiet = spyOn(sounds, "play").mockImplementation(() => {});
+      show(<Stage view={{ ...racer, phase: quietPhase, question: mismatchedQuestion, phaseRemainingMs: 6_000 }} send={send} enteredFromLobby={false} />);
+      dom.advance(6_005);
+      expect(playQuiet).not.toHaveBeenCalled();
+      playQuiet.mockRestore();
+    }
+
+    show(null);
+    const play = expectTickSchedule(() => {
+      show(<Stage view={{ ...racer, phase: "open", question: mismatchedQuestion, phaseRemainingMs: 6_000 }} send={send} enteredFromLobby={false} />);
+    });
+
+    play.mockClear();
+    show(
+      <Stage
+        view={{ ...racer, phase: "reveal", question: mismatchedQuestion, phaseRemainingMs: 6_000, correct: [1], answerCounts: [0, 1] }}
+        send={send}
+        enteredFromLobby={false}
+      />,
+    );
+    expect(play.mock.calls).toEqual([["timeUp"]]);
+    dom.advance(6_000);
+    expect(play.mock.calls).toEqual([["timeUp"]]);
+  });
+
+  test("Racer prioritizes turn reveal sounds over the connected-only reveal cue fallback", () => {
+    const Stage = stageOf(racer);
+    const send = mock((_message: HostMsg) => {});
+    const baseTurn: NonNullable<typeof racer.lastTurn> = {
+      index: question.index,
+      driver,
+      confidence: "mid",
+      correct: 1,
+      total: 2,
+      gainMph: 0,
+      fails: 0,
+      speedBefore: 30,
+      speedAfter: 30,
+      crashed: false,
+      repaired: false,
+      distanceAdded: 5,
+    };
+
+    const cases: readonly {
+      from: "open" | "confidence";
+      answeredCount: number;
+      lastTurn: typeof racer.lastTurn;
+      expected: sounds.Sfx;
+    }[] = [
+      { from: "open", answeredCount: 1, lastTurn: { ...baseTurn, gainMph: 20, crashed: true, fails: 1, repaired: true }, expected: "gearUp" },
+      { from: "open", answeredCount: 1, lastTurn: { ...baseTurn, crashed: true, fails: 2, repaired: true }, expected: "crash" },
+      { from: "open", answeredCount: 1, lastTurn: { ...baseTurn, fails: 1, repaired: true }, expected: "skid" },
+      { from: "open", answeredCount: 1, lastTurn: { ...baseTurn, repaired: true }, expected: "repair" },
+      { from: "open", answeredCount: 1, lastTurn: null, expected: "timeUp" },
+      { from: "open", answeredCount: 2, lastTurn: null, expected: "reveal" },
+      { from: "confidence", answeredCount: 1, lastTurn: null, expected: "reveal" },
+    ];
+
+    for (const c of cases) {
+      show(null);
+      const play = spyOn(sounds, "play").mockImplementation(() => {});
+      show(<Stage view={{ ...racer, phase: c.from, answeredCount: c.answeredCount, phaseRemainingMs: 10_000 }} send={send} enteredFromLobby={false} />);
+      play.mockClear();
+      show(
+        <Stage
+          view={{
+            ...racer,
+            phase: "reveal",
+            answeredCount: c.answeredCount,
+            lastTurn: c.lastTurn,
+            correct: [1],
+            answerCounts: [1, 1],
+            phaseRemainingMs: 10_000,
+          }}
+          send={send}
+          enteredFromLobby={false}
+        />,
+      );
+      expect(play.mock.calls).toEqual([[c.expected]]);
+      play.mockRestore();
+    }
+  });
+
+  test("Racer sizes question text and tiles, hides tiles in intro and Confidence, shows Pin counts, result banner, manual Next, and no tiles container on open text questions", () => {
+    const Stage = stageOf(racer);
+    const send = mock((_message: HostMsg) => {});
+
+    for (const [text, expectedClass] of [
+      ["a".repeat(79) + "$x$", null],
+      ["a".repeat(81), "medium"],
+      ["a".repeat(160), "medium"],
+      ["a".repeat(161), "long"],
+    ] as const) {
+      show(<Stage view={{ ...racer, phase: "open", question: { ...question, text } }} send={send} enteredFromLobby={false} />);
+      const box = dom.root.querySelector(".split-question")!;
+      expect(box.classList.contains("medium")).toBe(expectedClass === "medium");
+      expect(box.classList.contains("long")).toBe(expectedClass === "long");
+    }
+
+    for (const [option, expectedClass] of [
+      ["a".repeat(29) + "$x$", null],
+      ["a".repeat(31), "medium"],
+      ["a".repeat(60), "medium"],
+      ["a".repeat(61), "long"],
+    ] as const) {
+      show(<Stage view={{ ...racer, phase: "open", question: { ...question, options: ["Short", option] } }} send={send} enteredFromLobby={false} />);
+      const tiles = dom.root.querySelector(".racer-tiles")!;
+      expect(tiles.classList.contains("medium")).toBe(expectedClass === "medium");
+      expect(tiles.classList.contains("long")).toBe(expectedClass === "long");
+    }
+
+    show(<Stage view={{ ...racer, phase: "intro" }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".racer-intro")).not.toBeNull();
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<Stage view={{ ...racer, phase: "confidence" }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".racer-confidence")).not.toBeNull();
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<Stage view={{ ...racer, phase: "open" }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelectorAll(".racer-tiles .tile")).toHaveLength(2);
+    expect(dom.root.querySelector(".tile.right")).toBeNull();
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
+
+    const turn: NonNullable<typeof racer.lastTurn> = {
+      index: question.index,
+      driver,
+      confidence: "mid",
+      correct: 2,
+      total: 3,
+      gainMph: 20,
+      fails: 0,
+      speedBefore: 30,
+      speedAfter: 50,
+      crashed: false,
+      repaired: false,
+      distanceAdded: 8.3,
+    };
+    show(<Stage view={{ ...racer, phase: "reveal", correct: [1], answerCounts: [1, 2], lastTurn: turn }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".tile.wrong .tile-count")?.textContent).toBe("1");
+    expect(dom.root.querySelector(".tile.right .tick")?.textContent).toBe("✓");
+    expect(dom.root.querySelector(".tile.right .tile-count")?.textContent).toBe("2");
+    expect(dom.root.querySelector(".racer-banner-score")?.textContent).toBe("2 of 3 correct (67%)");
+    expect(dom.root.querySelector(".racer-banner-outcome")?.textContent).toBe("Confident: +20 mph");
+    const next = dom.root.querySelector<HTMLButtonElement>(".racer-result button.next")!;
+    expect(next.textContent).toBe("Next →");
+    act(() => next.click());
+    expect(send.mock.calls).toEqual([[{ type: "host.next" }]]);
+
+    show(
+      <Stage view={{ ...racer, phase: "reveal", pacing: "auto", correct: [1], answerCounts: [1, 2], lastTurn: turn }} send={send} enteredFromLobby={false} />,
+    );
+    expect(dom.root.querySelector(".racer-result button.next")).toBeNull();
+
+    show(<Stage view={{ ...racer, phase: "open", question: pinQuestion }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".split-question.is-pin")).not.toBeNull();
+    expect(dom.root.querySelector(".pin-img")?.getAttribute("src")).toBe("/locations.png");
+    expect(dom.root.querySelector(".pin-note")?.textContent).toContain("Drag the pin");
+    expect(dom.root.querySelectorAll(".pin-count")).toHaveLength(0);
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<Stage view={{ ...racer, phase: "reveal", question: pinQuestion, correct: [0], answerCounts: [2, 1] }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot One");
+    expect([...dom.root.querySelectorAll(".pin-count")].map((n) => n.textContent)).toEqual(["2", "1"]);
+    expect(dom.root.querySelector(".pin-note.right")?.textContent).toBe("✓ Spot One");
+
+    const textQuestion: QuestionView = { ...question, type: "text", options: [] };
+    show(<Stage view={{ ...racer, phase: "open", question: textQuestion }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(
+      <Stage
+        view={{ ...racer, phase: "reveal", question: { ...textQuestion, options: ["One"] }, correct: [0], answerCounts: [2] }}
+        send={send}
+        enteredFromLobby={false}
+      />,
+    );
+    expect(dom.root.querySelector(".tile.right")?.textContent).toContain("One");
+    expect(dom.root.querySelectorAll(".tile-count")).toHaveLength(0);
+  });
+
+  test("Showdown drives open ticks from the phase countdown, keeps intro and reveal quiet, and counts only arena duelists for the reveal sound", () => {
+    const Stage = stageOf(showdown);
+    const send = mock((_message: HostMsg) => {});
+    const mismatchedQuestion = { ...question, remainingMs: 20_000, timeLimitSec: 20 };
+
+    const playIntro = spyOn(sounds, "play").mockImplementation(() => {});
+    show(<Stage view={{ ...showdown, phase: "intro", question: mismatchedQuestion, phaseRemainingMs: 6_000 }} send={send} enteredFromLobby={false} />);
+    dom.advance(6_005);
+    expect(playIntro).not.toHaveBeenCalled();
+    playIntro.mockRestore();
+
+    show(null);
+    const play = expectTickSchedule(() => {
+      show(<Stage view={{ ...showdown, phase: "open", question: mismatchedQuestion, phaseRemainingMs: 6_000 }} send={send} enteredFromLobby={false} />);
+    });
+
+    play.mockClear();
+    show(
+      <Stage
+        view={{ ...showdown, phase: "reveal", question: mismatchedQuestion, phaseRemainingMs: 6_000, answeredCount: 2, correct: [1] }}
+        send={send}
+        enteredFromLobby={false}
+      />,
+    );
+    expect(play.mock.calls).toEqual([["reveal"]]);
+    dom.advance(6_000);
+    expect(play.mock.calls).toEqual([["reveal"]]);
+
+    const oneDisconnectedArena = [
+      {
+        arena: 1,
+        duelists: [
+          { ...duelist, answered: true },
+          { ...opponent, connected: false, answered: false },
+        ],
+      },
+    ];
+    for (const [arenas, answeredCount, expectedSound] of [
+      [showdown.arenas, 2, "reveal"],
+      [showdown.arenas, 1, "timeUp"],
+      [oneDisconnectedArena, 1, "reveal"],
+    ] as const) {
+      show(null);
+      play.mockClear();
+      show(<Stage view={{ ...showdown, phase: "open", arenas: [...arenas], answeredCount, phaseRemainingMs: 10_000 }} send={send} enteredFromLobby={false} />);
+      play.mockClear();
+      show(
+        <Stage
+          view={{ ...showdown, phase: "reveal", arenas: [...arenas], answeredCount, correct: [1], phaseRemainingMs: 10_000 }}
+          send={send}
+          enteredFromLobby={false}
+        />,
+      );
+      expect(play.mock.calls).toEqual([[expectedSound]]);
+    }
+  });
+
+  test("Showdown sizes question text and single-row tiles, hides tiles in intro and open text questions, omits Pin pick counts, and keeps its themed intro and timer bar", () => {
+    const Stage = stageOf(showdown);
+    const send = mock((_message: HostMsg) => {});
+
+    for (const [theme, introLine] of [
+      ["classic", "Hands off your holsters…"],
+      ["christmas", "Snowballs ready…"],
+    ] as const) {
+      show(<Stage view={{ ...showdown, theme, phase: "intro" }} send={send} enteredFromLobby={false} />);
+      expect(dom.root.querySelector(".duel-intro")?.textContent).toBe(introLine);
+      expect(dom.root.querySelector(".duel-timer")).not.toBeNull();
+      expect(dom.root.querySelector(".tiles")).toBeNull();
+    }
+
+    for (const [text, expectedClass] of [
+      ["a".repeat(79) + "$x$", null],
+      ["a".repeat(81), "medium"],
+      ["a".repeat(160), "medium"],
+      ["a".repeat(161), "long"],
+    ] as const) {
+      show(<Stage view={{ ...showdown, phase: "open", question: { ...question, text } }} send={send} enteredFromLobby={false} />);
+      const box = dom.root.querySelector(".duel-question")!;
+      expect(box.classList.contains("medium")).toBe(expectedClass === "medium");
+      expect(box.classList.contains("long")).toBe(expectedClass === "long");
+    }
+
+    for (const [option, expectedClass] of [
+      ["a".repeat(29) + "$x$", null],
+      ["a".repeat(31), "medium"],
+      ["a".repeat(60), "medium"],
+      ["a".repeat(61), "long"],
+    ] as const) {
+      show(<Stage view={{ ...showdown, phase: "open", question: { ...question, options: ["Short", "Mid", option] } }} send={send} enteredFromLobby={false} />);
+      const tiles = dom.root.querySelector<HTMLElement>(".duel-tiles")!;
+      expect(tiles.classList.contains("medium")).toBe(expectedClass === "medium");
+      expect(tiles.classList.contains("long")).toBe(expectedClass === "long");
+      expect(tiles.style.gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))");
+    }
+
+    show(<Stage view={{ ...showdown, phase: "open", question: { ...question, options: ["A", "B", "C", "D"] } }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector<HTMLElement>(".tiles.duel-tiles.n4")?.style.gridTemplateColumns).toBe("repeat(4, minmax(0, 1fr))");
+    expect(dom.root.querySelector(".duel-timer-fill.burning")).not.toBeNull();
+
+    show(<Stage view={{ ...showdown, phase: "reveal", correct: [1] }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".duel-timer-fill.spent")).not.toBeNull();
+    expect(dom.root.querySelector(".tile.wrong")?.textContent).toBe("One");
+    expect(dom.root.querySelector(".tile.right")?.textContent).toBe("Two✓");
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
+
+    show(<Stage view={{ ...showdown, phase: "reveal", pacing: "auto", correct: [1] }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector("button.next")).toBeNull();
+
+    show(<Stage view={{ ...showdown, phase: "open", question: pinQuestion }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".duel-question.is-pin")).not.toBeNull();
+    expect(dom.root.querySelector(".pin-img")?.getAttribute("src")).toBe("/locations.png");
+    expect(dom.root.querySelector(".pin-note")?.textContent).toContain("Drag the pin");
+    expect(dom.root.querySelectorAll(".pin-count")).toHaveLength(0);
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<Stage view={{ ...showdown, phase: "reveal", question: pinQuestion, correct: [1] }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot Two");
+    expect(dom.root.querySelectorAll(".pin-count")).toHaveLength(0);
+    expect(dom.root.querySelector(".pin-note.right")?.textContent).toBe("✓ Spot Two");
+
+    const textQuestion: QuestionView = { ...question, type: "text", options: [] };
+    show(<Stage view={{ ...showdown, phase: "open", question: textQuestion }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<Stage view={{ ...showdown, phase: "reveal", question: { ...textQuestion, options: ["One"] }, correct: [0] }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector(".typing-note")).toBeNull();
+    expect(dom.root.querySelector(".tile.right")?.textContent).toBe("One✓");
+  });
+
+  test("all four paced modes show open and reveal for choice, text and Pin questions through their mode entries", () => {
+    const textQuestion: QuestionView = { ...question, type: "text", options: [] };
+    const asked = { choice: question, text: textQuestion, pin: pinQuestion } as const;
+    const revealed = { choice: question, text: { ...textQuestion, options: ["Two"] }, pin: pinQuestion } as const;
+    const entries = [
+      { name: "Classic", view: classic, everyone: 1, revealSound: "reveal", pinCounts: true },
+      { name: "Memory Game", view: memory, everyone: 1, revealSound: null, pinCounts: true },
+      { name: "Racer", view: { ...racer, lastTurn: null }, everyone: 2, revealSound: "reveal", pinCounts: true },
+      { name: "Showdown", view: showdown, everyone: 2, revealSound: "reveal", pinCounts: false },
+    ] satisfies { name: string; view: PacedView; everyone: number; revealSound: sounds.Sfx | null; pinCounts: boolean }[];
+    const send = mock((_message: HostMsg) => {});
+
+    for (const entry of entries) {
+      for (const type of ["choice", "text", "pin"] as const) {
+        const label = `${entry.name} ${type}`;
+        const view = (phase: "open" | "reveal", extra: object) =>
+          ({ ...entry.view, phase, answeredCount: entry.everyone, phaseRemainingMs: 6_000, ...extra }) as PacedView;
+        const Stage = stageOf(entry.view);
+        const timed = { ...asked[type], remainingMs: 6_000, timeLimitSec: 6 };
+
+        show(null);
+        const play = expectTickSchedule(() => {
+          show(<Stage view={view("open", { question: timed, correct: null, answerCounts: null })} send={send} enteredFromLobby={false} />);
+        });
+        expect(dom.root.textContent, label).toContain("How many?");
+        expect(dom.root.querySelector(".tile.right, .tile.wrong"), label).toBeNull();
+        if (type === "choice") expect(dom.root.querySelectorAll(".tiles .tile"), label).toHaveLength(2);
+        else expect(dom.root.querySelector(".tiles"), label).toBeNull();
+        expect(dom.root.querySelector(".typing-note")?.textContent ?? null, label).toBe(type === "text" ? "Type your answer on your phone" : null);
+        expect(dom.root.querySelector(".pin-img")?.getAttribute("src") ?? null, label).toBe(type === "pin" ? "/locations.png" : null);
+        if (type === "pin") expect(dom.root.querySelector(".pin-note")?.textContent, label).toContain("Drag the pin");
+
+        play.mockClear();
+        const counts = type === "text" ? [2] : [1, 1];
+        show(
+          <Stage
+            view={view("reveal", { question: revealed[type], correct: type === "text" ? [0] : [1], answerCounts: counts, answerAvatars: null })}
+            send={send}
+            enteredFromLobby={false}
+          />,
+        );
+        expect(play.mock.calls, label).toEqual(entry.revealSound ? [[entry.revealSound]] : []);
+        expect(dom.root.textContent, label).toContain("How many?");
+        expect(dom.root.querySelector(".typing-note"), label).toBeNull();
+        if (type === "pin") {
+          expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label"), label).toBe("Spot Two");
+          expect(dom.root.querySelector(".pin-note.right")?.textContent, label).toBe("✓ Spot Two");
+          expect(dom.root.querySelectorAll(".pin-count"), label).toHaveLength(entry.pinCounts ? 2 : 0);
+          expect(dom.root.querySelector(".tiles"), label).toBeNull();
+        } else {
+          expect(dom.root.querySelector(".tile.right")?.textContent, label).toContain("Two");
+          expect(dom.root.querySelector(".tile.right .tick")?.textContent, label).toBe("✓");
+          expect(dom.root.querySelectorAll(".tile.wrong"), label).toHaveLength(type === "choice" ? 1 : 0);
+        }
+        play.mockRestore();
+      }
+    }
   });
 });
