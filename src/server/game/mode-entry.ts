@@ -189,6 +189,6 @@ export function streamedModeEntry<M extends StreamedAnswerMode>(entry: StreamedM
       const answer = msg as StreamedAnswerMsg;
       return session.answer(playerId, Number(answer.seq), answerOf(answer)) ? undefined : "resend";
     },
-    // checked: the spread entry is ModeEntry<M> but for start, session and teams, filled in above, and handle, which now takes every ModeMsg<M>.
+    // checked: the spread entry is ModeEntry<M> but for start, session and teams, filled in above, and handle, which now takes every ModeMsg<M>; via unknown since ModeEntry<M> over a generic M intersects every mode's facts into never.
   } as unknown as ModeEntry<M>;
 }

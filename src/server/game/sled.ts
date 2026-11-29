@@ -92,6 +92,7 @@ export class SledGame {
     this.title = quiz.title;
     this.questionCount = quiz.questions.length;
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: null,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "chase",
       canAnswer: (p) => this.session.phase === "chase" && p.state === "question",

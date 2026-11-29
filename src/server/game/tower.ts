@@ -80,6 +80,7 @@ export class TowerGame {
     this.settings = settings;
     this.teams = Array.from({ length: settings.teams }, (_, i) => ({ ...teamInfo(i), columns: [0, 0, 0] }));
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: lobby.settings.minutes,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.session.phase === "playing" && p.state === "question",

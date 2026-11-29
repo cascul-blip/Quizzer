@@ -101,6 +101,7 @@ export class FightGame {
     this.questions = quiz.questions;
     this.teams = Array.from({ length: TEAM_COUNT }, (_, i) => ({ ...teamInfo(i), damage: 0 }));
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: null,
       onEnd: () => {
         this.outcome ??= this.judge();
       },

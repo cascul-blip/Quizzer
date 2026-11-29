@@ -165,7 +165,8 @@ describe("Streamed host modes on the stage", () => {
 
 describe("Lobby handoff to each Streamed mode", () => {
   // why: pins today's handoff (#469) before the lobby adoption moves into the Streamed session (#468).
-  const DEFAULT_GAME_MINUTES: Record<Streamed, number | null> = { land: 5, tower: 5, gift: 5, cup: null, robot: null, siege: null, sled: null, fight: null };
+  // why: non-default minutes, so a mode that ignored the lobby and kept its default length would fail.
+  const GAME_MINUTES: Record<Streamed, number | null> = { land: 3, tower: 3, gift: 3, cup: null, robot: null, siege: null, sled: null, fight: null };
   const AWARDS: Record<Streamed, string[]> = {
     land: ["mostCorrect", "topSettler", "topSurrounder"],
     tower: ["mostCorrect", "masterBuilder"],
@@ -184,6 +185,8 @@ describe("Lobby handoff to each Streamed mode", () => {
       sampleQuiz({ questions: [{ id: "q1", type: "multiple_choice", text: "Pick A", timeLimitSec: 20, options: OPTIONS, correct: [0] }] }),
     );
     lobby.setMode(mode);
+    const minutes = GAME_MINUTES[mode];
+    if (minutes !== null) lobby.setModeSettings(mode, { ...lobby.settings[mode], minutes });
     lobby.setShuffle({ questions: false, answers: shuffle });
     lobby.setProtect(protect);
     lobby.join("Ana");
@@ -241,10 +244,10 @@ describe("Lobby handoff to each Streamed mode", () => {
       }
     });
 
-    test(`${mode} ${DEFAULT_GAME_MINUTES[mode] !== null ? "ends at the lobby's game length" : "has no game-length clock"}`, () => {
+    test(`${mode} ${GAME_MINUTES[mode] !== null ? "ends at the lobby's game length" : "has no game-length clock"}`, () => {
       const s = begin(mode, { shuffle: false, protect: false });
       question(s);
-      const minutes = DEFAULT_GAME_MINUTES[mode];
+      const minutes = GAME_MINUTES[mode];
       if (minutes === null) {
         expect(() => s.game.session.startGameLength(PLAY_PHASE[mode])).toThrow("This game has no game length");
         return;

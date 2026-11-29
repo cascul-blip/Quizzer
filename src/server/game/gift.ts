@@ -93,13 +93,13 @@ export class GiftGame {
     this.title = quiz.title;
     this.durationMs = this.minutes * 60_000;
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: lobby.settings.minutes,
       onDispose: () => {
         for (const player of this.session.players.values()) player.bonus = null;
       },
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (player) => !player.bonus && this.session.phase === "playing" && this.session.phases.remainingMs() > 0,
-      lobbyPlayer: (base) => this.newPlayer(base),
       newJoiner: (base) => this.newPlayer(base),
       joinsClose: { phase: "finishing", message: "This game has finished accepting players" },
       onAnswer: (player, correct) => {

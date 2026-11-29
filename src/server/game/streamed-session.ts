@@ -57,8 +57,10 @@ type LobbyAdoptionOptions<P extends BasePlayer & AnswerTotals, Ph extends string
   StreamedSessionOptions<P, Ph, Podium<E, P, K>>,
   "questions" | "shuffleAnswers" | "protect" | "clock" | "rng" | "minutes" | "podium" | "hub"
 > & {
-  /** why: lobby players are adopted while the session is being built, before the game holds it, so the hook receives the session. */
-  lobbyPlayer: (base: BasePlayer, session: StreamedSession<P, Ph, Podium<E, P, K>>) => ReturnType<NewPlayerState<P>>;
+  /** why: the mode states its game length: the lobby's minutes for a mode with a game-length clock, null for one without (Robot Attack, Cup of Death). */
+  minutes: number | null;
+  /** why: a mode whose lobby players start differently from late joiners; without it they get the new joiner's state. Lobby players are adopted while the session is being built, before the game holds it, so the hook receives the session. */
+  lobbyPlayer?: (base: BasePlayer, session: StreamedSession<P, Ph, Podium<E, P, K>>) => ReturnType<NewPlayerState<P>>;
   awards: Readonly<Record<K, string>>;
   podium: { build: () => Podium<E, P, K> };
 };
@@ -128,19 +130,19 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     game: G,
     opts: LobbyAdoptionOptions<P, Ph, E, K>,
   ): StreamedSession<P, Ph, Podium<E, P, K>> {
-    const { lobbyPlayer, awards, podium, ...rules } = opts;
+    const { lobbyPlayer, minutes, awards, podium, ...rules } = opts;
     const session = new StreamedSession<P, Ph, Podium<E, P, K>>({
       ...rules,
       questions: lobby.quiz.questions,
       shuffleAnswers: lobby.shuffle.answers,
       protect: lobby.protect,
-      minutes: "minutes" in lobby.settings ? lobby.settings.minutes : undefined,
+      minutes: minutes ?? undefined,
       clock: ctx.clock,
       rng: ctx.rng,
       podium: { build: podium.build, empty: () => emptyPodium<E, P, K>(awards) },
       hub: { onChange: ctx.onChange, onActivity: ctx.onActivity, onFinish: () => ctx.onFinish(game) },
     });
-    session.adoptLobby(lobby, (base) => lobbyPlayer(base, session));
+    session.adoptLobby(lobby, lobbyPlayer ? (base) => lobbyPlayer(base, session) : opts.newJoiner);
     return session;
   }
 

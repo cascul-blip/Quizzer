@@ -92,6 +92,7 @@ export class RobotGame {
     this.title = quiz.title;
     this.questions = quiz.questions;
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: null,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase !== "countdown",
       // why: only in the quiz phase, so a wrong-answer wait never covers the arrows in the move phase.

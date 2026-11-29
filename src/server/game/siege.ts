@@ -124,6 +124,7 @@ export class SiegeGame {
     this.settings = settings;
     this.previousRecord = settings.waves === "endless" ? loadSiegeRecord(ctx.dataDir, quiz.id) : null;
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: null,
       onEnd: () => {
         if (this.outcome) return;
         this.closePeriod();
@@ -133,7 +134,6 @@ export class SiegeGame {
       countdownMs: SIEGE_COUNTDOWN_MS,
       inPlay: () => this.playing,
       canAnswer: () => this.playing,
-      lobbyPlayer: (base) => this.newPlayer(base),
       newJoiner: (base) => this.newPlayer(base),
       onAnswer: (p, correct) => {
         this.periodAnswered++;

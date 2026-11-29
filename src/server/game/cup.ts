@@ -85,8 +85,8 @@ export class CupGame {
     this.questions = quiz.questions;
     this.startCups = settings.cups ?? CUP_DEFAULT_CUPS;
     this.theme = modeTheme("cup", settings.theme);
-    // why: Cup of Death settings have no minutes, so the session gets no game-length clock.
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: null,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase !== "countdown",
       canAnswer: (p) => this.answering(p),

@@ -105,6 +105,7 @@ export class LandGame {
     for (const t of this.teams) this.owners[t.start] = t.index;
     // why: Protect comes from the lobby, which keeps it off for Land Grab because landShared turns it off.
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: lobby.settings.minutes,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.session.phase === "playing" && p.state === "question",

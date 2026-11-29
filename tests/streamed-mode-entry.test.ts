@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { LobbyFacts } from "../src/server/game/lobby-facts.ts";
 import type { ModeGame, StartContext } from "../src/server/game/mode-entry.ts";
 import { modeListsMsg, streamedModeEntry } from "../src/server/game/mode-entry.ts";
+import type { Podium } from "../src/server/game/podium.ts";
 import { emptyPodium } from "../src/server/game/podium.ts";
 import type { BasePlayer } from "../src/server/game/roster.ts";
 import type { AnswerTotals } from "../src/server/game/stream.ts";
@@ -79,11 +80,12 @@ const FAKE_AWARDS = { mostCorrect: "Most correct", fastest: "Fastest" };
 /** why: a Streamed mode with no rules of its own, so the test sees only what the mode entry and session do. */
 class FakeStreamedGame {
   podiumBroken = false;
-  readonly session: StreamedSession<FakePlayer, "playing", import("../src/server/game/podium.ts").Podium<object, FakePlayer, keyof typeof FAKE_AWARDS>>;
+  readonly session: StreamedSession<FakePlayer, "playing", Podium<object, FakePlayer, keyof typeof FAKE_AWARDS>>;
   constructor(lobby: LobbyFacts<"tower">, ctx: StartContext) {
     // checked: the fake stands in for a Tower game, the only game the hub's onFinish is handed here.
     const game = this as unknown as ModeGame["tower"];
     this.session = StreamedSession.fromLobby(lobby, ctx, game, {
+      minutes: lobby.settings.minutes,
       countdownMs: 1000,
       inPlay: (phase) => phase === "playing",
       canAnswer: () => true,
@@ -127,6 +129,27 @@ const fourOptions = sampleQuiz({
 });
 
 describe("Streamed mode entry adopts the lobby", () => {
+  test("gives lobby players the new joiner's state when the mode has no lobby-player state", () => {
+    // checked: the session only hands the game back to the hub at the finish, which this test never reaches.
+    const game = {} as ModeGame["tower"];
+    const session = StreamedSession.fromLobby<FakePlayer, "playing", object, keyof typeof FAKE_AWARDS, ModeGame["tower"]>(
+      lobbyFacts("tower"),
+      startContext({ clock: new FakeClock() }),
+      game,
+      {
+        countdownMs: 1000,
+        inPlay: (phase) => phase === "playing",
+        canAnswer: () => true,
+        onAnswer: () => "changed",
+        newJoiner: (base) => ({ ...base, from: "late" }),
+        minutes: null,
+        awards: FAKE_AWARDS,
+        podium: { build: () => emptyPodium(FAKE_AWARDS) },
+      },
+    );
+    expect([...session.players.values()].map((p) => p.from)).toEqual(["late", "late"]);
+  });
+
   test("builds the game from the lobby facts and logs the mode's start line", () => {
     const { game, log } = startFake();
     expect(log).toBe("fake started");
