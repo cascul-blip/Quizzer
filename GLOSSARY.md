@@ -68,7 +68,7 @@ The one step that ends a game, shared by every game mode: the mode's own clean-u
 _Avoid_: finish handler, podium step
 
 **Streamed session**:
-The parts every streamed game mode assembles, built together: Roster, QuestionStream, Phase timer, Game finish, an optional Game-length clock, the start guard and the hub callbacks. The mode still owns its join, kick and answer.
+The parts every streamed game mode assembles, built together: Roster, QuestionStream, Phase timer, Game finish, an optional Game-length clock, the start guard and the hub callbacks. It owns kick and disconnect: it updates the Roster, calls the mode's departure hook, and holds back every other broadcast until the Departure ends, so a Departure broadcasts once. Unlike the Paced session it has no question to close. The mode still owns its join and answer.
 _Avoid_: base game, mode lifecycle
 
 **Streamed stage**:

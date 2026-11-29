@@ -29,7 +29,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { fewest, most } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
@@ -128,6 +128,7 @@ export class FightGame {
         this.outcome ??= this.judge();
       },
       podium: { build: () => this.buildPodium((this.outcome ??= this.judge())), empty: () => emptyPodium(fightShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
     const heights = keysOf(HILL_HEIGHTS);
@@ -238,12 +239,11 @@ export class FightGame {
   }
 
   kick(playerId: string): FightPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (p) {
-      this.clearPlayerTimer(p);
-      this.session.changed();
-    }
-    return p;
+    return this.session.kick(playerId);
+  }
+
+  private departed(p: FightPlayer, reason: DepartureReason): void {
+    if (reason === "kicked") this.clearPlayerTimer(p);
   }
 
   private playerSlot(p: FightPlayer): string {

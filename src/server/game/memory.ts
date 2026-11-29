@@ -15,11 +15,10 @@ import type { Clock } from "./common.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
-import type { DepartureReason } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most, rankBy } from "./standings.ts";
 
 interface MemoryParticipant extends BasePlayer {

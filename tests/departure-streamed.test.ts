@@ -122,10 +122,8 @@ describe("Departure in Cup of Death", () => {
       expect(h.view<PlayerCupView>("Holly").me.safe).toBe(true);
       expect(h.host<HostCupState>().phase).toBe("quiz");
 
-      // why: kicked broadcasts twice, the kick's own and the quiz ending straight into an all-safe reveal.
-      // why: away broadcasts three times, the disconnect's own, the quiz ending with Ivy as the only drinker, and the drink phase pouring at once
-      // why: because nobody connected is left to pick.
-      expect(h.depart("Ivy", reason)).toBe(reason === "kicked" ? 2 : 3);
+      // why: one broadcast, though kicked ends the quiz straight into an all-safe reveal and away ends it with Ivy as the only drinker, pouring at once because nobody connected is left to pick.
+      expect(h.depart("Ivy", reason)).toBe(1);
 
       expect(h.host<HostCupState>().phase).toBe("reveal");
       expect(h.host<HostCupState>().reveal?.drinks).toHaveLength(reason === "kicked" ? 0 : 1);
@@ -140,8 +138,8 @@ describe("Departure in Cup of Death", () => {
       h.send("Holly", { type: "cup.pick", cup: 0 });
       expect(h.host<HostCupState>().phase).toBe("drink");
 
-      // why: two broadcasts, the departure's own and the pour into the reveal.
-      expect(h.depart("Ivy", reason)).toBe(2);
+      // why: one broadcast, though the departure pours into the reveal.
+      expect(h.depart("Ivy", reason)).toBe(1);
 
       expect(h.host<HostCupState>().phase).toBe("reveal");
       expect(roster()).toEqual(reason === "kicked" ? ["Noel", "Holly"] : ["Noel", "Holly", "Ivy (away)"]);
@@ -163,8 +161,8 @@ describe("Departure in Gift Grab", () => {
   test("kicking the last player still in a bonus round finishes the game", () => {
     reachFinishingWithNoelInBonus();
 
-    // why: two broadcasts, the Game finish's and the kick's own.
-    expect(h.depart("Noel", "kicked")).toBe(2);
+    // why: one broadcast, though the kick runs the Game finish.
+    expect(h.depart("Noel", "kicked")).toBe(1);
 
     expect(h.host<HostGiftState>().phase).toBe("podium");
     expect(roster()).toEqual(["Holly", "Ivy"]);

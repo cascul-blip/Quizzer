@@ -7,7 +7,7 @@ import { GameError, realClock } from "./common.ts";
 import type { PacedAnswerer, PacedPhase } from "./paced-round.ts";
 import { PacedRound } from "./paced-round.ts";
 import { GameFinish } from "./phase-timer.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { Roster } from "./roster.ts";
 
 interface HubCallbacks<G> {
@@ -15,8 +15,6 @@ interface HubCallbacks<G> {
   onActivity?: (playerId: string) => void;
   onFinish?: (game: G) => void;
 }
-
-export type DepartureReason = "kicked" | "away";
 
 interface PacedSessionOptions<P, Extra extends string, T, G> {
   game: G;

@@ -2,6 +2,8 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import { newId } from "../../shared/quiz-schema.ts";
 import { cleanNickname, GameError, MAX_PLAYERS } from "./common.ts";
 
+export type DepartureReason = "kicked" | "away";
+
 export interface BasePlayer {
   id: string;
   nickname: string;

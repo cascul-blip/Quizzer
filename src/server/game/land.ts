@@ -35,7 +35,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import type { RankKey } from "./standings.ts";
 import { fewest, most, rankBy } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
@@ -127,6 +127,7 @@ export class LandGame {
       minutes: settings.minutes,
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(landShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
@@ -219,12 +220,11 @@ export class LandGame {
   }
 
   kick(playerId: string): LandPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (p) {
-      this.session.phases.cancel(this.playerSlot(p));
-      this.session.changed();
-    }
-    return p;
+    return this.session.kick(playerId);
+  }
+
+  private departed(p: LandPlayer, reason: DepartureReason): void {
+    if (reason === "kicked") this.session.phases.cancel(this.playerSlot(p));
   }
 
   private backToQuestions(p: LandPlayer): void {

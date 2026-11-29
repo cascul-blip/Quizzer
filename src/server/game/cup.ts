@@ -28,7 +28,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
@@ -119,6 +119,7 @@ export class CupGame {
         this.reveal = null;
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(cupAwardLabels(this.theme)) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
@@ -309,23 +310,17 @@ export class CupGame {
   }
 
   setConnected(playerId: string, connected: boolean): void {
-    const p = this.players.get(playerId);
-    if (!p || p.connected === connected) return;
     this.session.setConnected(playerId, connected);
-    if (!connected) {
-      this.maybeEndQuizEarly();
-      this.maybeEndDrinkEarly();
-    }
   }
 
   kick(playerId: string): CupPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (!p) return null;
-    this.drinkers = this.drinkers.filter((id) => id !== playerId);
-    this.session.changed();
+    return this.session.kick(playerId);
+  }
+
+  private departed(p: CupPlayer, reason: DepartureReason): void {
+    if (reason === "kicked") this.drinkers = this.drinkers.filter((id) => id !== p.id);
     this.maybeEndQuizEarly();
     this.maybeEndDrinkEarly();
-    return p;
   }
 
   private quizzing(p: CupPlayer): boolean {

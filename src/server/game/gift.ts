@@ -26,7 +26,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most, rankBy } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
@@ -116,6 +116,7 @@ export class GiftGame {
         for (const player of this.players.values()) player.bonus = null;
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(giftShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
@@ -194,13 +195,13 @@ export class GiftGame {
   }
 
   kick(id: string): GiftPlayer | null {
-    const player = this.session.removePlayer(id);
-    if (player) {
-      this.clearBonus(player);
-      this.finishIfReady();
-      this.session.changed();
-    }
-    return player;
+    return this.session.kick(id);
+  }
+
+  private departed(player: GiftPlayer, reason: DepartureReason): void {
+    if (reason !== "kicked") return;
+    this.clearBonus(player);
+    this.finishIfReady();
   }
 
   answer(id: string, seq: number, answer: AnswerValue): boolean {

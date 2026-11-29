@@ -283,9 +283,7 @@ export class RobotGame {
   }
 
   kick(playerId: string): RobotPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (p) this.session.changed();
-    return p;
+    return this.session.kick(playerId);
   }
 
   answer(playerId: string, seq: number, option: AnswerValue): boolean {

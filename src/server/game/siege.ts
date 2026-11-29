@@ -43,7 +43,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { SiegeBattlefield } from "./siege-battlefield.ts";
 import { most } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
@@ -154,6 +154,7 @@ export class SiegeGame {
         this.finishedResult = this.computeResult();
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(siegeAwardLabels(this.settings.theme)) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
     this.onTick = opts.onTick ?? (() => this.session.changed());
@@ -415,20 +416,19 @@ export class SiegeGame {
   }
 
   setConnected(playerId: string, connected: boolean): void {
-    const p = this.players.get(playerId);
-    if (p && !connected) p.mapOpen = false;
     this.session.setConnected(playerId, connected);
   }
 
-  /** why: the player's defenders stay on the board; their unspent gold goes with them. */
   kick(playerId: string): SiegePlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (!p) return null;
-    p.connected = false;
+    return this.session.kick(playerId);
+  }
+
+  /** why: the player's defenders stay on the board; a kicked player's unspent gold goes with them, kept for the results. */
+  private departed(p: SiegePlayer, reason: DepartureReason): void {
     p.mapOpen = false;
+    if (reason !== "kicked") return;
+    p.connected = false;
     this.kicked.push(p);
-    this.session.changed();
-    return p;
   }
 
   answer(playerId: string, seq: number, answer: AnswerValue): boolean {
