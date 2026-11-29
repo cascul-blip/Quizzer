@@ -19,7 +19,9 @@ export function PacedStage({
   join,
   pacing,
   autoAdvanceTitle,
+  canAdvance = true,
   canSkip,
+  ignoreButtons = false,
   send,
   podium,
   children,
@@ -36,7 +38,9 @@ export function PacedStage({
   join: JoinInfo;
   pacing: Pacing;
   autoAdvanceTitle: string;
+  canAdvance?: boolean;
   canSkip: boolean;
+  ignoreButtons?: boolean;
   send: Send;
   podium: ComponentChildren;
   children?: ComponentChildren;
@@ -50,7 +54,7 @@ export function PacedStage({
   }, [phase, enteredFromLobby]);
 
   const inGame = phase !== "podium";
-  usePacedShortcuts({ advance: inGame ? "send" : "prevent-default", canSkip, ignoreButtons: false }, send);
+  usePacedShortcuts({ advance: !inGame ? "prevent-default" : canAdvance ? "send" : "ignore", canSkip, ignoreButtons }, send);
   const connectedCount = players.filter((p) => p.connected).length;
 
   return (

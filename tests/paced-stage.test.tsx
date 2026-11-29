@@ -61,6 +61,30 @@ test("Paced stage sends next on Space and ArrowRight, and skip on S only while s
   expect(send.mock.calls.map(([m]) => m.type)).toEqual(["host.next", "host.next", "host.skip"]);
 });
 
+test("Paced stage lets the mode turn next off while the board plays", () => {
+  reset();
+  act(() =>
+    render(
+      <PacedStage
+        phase="turn"
+        enteredFromLobby={false}
+        title="Q"
+        players={[]}
+        join={join}
+        pacing="manual"
+        autoAdvanceTitle="A"
+        canAdvance={false}
+        canSkip={false}
+        send={send}
+        podium={null}
+      />,
+      dom.root,
+    ),
+  );
+  key(" ");
+  expect(send).not.toHaveBeenCalled();
+});
+
 test("Paced stage ignores next on the podium", () => {
   reset();
   show("podium");

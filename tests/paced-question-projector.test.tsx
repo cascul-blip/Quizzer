@@ -762,7 +762,7 @@ describe("Paced question through the projector mode entries", () => {
     const view = memory;
     const Stage = stageOf(view);
     show(<Stage view={view} send={send} enteredFromLobby={false} />);
-    expect(topbarPills()).toEqual(["Question 3 / 3 this phase", "👥 1"]);
+    expect(topbarPills()).toEqual(["Question 3 / 3 this phase", "👥 1 / 2"]);
     expect(dom.root.querySelector<HTMLElement>("header .pacing-toggle")?.title).toBe("Auto-advance after the answer reveal");
     expect(headerButton("End game")).toBeDefined();
     expectScreenControls();
@@ -779,18 +779,18 @@ describe("Paced question through the projector mode entries", () => {
     expect(key(" ")).toBe(false);
     expect(key("ArrowRight")).toBe(false);
     expect(key("S")).toBe(false);
-    expect(topbarPills()).toEqual(["👥 1"]);
+    expect(topbarPills()).toEqual(["👥 1 / 2"]);
     expect(dom.root.querySelector("header .pacing-toggle")).not.toBeNull();
     expect(headerButton("End game")).toBeDefined();
     expectScreenControls();
 
     show(<Stage view={{ ...view, phase: "podium", question: null }} send={send} enteredFromLobby={false} />);
-    expect(topbarPills()).toEqual(["👥 1"]);
+    expect(topbarPills()).toEqual(["👥 1 / 2"]);
     expect(dom.root.querySelector("header .pacing-toggle")).toBeNull();
     expect(headerButton("End game")).toBeUndefined();
     expectScreenControls();
-    expect(key(" ")).toBe(false);
-    expect(key("ArrowRight")).toBe(false);
+    expect(key(" ")).toBe(true);
+    expect(key("ArrowRight")).toBe(true);
     expect(key("S")).toBe(false);
     expect(send.mock.calls).toEqual([[{ type: "host.next" }], [{ type: "host.next" }]]);
   });
