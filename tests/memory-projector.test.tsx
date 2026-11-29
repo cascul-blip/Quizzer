@@ -1,10 +1,14 @@
 import { expect, mock, test } from "bun:test";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { MemoryStage } from "../src/client/host/memory.tsx";
 import type { MemoryCardView } from "../src/shared/modes/memory.ts";
 import type { HostMsg, HostView, JoinInfo } from "../src/shared/protocol.ts";
 import { usePhoneDom } from "./phone-dom.ts";
+
+const played: string[] = [];
+const realSounds = { ...(await import("../src/client/shared/sounds.ts")) };
+mock.module("../src/client/shared/sounds.ts", () => ({ ...realSounds, play: (sfx: string) => void played.push(sfx) }));
+const { MemoryStage } = await import("../src/client/host/memory.tsx");
 
 type MemoryView = Extract<HostView, { kind: "memory" }>;
 const dom = usePhoneDom();
@@ -36,10 +40,29 @@ const turnView: MemoryView = {
   join,
 };
 
-function show(view: MemoryView) {
+function show(view: MemoryView, enteredFromLobby = false) {
   const send = mock((_m: HostMsg) => {});
-  act(() => render(<MemoryStage view={view} send={send} />, dom.root));
+  act(() => render(<MemoryStage view={view} send={send} enteredFromLobby={enteredFromLobby} />, dom.root));
 }
+
+const question: MemoryView["question"] = {
+  index: 0,
+  total: 6,
+  type: "true_false",
+  text: "Reindeer can swim.",
+  options: ["True", "False"],
+  timeLimitSec: 12,
+  remainingMs: 12_000,
+};
+
+test("Memory Game on the projector sounds the start on the intro and the fanfare on the podium", () => {
+  played.length = 0;
+  act(() => render(null, dom.root));
+  show({ ...turnView, phase: "intro", question, turn: null }, true);
+  show(turnView);
+  show({ ...turnView, phase: "podium", turn: null, podium: [], awards: null });
+  expect(played).toEqual(["start", "fanfare"]);
+});
 
 function card(position: number) {
   return dom.root.querySelector<HTMLElement>(`[aria-label^="Card ${position + 1},"]`)!;
