@@ -1,3 +1,4 @@
+import type { AnswerValue } from "../../shared/answer-match.ts";
 import { answerOf } from "../../shared/answer-match.ts";
 import { keysOf } from "../../shared/keys-of.ts";
 import type { GameMode, SharedOf } from "../../shared/mode-entries.ts";
@@ -22,7 +23,6 @@ import type { RobotGame } from "./robot.ts";
 import type { BasePlayer } from "./roster.ts";
 import type { SiegeGame } from "./siege.ts";
 import type { SledGame } from "./sled.ts";
-import type { StreamedSession } from "./streamed-session.ts";
 import type { TowerGame } from "./tower.ts";
 
 export interface ModeGame {
@@ -151,10 +151,10 @@ export function pickTheme(value: unknown, current: SeasonTheme, mode: string): S
   return value;
 }
 
-type StreamedGame<M extends GameMode> = ModeGame[M] & { session: Pick<StreamedSession<never, string>, "answer"> };
+type StreamedGame = { session: { answer(playerId: string, seq: number, value: AnswerValue): object | null } };
 
-/** why: the compiler holds a Streamed mode entry to listing the Streamed answer among its messages. */
-type StreamedAnswerMode = { [K in GameMode]: StreamedAnswerMsg extends ModeMsg<K> ? K : never }[GameMode];
+/** why: the compiler holds a Streamed mode entry to listing the Streamed answer and to a game that keeps a Streamed session. */
+type StreamedAnswerMode = { [K in GameMode]: StreamedAnswerMsg extends ModeMsg<K> ? (ModeGame[K] extends StreamedGame ? K : never) : never }[GameMode];
 
 /** why: the messages a Streamed mode handles itself; its entry routes the Streamed answer. */
 export type StreamedModeMsg<M extends GameMode> = Exclude<ModeMsg<M>, StreamedAnswerMsg>;
@@ -170,8 +170,8 @@ export function streamedModeEntry<M extends StreamedAnswerMode>(entry: StreamedM
     handle(game, playerId, msg) {
       // checked: every message but the Streamed answer is one the mode handles itself.
       if (msg.type !== "streamed.answer") return entry.handle(game, playerId, msg as StreamedModeMsg<M>);
-      // checked: only Streamed games, which keep their Streamed session in `session`, are built with this entry.
-      const session = (game as StreamedGame<M>).session;
+      // checked: StreamedAnswerMode admits only modes whose game is a StreamedGame.
+      const session = (game as StreamedGame).session;
       // checked: the type test above leaves only the Streamed answer.
       const answer = msg as StreamedAnswerMsg;
       return session.answer(playerId, Number(answer.seq), answerOf(answer)) ? undefined : "resend";
