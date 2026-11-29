@@ -231,7 +231,7 @@ describe("Departure in Tower Fight", () => {
   function reachNoelWatching() {
     h.start("fight");
     h.ctx.clock.advance(3_000);
-    for (let i = 0; i < 4; i++) answer("Noel", "fight");
+    for (let i = 0; i < 4; i++) answer("Noel", "streamed");
     expect(h.view<PlayerFightView>("Noel").state).toBe("aim");
     h.send("Noel", { type: "fight.fire", dx: -90, dy: -90 });
     const shot = h.view<PlayerFightView>("Noel").shot;

@@ -361,7 +361,7 @@ describe("Game mode: Tower Fight", () => {
     for (let i = 0; i < 4; i++) {
       const st = await red.playerState((v) => v.kind === "fight" && v.phase === "playing" && !!v.question && !v.feedback);
       const q = st.view.kind === "fight" ? st.view.question! : null;
-      red.sendMsg({ type: "fight.answer", seq: q!.seq, option: 0 });
+      red.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       answered = await red.playerState((v) => v.kind === "fight" && v.question?.seq !== q!.seq);
       clock.advance(FEEDBACK_MS);
       hub.broadcast();
@@ -615,7 +615,7 @@ describe("Game mode: Kingdom Siege", () => {
     const st = await ann.playerState((v) => v.kind === "siege" && v.phase === "build" && !!v.question);
     expect(st.view.kind === "siege" && st.view.theme).toBe("classic");
     const q = st.view.kind === "siege" ? st.view.question! : null;
-    ann.sendMsg({ type: "siege.answer", seq: q!.seq, option: 0 });
+    ann.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
     await ann.playerState((v) => v.kind === "siege" && v.gold === 75);
     await host.hostState((v) => v.kind === "siege" && v.gold === 125);
     expect(bob.view?.kind === "siege" && bob.view.gold).toBe(50);

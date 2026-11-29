@@ -60,7 +60,7 @@ function SiegePlayerContent({ view, send }: { view: PlayerSiegeView; send: Send 
   if (view.phase === "countdown") body = <Countdown view={view} />;
   else if (view.result) body = <SiegeResult view={view} />;
   else if (view.question)
-    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "siege.answer", seq, option, text })} />;
+    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />;
   else
     body = (
       <main class="center">
