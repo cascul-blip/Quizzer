@@ -43,6 +43,10 @@ _Avoid_: leaderboard (Classic's between-question screen), ranking loop
 The finished game's places, awards and each player's result, worked out once when the game finishes and unchanged after. A game mode gives it its entries (players, or teams for Tallest Tower and Land Grab), its Standings order, a way to find a player's entry, and its awards. Each award is a label (declared in the mode's shared file, so the projector reads the same text) and a value: the highest value wins, everyone tied on it shares the award, and nobody gets it when the highest value is 0. The podium screen, the phone's result and the results sheet all read from it.
 _Avoid_: awards helper, results summary
 
+**Podium screen**:
+The projector's last screen of a game, shared by every game mode: the mode's places and scene, the awards in the order and wording the mode's shared file declares, the Errors toggle that swaps the results for the most-missed questions, and Play again and Done. The mode supplies only its places, scene and heading.
+_Avoid_: results screen, final screen
+
 **Battlefield**:
 Kingdom Siege's lanes and squares, with the defenders players place on them, the monsters marching down them, and the castle's hearts. The battlefield decides who hits whom and what may stand where; the projector and the phone's lane map both show it.
 _Avoid_: board, map (the phone's lane map is only a view of it)
