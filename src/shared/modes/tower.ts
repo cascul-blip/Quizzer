@@ -1,5 +1,5 @@
 import type { AvatarChoice } from "../avatars.ts";
-import type { AfterAnswerWaitView, QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward, TeamInfo } from "../mode-views.ts";
+import type { AfterAnswerWaitView, QuestionError, StreamedAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward, TeamInfo } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
 import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
@@ -113,7 +113,7 @@ export interface HostTowerState {
   errors: QuestionError[] | null;
 }
 
-export type TowerMsg = StreamAnswerMsg<"tower"> | { type: "tower.drop"; zone: number };
+export type TowerMsg = StreamedAnswerMsg | { type: "tower.drop"; zone: number };
 
 export const towerShared = sharedModeEntry<
   ModeProtocol<TowerMsg, TowerSettings, HostTowerState, PlayerTowerView, Omit<TowerSettings, "monster"> & { monster?: boolean }>
@@ -121,7 +121,7 @@ export const towerShared = sharedModeEntry<
   name: "Tallest Tower",
   flags: { paced: false, protect: true },
   lobbyBanner: false,
-  msgTypes: ["tower.answer", "tower.drop"],
+  msgTypes: ["streamed.answer", "tower.drop"],
   awards: TOWER_AWARDS,
 });
 

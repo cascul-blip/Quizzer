@@ -3,7 +3,7 @@ import type { ClientMsg } from "../../shared/protocol.ts";
 import { GameError } from "./common.ts";
 import { Lobby } from "./lobby.ts";
 import type { ModeGame, ModeMsg } from "./mode-entry.ts";
-import { modeOfMsg } from "./mode-entry.ts";
+import { modeListsMsg, modeOfMsg } from "./mode-entry.ts";
 import { MODES } from "./modes.ts";
 
 export function dispatchPhoneMessage<M extends GameMode>(
@@ -20,7 +20,7 @@ export function dispatchPhoneMessage<M extends GameMode>(
     return;
   }
 
-  if (owner !== game.runningMode) return;
+  if (!modeListsMsg(game.runningMode, msg.type)) return;
   // checked: the shared entry for game.runningMode lists exactly the message types its handler accepts.
   return MODES[game.runningMode].handle(game, playerId, msg as ModeMsg<M>);
 }

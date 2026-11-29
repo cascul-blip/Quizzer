@@ -194,7 +194,7 @@ describe("Game mode: Tallest Tower", () => {
     for (let i = 0; i < 4; i++) {
       const st = await ann.playerState((v) => v.kind === "tower" && v.phase === "playing" && !!v.question && !v.feedback);
       const q = st.view.kind === "tower" ? st.view.question! : null;
-      ann.sendMsg({ type: "tower.answer", seq: q!.seq, option: 0 });
+      ann.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       answered = await ann.playerState((v) => v.kind === "tower" && v.question?.seq !== q!.seq);
       if (i < 3) {
         clock.advance(FEEDBACK_MS);

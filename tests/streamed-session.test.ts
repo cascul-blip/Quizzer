@@ -21,6 +21,7 @@ function setup({
   onDeparted = undefined as Departed | undefined,
   onEnd = undefined as (() => void) | undefined,
   onDispose = undefined as (() => void) | undefined,
+  onAnswer = undefined as ((player: TestPlayer, correct: boolean) => "changed" | "activity") | undefined,
 } = {}) {
   const departures: string[] = [];
   const clock = new FakeClock();
@@ -44,6 +45,7 @@ function setup({
     },
     onEnd,
     onDispose,
+    onAnswer,
     onDeparted: (player, reason) => {
       departures.push(`${player.nickname} ${reason}`);
       onDeparted?.(session, player, reason);
@@ -397,5 +399,56 @@ describe("Late join and kick broadcast once", () => {
     expect(changes()).toBe(1);
     game.session.kick(cat.id);
     expect(changes()).toBe(2);
+  });
+});
+
+describe("Streamed answer", () => {
+  function answering(kind: "changed" | "activity") {
+    const scored: string[] = [];
+    const s = setup({ onAnswer: (p, correct) => (scored.push(`${p.nickname} ${correct}`), kind) });
+    const ann = s.join("Ann");
+    s.start();
+    s.clock.advance(COUNTDOWN_MS);
+    const q = s.session.stream.fragment(ann).question!;
+    const before = { ...s.calls };
+    return { ...s, ann, q, scored, before };
+  }
+
+  test("an accepted answer calls the scoring hook once with its correctness and sends one activity broadcast", () => {
+    const { session, ann, q, scored, calls, before } = answering("activity");
+    expect(session.answer(ann.id, q.seq, 0)).not.toBeNull();
+    expect(scored).toEqual(["Ann true"]);
+    expect([calls.change - before.change, calls.activity - before.activity]).toEqual([0, 1]);
+  });
+
+  test("a wrong answer reaches the hook as incorrect", () => {
+    const { session, ann, q, scored } = answering("activity");
+    session.answer(ann.id, q.seq, 1);
+    expect(scored).toEqual(["Ann false"]);
+  });
+
+  test("a hook asking for a full change sends exactly one full change", () => {
+    const { session, ann, q, calls, before } = answering("changed");
+    session.answer(ann.id, q.seq, 0);
+    expect([calls.change - before.change, calls.activity - before.activity]).toEqual([1, 0]);
+  });
+
+  test("a refused answer never calls the hook and sends nothing", () => {
+    const { session, ann, q, scored, calls, before } = answering("changed");
+    expect(session.answer(ann.id, q.seq + 99, 0)).toBeNull();
+    expect(session.answer("nobody", q.seq, 0)).toBeNull();
+    session.answer(ann.id, q.seq, 0);
+    expect(session.answer(ann.id, q.seq, 0)).toBeNull();
+    expect(scored).toEqual(["Ann true"]);
+    expect(calls.change - before.change).toBe(1);
+  });
+
+  test("no answers are taken once the podium is up", () => {
+    const { session, ann, q, scored, calls } = answering("changed");
+    session.end();
+    const after = { ...calls };
+    expect(session.answer(ann.id, q.seq, 0)).toBeNull();
+    expect(scored).toEqual([]);
+    expect(calls).toEqual(after);
   });
 });

@@ -58,7 +58,7 @@ const byName = (game: TowerGame, name: string) => [...game.players.values()].fin
 function answer(game: TowerGame, clock: FakeClock, p: TowerPlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
   const option = right ? cur.options.indexOf("yes") : cur.options.findIndex((option) => option !== "yes");
-  expect(game.answer(p.id, cur.seq, option)).toBe(true);
+  expect(game.session.answer(p.id, cur.seq, option)).not.toBeNull();
   clock.advance(FEEDBACK_MS);
 }
 
@@ -156,12 +156,12 @@ describe("questions", () => {
     const { game, clock } = play(["A"]);
     const a = byName(game, "A");
     const seq = game.playerView(a.id)!.question!.seq;
-    expect(game.answer(a.id, seq, 0)).toBe(true);
+    expect(game.session.answer(a.id, seq, 0)).not.toBeNull();
     expect(a.blocksHeld).toBe(1);
     const v = game.playerView(a.id)!;
     expect(v.feedback).toEqual({ seq, correct: true, remainingMs: 1000, answers: [], penaltyDurationMs: 0 });
     expect(v.question!.seq).toBe(seq + 1);
-    expect(game.answer(a.id, game.playerView(a.id)!.question!.seq, 0)).toBe(false);
+    expect(game.session.answer(a.id, game.playerView(a.id)!.question!.seq, 0)).toBeNull();
     clock.advance(FEEDBACK_MS);
     expect(game.playerView(a.id)!.feedback).toBeNull();
     answer(game, clock, a, false);
@@ -174,7 +174,7 @@ describe("questions", () => {
     const a = byName(game, "A");
     const cur = game.playerView(a.id)!.question!;
     const wrong = cur.options.findIndex((o) => o !== "yes");
-    game.answer(a.id, cur.seq, wrong);
+    game.session.answer(a.id, cur.seq, wrong);
     expect(game.playerView(a.id)!.feedback).toMatchObject({ correct: false, answers: ["yes"] });
   });
 
@@ -205,7 +205,7 @@ describe("building", () => {
     for (let i = 0; i < 3; i++) answer(game, clock, a, true);
     expect(a.state).toBe("question");
     const cur = game.playerView(a.id)!.question!;
-    game.answer(a.id, cur.seq, cur.options.indexOf("yes"));
+    game.session.answer(a.id, cur.seq, cur.options.indexOf("yes"));
     expect(a.state).toBe("build");
     clock.advance(999);
     expect(game.drop(a.id, 2)).toBeNull();
@@ -213,7 +213,7 @@ describe("building", () => {
     const v = game.playerView(a.id)!;
     expect(v.question).toBeNull();
     expect(v.build).toEqual({ columns: [0, 0, 0], floors: 0, sweepDurationMs: SWEEP_START_MS, wait: { activityKey: 4, remainingMs: 0 } });
-    expect(game.answer(a.id, cur.seq + 1, 0)).toBe(false);
+    expect(game.session.answer(a.id, cur.seq + 1, 0)).toBeNull();
     expect(game.drop(a.id, 2)).toBe(true);
   });
 

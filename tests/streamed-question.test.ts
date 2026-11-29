@@ -11,12 +11,17 @@ import { FEEDBACK_MS } from "../src/server/game/stream.ts";
 import { TowerGame } from "../src/server/game/tower.ts";
 import { FakeClock, sampleQuiz } from "./helpers.ts";
 
+/** why: Tallest Tower answers through its Streamed session (spec #459); the other modes keep their own answer method until their ticket. */
+function answerIn(game: object, id: string, seq: number, option: number): boolean {
+  if (game instanceof TowerGame) return game.session.answer(id, seq, option) !== null;
+  return (game as { answer(id: string, seq: number, option: number): boolean }).answer(id, seq, option);
+}
+
 interface StreamedGame {
   readonly phase: string;
   readonly players: ReadonlyMap<string, unknown>;
   readonly phaseEndsAt?: number;
   playerView(id: string): { question: { seq: number } | null; feedback: unknown } | null;
-  answer(id: string, seq: number, option: number): unknown;
   start(): void;
   readonly session: { end(): void };
 }
@@ -54,7 +59,7 @@ function answerUntilPhaseChangesWithFlashVisible(scenario: Scenario, answering: 
   clock.advance(37);
   for (let i = 0; i < 100_000 && answering.includes(game.phase); i++) {
     const question = game.playerView(id)!.question;
-    if (question && game.answer(id, question.seq, WRONG)) answeredAt = clock.now();
+    if (question && answerIn(game, id, question.seq, WRONG)) answeredAt = clock.now();
     // why: steps miss the flash's end, so the check below sees a flash still showing.
     for (const ms of [130, 130, 130, 130, 130, 130, 130, 89, 1]) {
       if (answering.includes(game.phase)) clock.advance(ms);
@@ -67,7 +72,7 @@ function answerUntilPhaseChangesWithFlashVisible(scenario: Scenario, answering: 
 function answerThenQuizEnds({ clock, game, id }: Scenario) {
   clock.advance(game.phaseEndsAt! - clock.now() - 500);
   const question = game.playerView(id)!.question!;
-  expect(game.answer(id, question.seq, WRONG)).toBe(true);
+  expect(answerIn(game, id, question.seq, WRONG)).toBe(true);
   expect(game.playerView(id)!.feedback).not.toBeNull();
   clock.advance(500);
 }
@@ -129,7 +134,7 @@ function started(mode: StreamedMode): Scenario {
 
 function answerOnce({ game, id }: Scenario, option = RIGHT) {
   const question = game.playerView(id)!.question!;
-  expect(game.answer(id, question.seq, option)).toBeTruthy();
+  expect(answerIn(game, id, question.seq, option)).toBeTruthy();
 }
 
 describe("Streamed question feedback", () => {
@@ -175,7 +180,7 @@ describe("Streamed question feedback", () => {
     }
     expect(game.phase).toBe("quiz");
     expect(game.playerView(ana.id)).toMatchObject({ question: null, feedback: null });
-    expect(game.answer(ana.id, 1, RIGHT)).toBe(false);
+    expect(answerIn(game, ana.id, 1, RIGHT)).toBe(false);
   });
 
   test("Gift Grab hides the question and the feedback flash during its bonus round", () => {
@@ -186,7 +191,7 @@ describe("Streamed question feedback", () => {
     const id = [...game.players.keys()][0]!;
     for (let i = 0; i < 5; i++) {
       const question = game.playerView(id)!.question!;
-      expect(game.answer(id, question.seq, RIGHT)).toBe(true);
+      expect(answerIn(game, id, question.seq, RIGHT)).toBe(true);
       if (i < 4) clock.advance(1000);
     }
     const view = game.playerView(id)!;
@@ -202,10 +207,10 @@ describe("Streamed question feedback", () => {
     clock.advance(3_000);
     const id = [...game.players.keys()][0]!;
     clock.advance(game.hostView().remainingMs - 1);
-    expect(game.answer(id, game.playerView(id)!.question!.seq, WRONG)).toBe(true);
+    expect(answerIn(game, id, game.playerView(id)!.question!.seq, WRONG)).toBe(true);
     const seq = game.playerView(id)!.question!.seq;
     clock.advance(1);
     expect(game.playerView(id)).toMatchObject({ question: null, feedback: null });
-    expect(game.answer(id, seq, RIGHT)).toBe(false);
+    expect(answerIn(game, id, seq, RIGHT)).toBe(false);
   });
 });

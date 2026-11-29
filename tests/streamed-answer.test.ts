@@ -48,11 +48,14 @@ function question(n: Nickname) {
   return q;
 }
 
+/** why: modes moved onto the shared Streamed answer (spec #459) send streamed.answer; the rest keep their own until their ticket. */
+const MOVED: readonly Streamed[] = ["tower"];
+
 function answerMsg(mode: Streamed, n: Nickname, right: boolean, seq?: number): ClientMsg {
   const q = question(n);
   const label = right ? RIGHT[q.text]! : q.options.find((o) => o !== RIGHT[q.text])!;
   // checked: every Streamed mode's answer message is StreamAnswerMsg with its own prefix.
-  return { type: `${mode}.answer`, seq: seq ?? q.seq, option: q.options.indexOf(label) } as ClientMsg;
+  return { type: MOVED.includes(mode) ? "streamed.answer" : `${mode}.answer`, seq: seq ?? q.seq, option: q.options.indexOf(label) } as ClientMsg;
 }
 
 function answer(mode: Streamed, n: Nickname, right = true): Delivery {
