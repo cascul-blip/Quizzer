@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { HostRobotState, PlayerRobotView, RobotAttack, RobotAwardKey, RobotDir, RobotPhase, RobotStanding } from "../../shared/modes/robot.ts";
 import {
@@ -22,7 +20,7 @@ import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, unhandled } from "./mode-entry.ts";
+import { handoffOptions, streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -116,6 +114,11 @@ export class RobotGame {
       inPlay: (phase) => phase !== "countdown",
       // why: only in the quiz phase, so a wrong-answer wait never covers the arrows in the move phase.
       canAnswer: () => this.phase === "quiz",
+      newJoiner: (base) => this.newPlayer(base),
+      onAnswer: (p, correct) => {
+        if (correct && p.outRound === null) p.points++;
+        return "activity";
+      },
       cleanup: () => {
         this.marked = new Set();
         this.collapsing = new Set();
@@ -261,18 +264,7 @@ export class RobotGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): RobotPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
-    this.session.changed();
-    return player;
-  }
-
-  answer(playerId: string, seq: number, option: AnswerValue): boolean {
-    const answered = this.session.answer(playerId, seq, option);
-    if (!answered) return false;
-    const { player: p, correct } = answered;
-    if (correct && p.outRound === null) p.points++;
-    this.session.activity(p.id);
-    return true;
+    return this.session.join(rawNickname, avatar);
   }
 
   move(playerId: string, dir: RobotDir): boolean {
@@ -407,7 +399,7 @@ export function buildRobotResults(game: RobotGame): ResultsSheet {
   );
 }
 
-export const robotMode: ModeEntry<"robot"> = {
+export const robotMode: ModeEntry<"robot"> = streamedModeEntry<"robot">({
   ...robotShared,
   defaultSettings: {},
   readSettings: () => ({}),
@@ -418,14 +410,8 @@ export const robotMode: ModeEntry<"robot"> = {
   session: (game) => game.session,
   teams: () => null,
   results: buildRobotResults,
+  /** why: robot.move is the only message Robot Attack handles itself. */
   handle(game, playerId, msg) {
-    switch (msg.type) {
-      case "robot.answer":
-        return game.answer(playerId, Number(msg.seq), answerOf(msg)) ? undefined : "resend";
-      case "robot.move":
-        return game.move(playerId, msg.dir) ? undefined : "resend";
-      default:
-        return unhandled(msg);
-    }
+    return game.move(playerId, msg.dir) ? undefined : "resend";
   },
-};
+});

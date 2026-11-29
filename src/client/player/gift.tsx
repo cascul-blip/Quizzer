@@ -69,7 +69,7 @@ export function GiftPlayer({ view, send }: { view: PlayerGiftView; send: Send })
         </span>
       </header>
       {view.question ? (
-        <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "gift.answer", seq, option, text })} />
+        <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />
       ) : (
         <main class="center">
           {view.phase === "countdown" ? (

@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { CHRISTMAS_GLYPHS, glyphId, parseGlyph, variantsOf } from "../../shared/glyphs.ts";
 import type { HostSledState, PlayerSledView, SledAwardKey, SledPhase } from "../../shared/modes/sled.ts";
@@ -9,7 +7,7 @@ import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, unhandled } from "./mode-entry.ts";
+import { handoffOptions, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -111,6 +109,15 @@ export class SledGame {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "chase",
       canAnswer: (p) => this.phase === "chase" && p.state === "question",
+      newJoiner: (base) => ({ ...this.newPlayer(base), state: this.phase === "trail" ? "waiting" : "question" }),
+      onAnswer: (p, correct) => {
+        if (correct && ++p.towardBoost >= CORRECT_PER_BOOST) {
+          p.towardBoost = 0;
+          p.state = "boost";
+          p.boostReadyAt = this.session.stream.feedbackEndsAt(p);
+        }
+        return "activity";
+      },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(sledShared.awards) },
       onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
@@ -203,19 +210,6 @@ export class SledGame {
     this.storedGapSeconds = 0;
     this.session.phases.set("caught", CAUGHT_MS, () => this.session.end());
     this.session.changed();
-  }
-
-  answer(playerId: string, seq: number, option: AnswerValue): boolean {
-    const answered = this.session.answer(playerId, seq, option);
-    if (!answered) return false;
-    const { player: p, correct } = answered;
-    if (correct && ++p.towardBoost >= CORRECT_PER_BOOST) {
-      p.towardBoost = 0;
-      p.state = "boost";
-      p.boostReadyAt = this.session.stream.feedbackEndsAt(p);
-    }
-    this.session.activity(p.id);
-    return true;
   }
 
   boost(playerId: string): boolean {
@@ -347,10 +341,7 @@ export class SledGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): SledPlayer {
-    const onTrail = this.phase === "trail";
-    const p = this.session.addPlayer(rawNickname, avatar, (base) => ({ ...this.newPlayer(base), state: onTrail ? "waiting" : "question" }));
-    this.session.changed();
-    return p;
+    return this.session.join(rawNickname, avatar);
   }
 
   private departed(p: SledPlayer, reason: DepartureReason): void {
@@ -494,7 +485,7 @@ export function buildSledResults(game: SledGame): ResultsSheet {
   );
 }
 
-export const sledMode: ModeEntry<"sled"> = {
+export const sledMode: ModeEntry<"sled"> = streamedModeEntry<"sled">({
   ...sledShared,
   defaultSettings: {},
   readSettings: () => ({}),
@@ -507,8 +498,6 @@ export const sledMode: ModeEntry<"sled"> = {
   results: buildSledResults,
   handle(game, playerId, msg) {
     switch (msg.type) {
-      case "sled.answer":
-        return game.answer(playerId, Number(msg.seq), answerOf(msg)) ? undefined : "resend";
       case "sled.boost":
         return game.boost(playerId) ? undefined : "resend";
       case "sled.tap":
@@ -517,4 +506,4 @@ export const sledMode: ModeEntry<"sled"> = {
         return unhandled(msg);
     }
   },
-};
+});

@@ -1,6 +1,6 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { LandStart } from "../land-board.ts";
-import type { AfterAnswerWaitView, QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward, TeamInfo } from "../mode-views.ts";
+import type { AfterAnswerWaitView, QuestionError, StreamedAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward, TeamInfo } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
 import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
@@ -102,7 +102,7 @@ export interface PlayerLandView {
 }
 
 export type LandMsg =
-  | StreamAnswerMsg<"land">
+  | StreamedAnswerMsg
   | { type: "land.place"; tile: number }
   /** why: leaves the land early; unused claims are kept. */
   | { type: "land.done" };
@@ -111,6 +111,6 @@ export const landShared = sharedModeEntry<ModeProtocol<LandMsg, LandSettings, Ho
   name: "Land Grab",
   flags: { paced: false, protect: false },
   lobbyBanner: false,
-  msgTypes: ["land.answer", "land.place", "land.done"],
+  msgTypes: ["streamed.answer", "land.place", "land.done"],
   awards: LAND_AWARDS,
 });

@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { LandStart } from "../../shared/land-board.ts";
 import { EMPTY, enclosedBy, landBoardSize, placementCost, startTiles } from "../../shared/land-board.ts";
@@ -30,7 +28,7 @@ import type { Clock } from "./common.ts";
 import { GameError, teamInfo } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
+import { handoffOptions, pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -126,6 +124,8 @@ export class LandGame {
       inPlay: (phase) => phase === "playing",
       minutes: settings.minutes,
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
+      onAnswer: (p, correct) => this.scoreAnswer(p, correct),
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(landShared.awards) },
       onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
@@ -192,9 +192,7 @@ export class LandGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): LandPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base, this.smallestTeam()));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   private smallestTeam(): number {
@@ -213,10 +211,7 @@ export class LandGame {
     this.session.stream.resume(p);
   }
 
-  answer(playerId: string, seq: number, option: AnswerValue): boolean {
-    const answered = this.session.answer(playerId, seq, option);
-    if (!answered) return false;
-    const { player: p, correct } = answered;
+  private scoreAnswer(p: LandPlayer, correct: boolean): "activity" {
     if (correct) p.claims++;
     if (++p.answered >= LAND_QUESTIONS_PER_ROUND) {
       p.answered = 0;
@@ -229,8 +224,7 @@ export class LandGame {
         p.state = "claim";
       }
     }
-    this.session.activity(p.id);
-    return true;
+    return "activity";
   }
 
   private endEmpty(playerId: string): void {
@@ -467,7 +461,7 @@ export function buildLandResults(game: LandGame): ResultsSheet {
   );
 }
 
-export const landMode: ModeEntry<"land"> = {
+export const landMode: ModeEntry<"land"> = streamedModeEntry<"land">({
   ...landShared,
   defaultSettings: { teams: 2, minutes: 5, theme: THEMED_MODES.land.default },
   readSettings(raw, current) {
@@ -486,8 +480,6 @@ export const landMode: ModeEntry<"land"> = {
   results: buildLandResults,
   handle(game, playerId, msg) {
     switch (msg.type) {
-      case "land.answer":
-        return game.answer(playerId, Number(msg.seq), answerOf(msg)) ? undefined : "resend";
       case "land.place":
         return game.place(playerId, Number(msg.tile)) ? undefined : "resend";
       case "land.done":
@@ -496,4 +488,4 @@ export const landMode: ModeEntry<"land"> = {
         return unhandled(msg);
     }
   },
-};
+});

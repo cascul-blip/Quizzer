@@ -194,7 +194,7 @@ describe("Game mode: Tallest Tower", () => {
     for (let i = 0; i < 4; i++) {
       const st = await ann.playerState((v) => v.kind === "tower" && v.phase === "playing" && !!v.question && !v.feedback);
       const q = st.view.kind === "tower" ? st.view.question! : null;
-      ann.sendMsg({ type: "tower.answer", seq: q!.seq, option: 0 });
+      ann.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       answered = await ann.playerState((v) => v.kind === "tower" && v.question?.seq !== q!.seq);
       if (i < 3) {
         clock.advance(FEEDBACK_MS);
@@ -299,7 +299,7 @@ describe("Game mode: Sled Squad", () => {
     for (let i = 0; i < 4; i++) {
       const st = await sam.playerState((v) => v.kind === "sled" && !!v.question && !v.feedback);
       const q = st.view.kind === "sled" ? st.view.question! : null;
-      sam.sendMsg({ type: "sled.answer", seq: q!.seq, option: 0 });
+      sam.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       answered = await sam.playerState((v) => v.kind === "sled" && v.question?.seq !== q!.seq);
       clock.advance(FEEDBACK_MS);
       hub.broadcast();
@@ -361,7 +361,7 @@ describe("Game mode: Tower Fight", () => {
     for (let i = 0; i < 4; i++) {
       const st = await red.playerState((v) => v.kind === "fight" && v.phase === "playing" && !!v.question && !v.feedback);
       const q = st.view.kind === "fight" ? st.view.question! : null;
-      red.sendMsg({ type: "fight.answer", seq: q!.seq, option: 0 });
+      red.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       answered = await red.playerState((v) => v.kind === "fight" && v.question?.seq !== q!.seq);
       clock.advance(FEEDBACK_MS);
       hub.broadcast();
@@ -433,7 +433,7 @@ describe("Game mode: Robot Attack", () => {
       const st = await ann.playerState((v) => v.kind === "robot" && v.phase === "quiz" && !!v.question && !v.feedback);
       const q = st.view.kind === "robot" ? st.view.question! : null;
       expect(st.view.kind === "robot" && st.view.board).toBeNull();
-      ann.sendMsg({ type: "robot.answer", seq: q!.seq, option: 0 });
+      ann.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       await ann.playerState((v) => v.kind === "robot" && v.question?.seq !== q!.seq);
       clock.advance(FEEDBACK_MS);
       hub.broadcast();
@@ -521,7 +521,7 @@ describe("Game mode: Cup of Death", () => {
       const st = await ann.playerState((v) => v.kind === "cup" && v.phase === "quiz" && (v.me.safe || (!!v.question && !v.feedback)));
       if (st.view.kind !== "cup" || st.view.me.safe) break;
       const q = st.view.question!;
-      ann.sendMsg({ type: "cup.answer", seq: q.seq, option: 0 });
+      ann.sendMsg({ type: "streamed.answer", seq: q.seq, option: 0 });
       const answered = await ann.playerState((v) => v.kind === "cup" && v.question?.seq !== q.seq);
       clock.advance(FEEDBACK_MS);
       // why: the answer that makes Ann safe hides her question and flash, so no later view changes.
@@ -615,7 +615,7 @@ describe("Game mode: Kingdom Siege", () => {
     const st = await ann.playerState((v) => v.kind === "siege" && v.phase === "build" && !!v.question);
     expect(st.view.kind === "siege" && st.view.theme).toBe("classic");
     const q = st.view.kind === "siege" ? st.view.question! : null;
-    ann.sendMsg({ type: "siege.answer", seq: q!.seq, option: 0 });
+    ann.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
     await ann.playerState((v) => v.kind === "siege" && v.gold === 75);
     await host.hostState((v) => v.kind === "siege" && v.gold === 125);
     expect(bob.view?.kind === "siege" && bob.view.gold).toBe(50);
@@ -719,7 +719,7 @@ describe("Game mode: Land Grab", () => {
     for (let i = 0; i < 3; i++) {
       const st = await ann.playerState((v) => v.kind === "land" && v.phase === "playing" && !!v.question && !v.feedback);
       const q = st.view.kind === "land" ? st.view.question! : null;
-      ann.sendMsg({ type: "land.answer", seq: q!.seq, option: 0 });
+      ann.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       answered = await ann.playerState((v) => v.kind === "land" && v.question?.seq !== q!.seq);
       if (i < 2) {
         clock.advance(FEEDBACK_MS);
@@ -1159,7 +1159,7 @@ describe("Game mode: Gift Grab", () => {
       for (let i = 1; i <= 5; i++) {
         const state = await player.playerState((v) => v.kind === "gift" && v.question?.seq === i);
         if (state.view.kind !== "gift") throw new Error("Expected Gift Grab view");
-        player.sendMsg({ type: "gift.answer", seq: state.view.question!.seq, option: 0 });
+        player.sendMsg({ type: "streamed.answer", seq: state.view.question!.seq, option: 0 });
         answered = await player.playerState((v) => v.kind === "gift" && v.question?.seq !== i);
         clock.advance(FEEDBACK_MS);
         hub.broadcast();

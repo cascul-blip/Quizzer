@@ -1,5 +1,5 @@
 import type { AvatarChoice } from "../avatars.ts";
-import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
+import type { QuestionError, StreamedAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
 import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
@@ -134,7 +134,7 @@ export interface PlayerCupView {
 }
 
 export type CupMsg =
-  | StreamAnswerMsg<"cup">
+  | StreamedAnswerMsg
   /** why: drink phase, drinkers only; cup is 0-based left to right, final once sent. */
   | { type: "cup.pick"; cup: number };
 
@@ -142,7 +142,7 @@ export const cupShared = sharedModeEntry<ModeProtocol<CupMsg, CupSettings, HostC
   name: "Cup of Death",
   flags: { paced: false, protect: true },
   lobbyBanner: false,
-  msgTypes: ["cup.answer", "cup.pick"],
+  msgTypes: ["streamed.answer", "cup.pick"],
   get awards() {
     return cupAwardLabels();
   },

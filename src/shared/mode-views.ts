@@ -58,8 +58,8 @@ export interface QuestionView {
   remainingMs: number;
 }
 
-/** why: seq identifies the active streamed question so a delayed answer cannot apply to the next one. */
-export type StreamAnswerMsg<Prefix extends string> = { type: `${Prefix}.answer`; seq: number; option: number; text?: string };
+/** why: the one Streamed answer message every Streamed mode accepts; its mode entry routes it to the Streamed session. seq identifies the active streamed question so a delayed answer cannot apply to the next one. */
+export type StreamedAnswerMsg = { type: "streamed.answer"; seq: number; option: number; text?: string };
 
 /** why: index identifies the paced round so a delayed answer cannot apply to the next one. */
 export type PacedAnswerMsg<Prefix extends string> = { type: `${Prefix}.answer`; index: number; option: number; text?: string };

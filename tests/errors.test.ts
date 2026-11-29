@@ -14,6 +14,10 @@ import { ERRORS_SHOWN } from "../src/shared/protocol.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
 import { classicGame, FakeClock, sampleQuiz } from "./helpers.ts";
 
+function answerIn(game: { session: { answer(id: string, seq: number, option: number): object | null } }, id: string, seq: number, option: number): boolean {
+  return game.session.answer(id, seq, option) !== null;
+}
+
 function quiz(count: number): Quiz {
   return sampleQuiz({
     questions: Array.from({ length: count }, (_, i) => ({
@@ -134,7 +138,7 @@ describe("own-pace modes", () => {
           const cur = game.playerView(p.id)!.question!;
           const qIndex = fixture.questions.findIndex((q) => q.text === cur.text);
           const option = right ? fixture.questions[qIndex]!.correct[0]! : 1;
-          expect(game.answer(p.id, cur.seq, option)).toBe(true);
+          expect(answerIn(game, p.id, cur.seq, option)).toBe(true);
           if (!right) expected[qIndex]!++;
           clock.advance(FEEDBACK_MS);
         }

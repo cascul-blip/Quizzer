@@ -260,7 +260,7 @@ describe("WebSocket transport", () => {
     expect([states(ann!), states(bob!)]).toEqual([0, 0]);
 
     const q = annQ.view.kind === "tower" ? annQ.view.question! : null;
-    ann!.sendMsg({ type: "tower.answer", seq: q!.seq, option: 0 });
+    ann!.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
     await ann!.playerState((v) => v.kind === "tower" && v.feedback?.seq === q!.seq);
     pastThrottle(clock);
     await bob!.delivered();

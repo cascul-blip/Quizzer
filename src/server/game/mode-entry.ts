@@ -1,7 +1,9 @@
+import type { AnswerValue } from "../../shared/answer-match.ts";
+import { answerOf } from "../../shared/answer-match.ts";
 import { keysOf } from "../../shared/keys-of.ts";
 import type { GameMode, SharedOf } from "../../shared/mode-entries.ts";
 import { SHARED_MODES } from "../../shared/mode-entries.ts";
-import type { Pacing } from "../../shared/mode-views.ts";
+import type { Pacing, StreamedAnswerMsg } from "../../shared/mode-views.ts";
 import type { ModeSettingsMap, PlayerMsg } from "../../shared/protocol.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { isSeasonTheme } from "../../shared/themed-modes.ts";
@@ -44,16 +46,21 @@ type MsgTypeOf<M extends GameMode> = SharedOf<M>["msgTypes"][number];
 
 type MsgModeMap = { [T in MsgTypeOf<GameMode>]: { [M in GameMode]: T extends MsgTypeOf<M> ? M : never }[GameMode] };
 
+export function modeListsMsg(mode: GameMode, type: string): boolean {
+  const lists: readonly string[] = SHARED_MODES[mode].msgTypes;
+  return lists.includes(type);
+}
+
 export function modeOfMsg(type: string): GameMode | undefined {
-  const lists = (mode: GameMode): readonly string[] => SHARED_MODES[mode].msgTypes;
-  return keysOf(SHARED_MODES).find((mode) => lists(mode).includes(type));
+  return keysOf(SHARED_MODES).find((mode) => modeListsMsg(mode, type));
 }
 
 type ModeMsgType = keyof MsgModeMap;
 
 export const EVERY_MSG_HAS_A_MODE: [Exclude<PlayerMsg["type"], "join" | "resume">] extends [ModeMsgType] ? true : never = true;
 
-export type ModeMsg<M extends GameMode> = Extract<PlayerMsg, { type: { [T in ModeMsgType]: MsgModeMap[T] extends M ? T : never }[ModeMsgType] }>;
+/** why: a message several modes list (the Streamed answer) belongs to each of them. */
+export type ModeMsg<M extends GameMode> = Extract<PlayerMsg, { type: { [T in ModeMsgType]: [M] extends [MsgModeMap[T]] ? T : never }[ModeMsgType] }>;
 
 export type RawSettings = Readonly<Record<string, unknown>>;
 
@@ -142,4 +149,33 @@ export function pickTheme(value: unknown, current: SeasonTheme, mode: string): S
   if (value === undefined) return current;
   if (!isSeasonTheme(value)) throw new GameError(`Unknown ${mode} theme`);
   return value;
+}
+
+type StreamedGame = { session: { answer(playerId: string, seq: number, value: AnswerValue): object | null } };
+
+/** why: the compiler holds a Streamed mode entry to listing the Streamed answer and to a game that keeps a Streamed session. */
+type StreamedAnswerMode = { [K in GameMode]: StreamedAnswerMsg extends ModeMsg<K> ? (ModeGame[K] extends StreamedGame ? K : never) : never }[GameMode];
+
+/** why: the messages a Streamed mode handles itself; its entry routes the Streamed answer. */
+export type StreamedModeMsg<M extends GameMode> = Exclude<ModeMsg<M>, StreamedAnswerMsg>;
+
+type StreamedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "handle"> & {
+  handle(game: ModeGame[M], playerId: string, msg: StreamedModeMsg<M>): "resend" | void;
+};
+
+/** why: a Streamed mode's entry routes the shared Streamed answer to its Streamed session (ADR-0002); the mode keeps only its own messages and scores answers in the session's onAnswer hook. */
+export function streamedModeEntry<M extends StreamedAnswerMode>(entry: StreamedModeEntryInput<M>): ModeEntry<M> {
+  return {
+    ...entry,
+    handle(game, playerId, msg) {
+      // checked: every message but the Streamed answer is one the mode handles itself.
+      if (msg.type !== "streamed.answer") return entry.handle(game, playerId, msg as StreamedModeMsg<M>);
+      // checked: StreamedAnswerMode admits only modes whose game is a StreamedGame.
+      const session = (game as StreamedGame).session;
+      // checked: the type test above leaves only the Streamed answer.
+      const answer = msg as StreamedAnswerMsg;
+      return session.answer(playerId, Number(answer.seq), answerOf(answer)) ? undefined : "resend";
+    },
+    // checked: the spread entry is ModeEntry<M> but for handle, which now takes every ModeMsg<M>.
+  } as ModeEntry<M>;
 }

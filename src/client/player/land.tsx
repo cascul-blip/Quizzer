@@ -72,7 +72,7 @@ function LandPlayerContent({ view, send }: { view: PlayerLandView; send: Send })
   } else if (view.state === "empty") {
     body = <EmptyNotice ms={view.emptyRemainingMs} />;
   } else if (view.question) {
-    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "land.answer", seq, option, text })} />;
+    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />;
   } else {
     body = (
       <main class="center">

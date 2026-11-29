@@ -24,8 +24,8 @@ function setup(count: number) {
   function answer(id: string, right = true) {
     const question = game.playerView(id)!.question!;
     const correct = question.text === "2 + 2?" ? 1 : 0;
-    expect(game.answer(id, question.seq, right ? correct : 1 - correct)).toBe(true);
-    expect(game.answer(id, question.seq, correct)).toBe(false);
+    expect(game.session.answer(id, question.seq, right ? correct : 1 - correct)).not.toBeNull();
+    expect(game.session.answer(id, question.seq, correct)).toBeNull();
   }
 
   function earn(id: string) {
@@ -99,7 +99,7 @@ describe("Gift Grab", () => {
     clock.advance(3_000);
     for (let i = 0; i < 5; i++) {
       const question = game.playerView(id)!.question!;
-      expect(game.answer(id, question.seq, question.type === "text" ? "santa claus" : 0)).toBe(true);
+      expect(game.session.answer(id, question.seq, question.type === "text" ? "santa claus" : 0)).not.toBeNull();
       clock.advance(FEEDBACK_MS);
     }
     expect(game.playerView(id)).toMatchObject({ correct: 5, score: 0, bonus: { round: 1 } });
@@ -185,7 +185,7 @@ describe("Gift Grab", () => {
     const nextQuestion = game.playerView(two!.id)?.question;
     clock.advance(1);
     expect(game.phase).toBe("finishing");
-    expect(game.answer(two!.id, nextQuestion!.seq, 1)).toBe(false);
+    expect(game.session.answer(two!.id, nextQuestion!.seq, 1)).toBeNull();
     const item = bonus.items.find((item) => good(item.kind))!;
     clock.advance(FEEDBACK_MS + GIFT_READY_MS + item.from - 1);
     expect(game.tap(one!.id, bonus.round, item.id)).toBe(true);

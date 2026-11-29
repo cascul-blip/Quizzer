@@ -68,7 +68,7 @@ The one step that ends a game, shared by every game mode: the mode's own clean-u
 _Avoid_: finish handler, podium step
 
 **Streamed session**:
-The parts every streamed game mode assembles, built together: Roster, QuestionStream, Phase timer, Game finish, an optional Game-length clock, the start guard and the hub callbacks. It owns kick and disconnect: it updates the Roster, calls the mode's departure hook, and holds back every other broadcast until the Departure ends, so a Departure broadcasts once. Unlike the Paced session it has no question to close. The mode still owns its join and answer.
+The parts every streamed game mode assembles, built together: Roster, QuestionStream, Phase timer, Game finish, an optional Game-length clock, the start guard and the hub callbacks. It owns kick and disconnect: it updates the Roster, calls the mode's departure hook, and holds back every other broadcast until the Departure ends, so a Departure broadcasts once. It owns the Streamed answer: it accepts or refuses it, calls the mode's scoring hook once on acceptance and sends the one broadcast the hook asks for. Unlike the Paced session it has no question to close. It owns joining: it refuses a join once the podium is up (or from an earlier phase the mode names, as Gift Grab does for its finishing bonus rounds), adds the player with the mode's joiner state, deals a question when play is on, and broadcasts one full change.
 _Avoid_: base game, mode lifecycle
 
 **Streamed stage**:
@@ -86,6 +86,10 @@ _Avoid_: drop-out
 **Paced session**:
 The paced counterpart of the Streamed session: the parts every paced game mode assembles, built together: Roster, Paced question round (with its Phase timer), Game finish, the start guard and the hub callbacks. It ends a game by settling and revealing an open question first, and broadcasts once per Departure, reconnect, answer or pacing change. It owns kick and disconnect: it updates the Roster, calls the mode's departure hook, closes an open question once every connected player has answered, and holds back every other broadcast until the Departure ends. The mode still owns its join, answer and its pacing commands (set pacing, next, skip).
 _Avoid_: base game, mode lifecycle
+
+**Streamed answer**:
+A player's answer to their current Streamed question. The Streamed session accepts or refuses it and tells the mode the outcome, so the mode scores it. Phones send it as the one shared `streamed.answer` message, which each Streamed mode entry routes to its Streamed session.
+_Avoid_: mode answer message
 
 **Streamed question**:
 A question one player gets on their own phone in a self-paced game mode, such as Tallest Tower or Kingdom Siege. Each player moves through questions at their own speed, and an answer names the question by its sequence number.

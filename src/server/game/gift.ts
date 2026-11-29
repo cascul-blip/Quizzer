@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { GiftItem, GiftItemKind, GiftPower } from "../../shared/gift-rules.ts";
 import {
@@ -21,7 +19,7 @@ import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, unhandled } from "./mode-entry.ts";
+import { handoffOptions, streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -115,6 +113,12 @@ export class GiftGame {
       inPlay: (phase) => phase === "playing",
       minutes,
       canAnswer: (player) => !player.bonus && this.phase === "playing" && this.session.phases.remainingMs() > 0,
+      newJoiner: (base) => this.newPlayer(base),
+      joinsClose: { phase: "finishing", message: "This game has finished accepting players" },
+      onAnswer: (player, correct) => {
+        if (correct && player.correct % GIFT_CORRECT_TO_PLAY === 0) this.earnBonus(player);
+        return "activity";
+      },
       cleanup: () => {
         for (const player of this.players.values()) player.bonus = null;
       },
@@ -174,25 +178,13 @@ export class GiftGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): GiftPlayer {
-    if (this.phase === "podium" || this.phase === "finishing") throw new GameError("This game has finished accepting players");
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   private departed(player: GiftPlayer, reason: DepartureReason): void {
     if (reason !== "kicked") return;
     this.clearBonus(player);
     this.finishIfReady();
-  }
-
-  answer(id: string, seq: number, answer: AnswerValue): boolean {
-    const answered = this.session.answer(id, seq, answer);
-    if (!answered) return false;
-    const { player, correct } = answered;
-    if (correct && player.correct % GIFT_CORRECT_TO_PLAY === 0) this.earnBonus(player);
-    this.session.activity(id);
-    return true;
   }
 
   private earnBonus(player: GiftPlayer): void {
@@ -334,7 +326,7 @@ export function buildGiftResults(game: GiftGame): ResultsSheet {
   );
 }
 
-export const giftMode: ModeEntry<"gift"> = {
+export const giftMode: ModeEntry<"gift"> = streamedModeEntry<"gift">({
   ...giftShared,
   defaultSettings: { minutes: GIFT_DEFAULT_MINUTES },
   readSettings(raw) {
@@ -349,15 +341,8 @@ export const giftMode: ModeEntry<"gift"> = {
   session: (game) => game.session,
   teams: () => null,
   results: buildGiftResults,
+  /** why: gift.tap is the only message Gift Grab handles itself. */
   handle(game, playerId, msg) {
-    switch (msg.type) {
-      case "gift.answer":
-        return game.answer(playerId, Number(msg.seq), answerOf(msg)) ? undefined : "resend";
-      case "gift.tap":
-        game.tap(playerId, msg.round, msg.item);
-        return;
-      default:
-        return unhandled(msg);
-    }
+    game.tap(playerId, msg.round, msg.item);
   },
-};
+});

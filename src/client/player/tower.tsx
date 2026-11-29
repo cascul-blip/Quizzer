@@ -89,7 +89,7 @@ function TowerPlayerContent({ view, send }: { view: PlayerTowerView; send: Send 
             {words.itemIcon} {christmas ? "Yeti bell" : "Monster egg"} at level {view.egg.row + 1} ({COLUMN_NAMES[view.egg.col]}): build to it first!
           </div>
         )}
-        <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "tower.answer", seq, option, text })} />
+        <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />
       </>
     );
   } else {

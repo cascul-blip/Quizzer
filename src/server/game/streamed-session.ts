@@ -14,6 +14,8 @@ import { QuestionStream } from "./stream.ts";
 
 type SessionPhase = "countdown" | "podium";
 
+export type AnswerBroadcast = "changed" | "activity";
+
 type NewPlayerState<P> = (base: BasePlayer) => Omit<P, keyof AnswerTotals>;
 
 interface HubCallbacks {
@@ -38,6 +40,12 @@ interface StreamedSessionOptions<P, Ph extends string, T> {
   onDispose?: () => void;
   podium: { build: () => T; empty: () => T };
   onDeparted?: (player: P, reason: DepartureReason) => void;
+  /** why: the mode scores an accepted Streamed answer and names the one broadcast it needs. */
+  onAnswer: (player: P, correct: boolean) => AnswerBroadcast;
+  /** why: the mode's state for a player who joins after the lobby. */
+  newJoiner: NewPlayerState<P>;
+  /** why: a mode that stops taking players before its podium (Gift Grab's finishing bonus rounds) names that phase and its own refusal. */
+  joinsClose?: { phase: NoInfer<Ph>; message: string };
   hub: HubCallbacks;
 }
 
@@ -57,7 +65,10 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   private readonly onActivity: (playerId: string) => void;
   private readonly onDeparted: (player: P, reason: DepartureReason) => void;
   private readonly onEnd: () => void;
+  private readonly onAnswer: (player: P, correct: boolean) => AnswerBroadcast;
   private readonly onDispose: () => void;
+  private readonly newJoiner: NewPlayerState<P>;
+  private readonly joinsClose: { phase: Ph | SessionPhase; message: string };
   private readonly hold: BroadcastHold;
   private started = false;
 
@@ -77,6 +88,9 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.onActivity = opts.hub.onActivity ?? (() => onChange());
     this.onDeparted = opts.onDeparted ?? (() => {});
     this.onEnd = opts.onEnd ?? (() => {});
+    this.onAnswer = opts.onAnswer;
+    this.newJoiner = opts.newJoiner;
+    this.joinsClose = opts.joinsClose ?? { phase: "podium", message: "This game has finished" };
     this.onDispose = opts.onDispose ?? (() => {});
     const onFinish = opts.hub.onFinish ?? (() => {});
     this.gameFinish = new GameFinish<Ph | SessionPhase, T>(this.phases, "podium", { cleanup: opts.cleanup, podium: opts.podium, onFinish, onChange });
@@ -101,10 +115,11 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.roster.adoptFrom(lobby.players, (base) => this.register(base, newPlayer));
   }
 
-  addPlayer(rawNickname: unknown, avatar: AvatarChoice | null | undefined, newPlayer: NewPlayerState<P>): P {
-    if (this.phase === "podium") throw new GameError("This game has finished");
-    const player = this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), (base) => this.register(base, newPlayer));
+  join(rawNickname: unknown, avatar: AvatarChoice | null | undefined): P {
+    if (this.phase === "podium" || this.phase === this.joinsClose.phase) throw new GameError(this.joinsClose.message);
+    const player = this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), (base) => this.register(base, this.newJoiner));
     this.stream.openOnJoin(player, this.inPlay(this.phase));
+    this.onChange();
     return player;
   }
 
@@ -139,7 +154,10 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     const player = this.players.get(playerId);
     if (!player || this.phase === "podium") return null;
     const correct = this.stream.answer(player, seq, value);
-    return correct === null ? null : { player, correct };
+    if (correct === null) return null;
+    if (this.onAnswer(player, correct) === "changed") this.onChange();
+    else this.onActivity(player.id);
+    return { player, correct };
   }
 
   changed(): void {

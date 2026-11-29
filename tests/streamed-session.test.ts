@@ -21,6 +21,8 @@ function setup({
   onDeparted = undefined as Departed | undefined,
   onEnd = undefined as (() => void) | undefined,
   onDispose = undefined as (() => void) | undefined,
+  onAnswer = (() => "activity") as (player: TestPlayer, correct: boolean) => "changed" | "activity",
+  joinsClose = undefined as { phase: Phase; message: string } | undefined,
 } = {}) {
   const departures: string[] = [];
   const clock = new FakeClock();
@@ -44,6 +46,9 @@ function setup({
     },
     onEnd,
     onDispose,
+    onAnswer,
+    newJoiner: (base) => base,
+    joinsClose,
     onDeparted: (player, reason) => {
       departures.push(`${player.nickname} ${reason}`);
       onDeparted?.(session, player, reason);
@@ -55,7 +60,7 @@ function setup({
     },
   });
   const newPlayer = (base: BasePlayer) => base;
-  const join = (name: string) => session.addPlayer(name, null, newPlayer);
+  const join = (name: string) => session.join(name, null);
   const start = () =>
     session.start(() => {
       session.startGameLength("playing");
@@ -65,6 +70,45 @@ function setup({
 }
 
 describe("Streamed session", () => {
+  test("a join adds the player and broadcasts one full change", () => {
+    const { join, session, calls } = setup();
+    const ann = join("Ann");
+    expect(session.players.get(ann.id)?.nickname).toBe("Ann");
+    expect(calls).toMatchObject({ change: 1, activity: 0 });
+  });
+
+  test("a player joining mid-game gets a question", () => {
+    const { join, start, session, clock } = setup();
+    join("Ann");
+    start();
+    clock.advance(COUNTDOWN_MS);
+    const bob = join("Bob");
+    expect(session.stream.questionView(bob)).not.toBeNull();
+  });
+
+  test("a mode that closes joins early refuses them from that phase with its own message", () => {
+    const s = setup({ joinsClose: { phase: "playing", message: "Closed" } });
+    s.join("Ann");
+    s.start();
+    expect(() => s.join("Bob")).not.toThrow();
+    s.clock.advance(COUNTDOWN_MS);
+    expect(() => s.join("Cy")).toThrow("Closed");
+    s.session.end();
+    expect(() => s.join("Dee")).toThrow("Closed");
+    expect(s.session.players.size).toBe(2);
+  });
+
+  test("a join once the podium is up is refused without a broadcast", () => {
+    const { join, start, session, calls } = setup();
+    join("Ann");
+    start();
+    session.end();
+    const before = { ...calls };
+    expect(() => join("Bob")).toThrow("This game has finished");
+    expect(session.players.size).toBe(1);
+    expect(calls).toEqual(before);
+  });
+
   test("a kick removes the player, calls the departure hook and broadcasts once", () => {
     const { join, start, session, calls, departures } = setup();
     const ann = join("Ann");
@@ -319,12 +363,6 @@ describe("Streamed session", () => {
     expect(session.stream.fragment(late).question).toBeTruthy();
   });
 
-  test("adding a player leaves the broadcast to the mode", () => {
-    const { join, calls } = setup();
-    join("Ann");
-    expect(calls.change).toBe(0);
-  });
-
   test("start enters the countdown for its duration and broadcasts", () => {
     const { session, join, start, calls } = setup();
     join("Ann");
@@ -332,7 +370,7 @@ describe("Streamed session", () => {
     start();
     expect(session.phase).toBe("countdown");
     expect(session.phases.remainingMs()).toBe(COUNTDOWN_MS);
-    expect(calls.change).toBe(1);
+    expect(calls.change).toBe(2);
   });
 
   test("startGameLength without minutes refuses", () => {
@@ -397,5 +435,56 @@ describe("Late join and kick broadcast once", () => {
     expect(changes()).toBe(1);
     game.session.kick(cat.id);
     expect(changes()).toBe(2);
+  });
+});
+
+describe("Streamed answer", () => {
+  function answering(kind: "changed" | "activity") {
+    const scored: string[] = [];
+    const s = setup({ onAnswer: (p, correct) => (scored.push(`${p.nickname} ${correct}`), kind) });
+    const ann = s.join("Ann");
+    s.start();
+    s.clock.advance(COUNTDOWN_MS);
+    const q = s.session.stream.fragment(ann).question!;
+    const before = { ...s.calls };
+    return { ...s, ann, q, scored, before };
+  }
+
+  test("an accepted answer calls the scoring hook once with its correctness and sends one activity broadcast", () => {
+    const { session, ann, q, scored, calls, before } = answering("activity");
+    expect(session.answer(ann.id, q.seq, 0)).not.toBeNull();
+    expect(scored).toEqual(["Ann true"]);
+    expect([calls.change - before.change, calls.activity - before.activity]).toEqual([0, 1]);
+  });
+
+  test("a wrong answer reaches the hook as incorrect", () => {
+    const { session, ann, q, scored } = answering("activity");
+    session.answer(ann.id, q.seq, 1);
+    expect(scored).toEqual(["Ann false"]);
+  });
+
+  test("a hook asking for a full change sends exactly one full change", () => {
+    const { session, ann, q, calls, before } = answering("changed");
+    session.answer(ann.id, q.seq, 0);
+    expect([calls.change - before.change, calls.activity - before.activity]).toEqual([1, 0]);
+  });
+
+  test("a refused answer never calls the hook and sends nothing", () => {
+    const { session, ann, q, scored, calls, before } = answering("changed");
+    expect(session.answer(ann.id, q.seq + 99, 0)).toBeNull();
+    expect(session.answer("nobody", q.seq, 0)).toBeNull();
+    session.answer(ann.id, q.seq, 0);
+    expect(session.answer(ann.id, q.seq, 0)).toBeNull();
+    expect(scored).toEqual(["Ann true"]);
+    expect(calls.change - before.change).toBe(1);
+  });
+
+  test("no answers are taken once the podium is up", () => {
+    const { session, ann, q, scored, calls } = answering("changed");
+    session.end();
+    const after = { ...calls };
+    expect(session.answer(ann.id, q.seq, 0)).toBeNull();
+    expect(scored).toEqual([]);
+    expect(calls).toEqual(after);
   });
 });

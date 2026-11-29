@@ -44,7 +44,7 @@ const byName = (game: LandGame, name: string) => [...game.players.values()].find
 function answer(game: LandGame, clock: FakeClock, p: LandPlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
   const option = right ? cur.options.indexOf("yes") : cur.options.findIndex((option) => option !== "yes");
-  expect(game.answer(p.id, cur.seq, option)).toBe(true);
+  expect(game.session.answer(p.id, cur.seq, option)).not.toBeNull();
   clock.advance(FEEDBACK_MS);
 }
 
@@ -115,7 +115,7 @@ describe("rounds of questions", () => {
     const v = game.playerView(a.id)!;
     expect(v).toMatchObject({ state: "claim", claims: 2, answered: 0, question: null });
     expect(v.board!.size).toBe(10);
-    expect(game.answer(a.id, lastQuestion.seq + 1, 0)).toBe(false);
+    expect(game.session.answer(a.id, lastQuestion.seq + 1, 0)).toBeNull();
   });
 
   test("no correct answers: the message shows for 4 s, then questions come back", () => {
@@ -124,7 +124,7 @@ describe("rounds of questions", () => {
     answer(game, clock, a, false);
     answer(game, clock, a, false);
     const cur = game.playerView(a.id)!.question!;
-    game.answer(a.id, cur.seq, 1);
+    game.session.answer(a.id, cur.seq, 1);
     expect(game.playerView(a.id)!).toMatchObject({
       state: "empty",
       emptyRemainingMs: FEEDBACK_MS + LAND_EMPTY_MS,
@@ -146,19 +146,19 @@ describe("rounds of questions", () => {
     answer(game, clock, a, true);
     answer(game, clock, a, false);
     const third = game.playerView(a.id)!.question!;
-    expect(game.answer(a.id, third.seq, 1)).toBe(true);
+    expect(game.session.answer(a.id, third.seq, 1)).not.toBeNull();
     expect(game.done(a.id)).toBe(true);
     const back = game.playerView(a.id)!;
     expect(back).toMatchObject({ state: "question", claims: 1, board: null, claimWait: null });
     const fourth = back.question!;
     clock.advance(999);
-    expect(game.answer(a.id, fourth.seq, 1)).toBe(false);
+    expect(game.session.answer(a.id, fourth.seq, 1)).toBeNull();
     clock.advance(1);
-    expect(game.answer(a.id, fourth.seq, 1)).toBe(true);
+    expect(game.session.answer(a.id, fourth.seq, 1)).not.toBeNull();
     clock.advance(1000);
     answer(game, clock, a, false);
     const sixth = game.playerView(a.id)!.question!;
-    expect(game.answer(a.id, sixth.seq, 1)).toBe(true);
+    expect(game.session.answer(a.id, sixth.seq, 1)).not.toBeNull();
     expect(game.playerView(a.id)!).toMatchObject({
       state: "claim",
       claims: 1,
@@ -177,7 +177,7 @@ describe("placing tiles", () => {
     answer(game, clock, a, true);
     answer(game, clock, a, false);
     const question = game.playerView(a.id)!.question!;
-    expect(game.answer(a.id, question.seq, 0)).toBe(true);
+    expect(game.session.answer(a.id, question.seq, 0)).not.toBeNull();
     clock.advance(999);
     expect(game.place(a.id, 0)).toBe(false);
     clock.advance(1);
@@ -203,7 +203,7 @@ describe("placing tiles", () => {
     answer(game, clock, a, true);
     answer(game, clock, a, true);
     const sixth = game.playerView(a.id)!.question!;
-    expect(game.answer(a.id, sixth.seq, 1)).toBe(true);
+    expect(game.session.answer(a.id, sixth.seq, 1)).not.toBeNull();
     clock.advance(999);
     expect(game.place(a.id, 55)).toBe(false);
     clock.advance(1);
@@ -377,7 +377,7 @@ describe("results", () => {
     });
     expect(game.playerView(c.id)!.result).toEqual({ teamRank: 1, teamCount: 3, tiles: 4, won: true, awards: ["Most correct answers", "Top settler"] });
     expect(game.playerView(a.id)!.result).toMatchObject({ teamRank: 3, won: false });
-    expect(game.answer(a.id, nextQuestion.seq, 0)).toBe(false);
+    expect(game.session.answer(a.id, nextQuestion.seq, 0)).toBeNull();
   });
 
   test("equal teams share a rank; knocked-out teams come last", () => {
@@ -425,7 +425,7 @@ describe("results", () => {
     const { game, clock } = play(["A", "B"]);
     const a = byName(game, "A");
     for (let i = 0; i < 2; i++) answer(game, clock, a, false);
-    expect(game.answer(a.id, game.playerView(a.id)!.question!.seq, 1)).toBe(true);
+    expect(game.session.answer(a.id, game.playerView(a.id)!.question!.seq, 1)).not.toBeNull();
     expect(game.session.kick(a.id)?.nickname).toBe("A");
     clock.advance(LAND_EMPTY_MS + FEEDBACK_MS);
     expect(game.players.has(a.id)).toBe(false);

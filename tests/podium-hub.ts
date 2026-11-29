@@ -10,6 +10,8 @@ import type { ClientMsg } from "../src/shared/protocol.ts";
 import { FakeClock, tempDir } from "./helpers.ts";
 import { fakeHub, HubSocket } from "./hub-harness.ts";
 
+/** why: modes moved onto the shared Streamed answer (spec #459) send streamed.answer; the rest keep their own until their ticket. */
+
 export const NICKNAMES = ["Noel", "Holly", "Ivy"] as const;
 export type Nickname = (typeof NICKNAMES)[number];
 
@@ -42,12 +44,12 @@ export function podiumHub() {
 
   const phones = new Map<Nickname, HubSocket>();
 
-  function answerRight(prefix: string, nickname: Nickname, id: string, count: number) {
+  function answerRight(nickname: Nickname, id: string, count: number) {
     for (let i = 0; i < count; i++) {
       const q = (running().playerView(id) as { question?: { seq: number; text: string; options: string[] } | null } | null)?.question;
       if (!q) throw new Error(`${nickname} has no open question`);
       const option = q.options.indexOf(q.text === "One" ? "True" : "False");
-      phones.get(nickname)!.sendMsg({ type: `${prefix}.answer`, seq: q.seq, option } as ClientMsg);
+      phones.get(nickname)!.sendMsg({ type: "streamed.answer", seq: q.seq, option });
       ctx.clock.advance(FEEDBACK_MS);
     }
   }

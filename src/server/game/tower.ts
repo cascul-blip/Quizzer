@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { HostTowerState, MonsterAttack, MonsterEggs, PlayerTowerView, TowerAwardKey, TowerPhase, TowerSettings } from "../../shared/modes/tower.ts";
 import { BLOCKS_PER_BUILD, DROP_ZONES, EGG_LEVELS_ABOVE, MONSTER_DAMAGE, TOWER_MINUTES, towerShared } from "../../shared/modes/tower.ts";
@@ -10,7 +8,7 @@ import type { Clock } from "./common.ts";
 import { GameError, teamInfo } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
+import { handoffOptions, pickTheme, streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -104,6 +102,12 @@ export class TowerGame {
       inPlay: (phase) => phase === "playing",
       minutes: settings.minutes,
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
+      onAnswer: (p, correct) => {
+        if (correct) p.blocksHeld++;
+        if (p.blocksHeld >= BLOCKS_PER_BUILD) p.state = "build";
+        return "activity";
+      },
       cleanup: () => {
         this.egg = null;
       },
@@ -205,25 +209,13 @@ export class TowerGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): TowerPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base, this.smallestTeam()));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   private smallestTeam(): number {
     const sizes = this.teams.map(() => 0);
     for (const p of this.players.values()) sizes[p.team]!++;
     return sizes.indexOf(Math.min(...sizes));
-  }
-
-  answer(playerId: string, seq: number, option: AnswerValue): boolean {
-    const answered = this.session.answer(playerId, seq, option);
-    if (!answered) return false;
-    const p = answered.player;
-    if (answered.correct) p.blocksHeld++;
-    if (p.blocksHeld >= BLOCKS_PER_BUILD) p.state = "build";
-    this.session.activity(p.id);
-    return true;
   }
 
   drop(playerId: string, zone: number): boolean | null {
@@ -396,7 +388,7 @@ export function buildTowerResults(game: TowerGame): ResultsSheet {
   );
 }
 
-export const towerMode: ModeEntry<"tower"> = {
+export const towerMode: ModeEntry<"tower"> = streamedModeEntry<"tower">({
   ...towerShared,
   defaultSettings: { teams: 2, minutes: 5, monster: true, theme: THEMED_MODES.tower.default },
   readSettings(raw, current) {
@@ -414,14 +406,8 @@ export const towerMode: ModeEntry<"tower"> = {
   session: (game) => game.session,
   teams: (settings) => settings.teams,
   results: buildTowerResults,
+  /** why: tower.drop is the only message Tallest Tower handles itself. */
   handle(game, playerId, msg) {
-    switch (msg.type) {
-      case "tower.answer":
-        return game.answer(playerId, Number(msg.seq), answerOf(msg)) ? undefined : "resend";
-      case "tower.drop":
-        return game.drop(playerId, Number(msg.zone)) === null ? "resend" : undefined;
-      default:
-        return unhandled(msg);
-    }
+    return game.drop(playerId, Number(msg.zone)) === null ? "resend" : undefined;
   },
-};
+});

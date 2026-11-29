@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { gingerbreadTerrain } from "../../shared/fight-ground.ts";
 import type { HillHeight, ShotImpact } from "../../shared/fight-physics.ts";
@@ -24,7 +22,7 @@ import type { Clock } from "./common.ts";
 import { GameError, teamInfo } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
+import { handoffOptions, pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -127,6 +125,21 @@ export class FightGame {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
+      onAnswer: (p, correct) => {
+        if (correct && ++p.towardDecision >= CORRECT_PER_DECISION) {
+          p.towardDecision = 0;
+          if (this.teams[p.team]!.damage > 0) {
+            p.state = "decide";
+            p.deadline = this.session.clock.now() + DECISION_MS;
+            this.session.phases.after(this.playerSlot(p), DECISION_MS + DECISION_GRACE_MS, () => this.forfeit(p.id));
+          } else {
+            // why: nothing to repair, so straight to the catapult (no time limit there).
+            p.state = "aim";
+          }
+        }
+        return "activity";
+      },
       cleanup: () => {
         this.outcome ??= this.judge();
       },
@@ -212,9 +225,7 @@ export class FightGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): FightPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base, this.smallestTeam()));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   private smallestTeam(): number {
@@ -240,25 +251,6 @@ export class FightGame {
     p.state = "question";
     p.shotId = null;
     this.session.stream.resume(p);
-  }
-
-  answer(playerId: string, seq: number, option: AnswerValue): boolean {
-    const answered = this.session.answer(playerId, seq, option);
-    if (!answered) return false;
-    const { player: p, correct } = answered;
-    if (correct && ++p.towardDecision >= CORRECT_PER_DECISION) {
-      p.towardDecision = 0;
-      if (this.teams[p.team]!.damage > 0) {
-        p.state = "decide";
-        p.deadline = this.session.clock.now() + DECISION_MS;
-        this.session.phases.after(this.playerSlot(p), DECISION_MS + DECISION_GRACE_MS, () => this.forfeit(p.id));
-      } else {
-        // why: nothing to repair, so straight to the catapult (no time limit there).
-        p.state = "aim";
-      }
-    }
-    this.session.activity(p.id);
-    return true;
   }
 
   private forfeit(playerId: string): void {
@@ -495,7 +487,7 @@ export function buildFightResults(game: FightGame): ResultsSheet {
   );
 }
 
-export const fightMode: ModeEntry<"fight"> = {
+export const fightMode: ModeEntry<"fight"> = streamedModeEntry<"fight">({
   ...fightShared,
   defaultSettings: { hill: "random", theme: THEMED_MODES.fight.default },
   readSettings(raw, current) {
@@ -513,8 +505,6 @@ export const fightMode: ModeEntry<"fight"> = {
   results: buildFightResults,
   handle(game, playerId, msg) {
     switch (msg.type) {
-      case "fight.answer":
-        return game.answer(playerId, Number(msg.seq), answerOf(msg)) ? undefined : "resend";
       case "fight.choose":
         return game.choose(playerId, msg.action) === null ? "resend" : undefined;
       case "fight.fire":
@@ -523,4 +513,4 @@ export const fightMode: ModeEntry<"fight"> = {
         return unhandled(msg);
     }
   },
-};
+});

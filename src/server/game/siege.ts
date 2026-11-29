@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type {
   HostSiegeState,
@@ -38,7 +36,7 @@ import type { Clock } from "./common.ts";
 import { GameError } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
+import { handoffOptions, pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -155,6 +153,16 @@ export class SiegeGame {
       countdownMs: SIEGE_COUNTDOWN_MS,
       inPlay: () => this.playing,
       canAnswer: () => this.playing,
+      newJoiner: (base) => this.newPlayer(base),
+      onAnswer: (p, correct) => {
+        this.periodAnswered++;
+        if (!correct) return "activity";
+        this.periodCorrect++;
+        p.gold += SIEGE_GOLD_PER_CORRECT;
+        p.goldEarned += SIEGE_GOLD_PER_CORRECT;
+        // why: the projector's gold total changes on a correct answer; otherwise only the answerer's screen.
+        return "changed";
+      },
       cleanup: () => {
         this.stopBattle();
         this.finishedResult = this.computeResult();
@@ -398,9 +406,7 @@ export class SiegeGame {
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): SiegePlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
-    this.session.changed();
-    return player;
+    return this.session.join(rawNickname, avatar);
   }
 
   /** why: the player's defenders stay on the board; a kicked player's unspent gold goes with them, kept for the results. */
@@ -409,22 +415,6 @@ export class SiegeGame {
     if (reason !== "kicked") return;
     p.connected = false;
     this.kicked.push(p);
-  }
-
-  answer(playerId: string, seq: number, answer: AnswerValue): boolean {
-    const answered = this.session.answer(playerId, seq, answer);
-    if (!answered) return false;
-    const { player: p, correct } = answered;
-    this.periodAnswered++;
-    if (correct) {
-      this.periodCorrect++;
-      p.gold += SIEGE_GOLD_PER_CORRECT;
-      p.goldEarned += SIEGE_GOLD_PER_CORRECT;
-    }
-    // why: the projector's gold total changes on a correct answer; otherwise only the answerer's screen.
-    if (correct) this.session.changed();
-    else this.session.activity(p.id);
-    return true;
   }
 
   private buildPodium(): Podium<SiegePlayer, SiegePlayer, SiegeAwardKey> {
@@ -594,7 +584,7 @@ const SIEGE_WAVE_COLUMNS: Column<SiegeGame["waveLog"][number]>[] = [
   { header: "Hearts lost", value: (w) => w.heartsLost },
 ];
 
-export const siegeMode: ModeEntry<"siege"> = {
+export const siegeMode: ModeEntry<"siege"> = streamedModeEntry<"siege">({
   ...siegeShared,
   defaultSettings: { waves: 5, theme: THEMED_MODES.siege.default },
   readSettings(raw, current) {
@@ -626,8 +616,6 @@ export const siegeMode: ModeEntry<"siege"> = {
   },
   handle(game, playerId, msg) {
     switch (msg.type) {
-      case "siege.answer":
-        return game.answer(playerId, Number(msg.seq), answerOf(msg)) ? undefined : "resend";
       case "siege.place": {
         const err = game.place(playerId, msg.defender, msg.lane, msg.square);
         if (err) throw new GameError(err);
@@ -645,4 +633,4 @@ export const siegeMode: ModeEntry<"siege"> = {
         return unhandled(msg);
     }
   },
-};
+});

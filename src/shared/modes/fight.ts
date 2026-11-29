@@ -1,6 +1,6 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { HillHeight, ShotImpact } from "../fight-physics.ts";
-import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward, TeamInfo } from "../mode-views.ts";
+import type { QuestionError, StreamedAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward, TeamInfo } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
 import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
@@ -108,7 +108,7 @@ export interface PlayerFightView {
 }
 
 export type FightMsg =
-  | StreamAnswerMsg<"fight">
+  | StreamedAnswerMsg
   | { type: "fight.choose"; action: "attack" | "rebuild" }
   /** why: the slingshot pull in field units (y up); the shot flies the opposite way. */
   | { type: "fight.fire"; dx: number; dy: number };
@@ -117,6 +117,6 @@ export const fightShared = sharedModeEntry<ModeProtocol<FightMsg, FightSettings,
   name: "Tower Fight",
   flags: { paced: false, protect: true },
   lobbyBanner: false,
-  msgTypes: ["fight.answer", "fight.choose", "fight.fire"],
+  msgTypes: ["streamed.answer", "fight.choose", "fight.fire"],
   awards: FIGHT_AWARDS,
 });
