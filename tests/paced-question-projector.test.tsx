@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { stageOf } from "../src/client/host/modes.tsx";
-import { everyoneAnswered, PacedQuestionBody, PacedQuestionIntro, PacedQuestionScreen, revealCue } from "../src/client/host/paced-question.tsx";
+import { everyoneAnswered, NextButton, PacedQuestionBody, PacedQuestionIntro, PacedQuestionScreen, revealCue } from "../src/client/host/paced-question.tsx";
 import * as sounds from "../src/client/shared/sounds.ts";
 import type { QuestionView } from "../src/shared/mode-views.ts";
 import type { HostMsg, HostView, JoinInfo } from "../src/shared/protocol.ts";
@@ -160,6 +160,7 @@ describe("Paced question on the projector", () => {
     expect(revealCue(true, 2, room)).toBe("reveal");
     expect(revealCue(true, 1, room)).toBe("timeUp");
     expect(revealCue(false, 0, room)).toBe("reveal");
+    expect(revealCue(false, 1, room)).toBe("reveal");
 
     const duelists = [{ connected: true }, { connected: false }];
     expect(everyoneAnswered(1, duelists)).toBe(true);
@@ -175,7 +176,7 @@ describe("Paced question on the projector", () => {
       ["a".repeat(161), "long"],
     ] as const) {
       show(
-        <PacedQuestionBody question={{ ...question, text, image: "pic.png" }} phase="open" secs={10} between={<div class="mode-band">Timer</div>}>
+        <PacedQuestionBody question={{ ...question, text, image: "pic.png" }} phase="open" secs={10} afterQuestion={<div class="mode-band">Timer</div>}>
           <div class="mode-after">Next</div>
         </PacedQuestionBody>,
       );
@@ -191,7 +192,7 @@ describe("Paced question on the projector", () => {
   test("split-screen body plays the last-five-seconds tick schedule only during open and without repeating within a second", () => {
     const play = spyOn(sounds, "play").mockImplementation(() => {});
 
-    for (const phase of ["intro", "confidence", "reveal"]) {
+    for (const phase of ["intro", "confidence", "reveal"] as const) {
       for (const secs of [6, 5, 4, 3, 2, 1, 0]) {
         show(<PacedQuestionBody question={question} phase={phase} secs={secs} />);
       }
@@ -201,7 +202,7 @@ describe("Paced question on the projector", () => {
     show(<PacedQuestionBody question={question} phase="open" secs={6} />);
     expect(play).not.toHaveBeenCalled();
     show(<PacedQuestionBody question={question} phase="open" secs={5} />);
-    show(<PacedQuestionBody question={question} phase="open" secs={5} between={<span>re-render</span>} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={5} afterQuestion={<span>re-render</span>} />);
     show(<PacedQuestionBody question={question} phase="open" secs={4} />);
     show(<PacedQuestionBody question={question} phase="open" secs={3} />);
     show(<PacedQuestionBody question={question} phase="open" secs={2} />);
@@ -215,8 +216,29 @@ describe("Paced question on the projector", () => {
     expect(play.mock.calls).toEqual([["tick"]]);
   });
 
+  test("split-screen body ticks again when the next question opens on the same second the last tick played", () => {
+    const play = spyOn(sounds, "play").mockImplementation(() => {});
+    show(<PacedQuestionBody question={question} phase="open" secs={4} />);
+    show(<PacedQuestionBody question={question} phase="reveal" secs={0} />);
+    show(<PacedQuestionBody question={{ ...question, index: 3 }} phase="intro" secs={4} />);
+    show(<PacedQuestionBody question={{ ...question, index: 3 }} phase="open" secs={4} />);
+    expect(play.mock.calls).toEqual([["tick"], ["tick"]]);
+  });
+
+  test("next button marks automatic pacing with (auto) and manual pacing with an arrow", () => {
+    const send = mock((_message: HostMsg) => {});
+    show(<NextButton pacing="auto" send={send} label="Next question" />);
+    expect(dom.root.querySelector("button.next")?.textContent).toBe("Next question (auto)");
+    expect(dom.root.querySelector(".auto-note")?.textContent).toBe("(auto)");
+    show(<NextButton pacing="manual" send={send} label="Next question" />);
+    expect(dom.root.querySelector("button.next")?.textContent).toBe("Next question →");
+    expect(dom.root.querySelector(".auto-note")).toBeNull();
+    act(() => dom.root.querySelector<HTMLButtonElement>("button.next")!.click());
+    expect(send.mock.calls).toEqual([[{ type: "host.next" }]]);
+  });
+
   test("split-screen body sizes tiles, manages phase visibility, reveal counts, single-row layout, and text typing note", () => {
-    for (const phase of ["intro", "confidence"]) {
+    for (const phase of ["intro", "confidence"] as const) {
       show(<PacedQuestionBody question={question} phase={phase} secs={5} />);
       expect(dom.root.querySelector(".tiles")).toBeNull();
       expect(dom.root.querySelector(".typing-note")).toBeNull();
@@ -241,14 +263,13 @@ describe("Paced question on the projector", () => {
     expect(dom.root.querySelector(".tile.right")).toBeNull();
     expect(dom.root.querySelector(".tile-count")).toBeNull();
 
-    show(<PacedQuestionBody question={question} phase="reveal" secs={0} correct={[1]} answerCounts={[3, 5]} showTileCounts tileCountClass="racer-count" />);
-    expect(dom.root.querySelector(".tile.wrong .racer-count")?.textContent).toBe("3");
+    show(<PacedQuestionBody question={question} phase="reveal" secs={0} correct={[1]} answerCounts={[3, 5]} showTileCounts />);
+    expect(dom.root.querySelector(".tile.wrong .tile-count")?.textContent).toBe("3");
     expect(dom.root.querySelector(".tile.right .tick")?.textContent).toBe("✓");
-    expect(dom.root.querySelector(".tile.right .racer-count")?.textContent).toBe("5");
+    expect(dom.root.querySelector(".tile.right .tile-count")?.textContent).toBe("5");
 
     show(<PacedQuestionBody question={question} phase="reveal" secs={0} correct={[1]} answerCounts={[3, 5]} />);
     expect(dom.root.querySelector(".tile-count")).toBeNull();
-    expect(dom.root.querySelector(".racer-count")).toBeNull();
 
     const textQuestion: QuestionView = { ...question, type: "text", options: [] };
     show(<PacedQuestionBody question={textQuestion} phase="open" secs={10} />);
@@ -1034,7 +1055,7 @@ describe("Paced question through the projector mode entries", () => {
       ["a".repeat(161), "long"],
     ] as const) {
       show(<Stage view={{ ...racer, phase: "open", question: { ...question, text } }} send={send} enteredFromLobby={false} />);
-      const box = dom.root.querySelector(".racer-question")!;
+      const box = dom.root.querySelector(".split-question")!;
       expect(box.classList.contains("medium")).toBe(expectedClass === "medium");
       expect(box.classList.contains("long")).toBe(expectedClass === "long");
     }
@@ -1062,7 +1083,7 @@ describe("Paced question through the projector mode entries", () => {
     show(<Stage view={{ ...racer, phase: "open" }} send={send} enteredFromLobby={false} />);
     expect(dom.root.querySelectorAll(".racer-tiles .tile")).toHaveLength(2);
     expect(dom.root.querySelector(".tile.right")).toBeNull();
-    expect(dom.root.querySelector(".racer-count")).toBeNull();
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
 
     const turn: NonNullable<typeof racer.lastTurn> = {
       index: question.index,
@@ -1079,9 +1100,9 @@ describe("Paced question through the projector mode entries", () => {
       distanceAdded: 8.3,
     };
     show(<Stage view={{ ...racer, phase: "reveal", correct: [1], answerCounts: [1, 2], lastTurn: turn }} send={send} enteredFromLobby={false} />);
-    expect(dom.root.querySelector(".tile.wrong .racer-count")?.textContent).toBe("1");
+    expect(dom.root.querySelector(".tile.wrong .tile-count")?.textContent).toBe("1");
     expect(dom.root.querySelector(".tile.right .tick")?.textContent).toBe("✓");
-    expect(dom.root.querySelector(".tile.right .racer-count")?.textContent).toBe("2");
+    expect(dom.root.querySelector(".tile.right .tile-count")?.textContent).toBe("2");
     expect(dom.root.querySelector(".racer-banner-score")?.textContent).toBe("2 of 3 correct (67%)");
     expect(dom.root.querySelector(".racer-banner-outcome")?.textContent).toBe("Confident: +20 mph");
     const next = dom.root.querySelector<HTMLButtonElement>(".racer-result button.next")!;
@@ -1095,7 +1116,7 @@ describe("Paced question through the projector mode entries", () => {
     expect(dom.root.querySelector(".racer-result button.next")).toBeNull();
 
     show(<Stage view={{ ...racer, phase: "open", question: pinQuestion }} send={send} enteredFromLobby={false} />);
-    expect(dom.root.querySelector(".racer-question.is-pin")).not.toBeNull();
+    expect(dom.root.querySelector(".split-question.is-pin")).not.toBeNull();
     expect(dom.root.querySelector(".pin-img")?.getAttribute("src")).toBe("/locations.png");
     expect(dom.root.querySelector(".pin-note")?.textContent).toContain("Drag the pin");
     expect(dom.root.querySelectorAll(".pin-count")).toHaveLength(0);
@@ -1119,7 +1140,7 @@ describe("Paced question through the projector mode entries", () => {
       />,
     );
     expect(dom.root.querySelector(".tile.right")?.textContent).toContain("One");
-    expect(dom.root.querySelectorAll(".racer-count")).toHaveLength(0);
+    expect(dom.root.querySelectorAll(".tile-count")).toHaveLength(0);
   });
 
   test("Showdown drives open ticks from the phase countdown, keeps intro and reveal quiet, and counts only arena duelists for the reveal sound", () => {
@@ -1226,7 +1247,7 @@ describe("Paced question through the projector mode entries", () => {
     expect(dom.root.querySelector(".duel-timer-fill.spent")).not.toBeNull();
     expect(dom.root.querySelector(".tile.wrong")?.textContent).toBe("One");
     expect(dom.root.querySelector(".tile.right")?.textContent).toBe("Two✓");
-    expect(dom.root.querySelector(".racer-count")).toBeNull();
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
 
     show(<Stage view={{ ...showdown, phase: "reveal", pacing: "auto", correct: [1] }} send={send} enteredFromLobby={false} />);
     expect(dom.root.querySelector("button.next")).toBeNull();

@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { Pacing, QuestionView } from "../../shared/mode-views.ts";
+import type { GameplayPhase } from "../../shared/protocol.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import { PinBoard, ProjectorPinNote } from "../shared/pin.tsx";
 import { play } from "../shared/sounds.ts";
@@ -37,7 +38,7 @@ type PacedQuestionState = {
   answerCounts: number[] | null;
   correct: number[] | null;
   pacing: Pacing;
-  phase: string;
+  phase: GameplayPhase;
   players: { connected: boolean }[];
   answerAvatars?: AvatarChoice[][] | null;
 };
@@ -49,6 +50,7 @@ function useOpenTicks(open: boolean, secs: number) {
   const lastTick = useRef(-1);
   useEffect(() => {
     if (!open) {
+      // why: consecutive questions can open on the same whole second; without this reset the second question's first tick is skipped.
       lastTick.current = -1;
       return;
     }
@@ -73,10 +75,8 @@ export function PacedQuestionScreen({
   const secs = useCountdown(q.remainingMs, `${view.phase}:${q.index}`);
   useOpenTicks(open, secs);
 
-  const correct = new Set(view.correct ?? []);
-  const counts = view.answerCounts ?? [];
+  const { correct, counts, pin } = revealData(q, view.correct, view.answerCounts);
   const maxCount = Math.max(1, ...counts);
-  const pin = pinAssets(q);
 
   return (
     <main class={`question ${open ? "is-open" : "is-reveal"} ${pin ? "is-pin" : ""}`}>
@@ -86,7 +86,7 @@ export function PacedQuestionScreen({
       <div class="q-middle">
         <div class="side">
           {open ? (
-            <div class={`countdown ${secs <= 5 ? "urgent" : ""}`} style={{ "--p": String(secs / q.timeLimitSec) }}>
+            <div class={`countdown ${secs <= LAST_TICK_SECS ? "urgent" : ""}`} style={{ "--p": String(secs / q.timeLimitSec) }}>
               <span>{secs}</span>
             </div>
           ) : (
@@ -134,7 +134,7 @@ export function PacedQuestionScreen({
           </div>
         </div>
       </div>
-      {q.type === "text" && open && <p class="typing-note">Type your answer on your phone</p>}
+      {q.type === "text" && open && <TypingNote />}
       {pin ? (
         <ProjectorPinNote open={open} labels={[...correct].map((i) => q.options[i]!)} />
       ) : (
@@ -170,8 +170,16 @@ function lengthClass(chars: number, mediumAfter: number, longAfter: number): str
   return chars > longAfter ? "long" : chars > mediumAfter ? "medium" : "";
 }
 
-function pinAssets(q: QuestionView) {
-  return q.type === "pin" && q.image && q.spots ? { image: q.image, spots: q.spots } : null;
+function revealData(q: QuestionView, correct: number[] | null | undefined, answerCounts: number[] | null | undefined) {
+  return {
+    correct: new Set(correct ?? []),
+    counts: answerCounts ?? [],
+    pin: q.type === "pin" && q.image && q.spots ? { image: q.image, spots: q.spots } : null,
+  };
+}
+
+function TypingNote() {
+  return <p class="typing-note">Type your answer on your phone</p>;
 }
 
 function OptionTiles({
@@ -182,7 +190,6 @@ function OptionTiles({
   sizeClass,
   singleRow = false,
   counts,
-  tileCountClass = "tile-count",
 }: {
   question: QuestionView;
   reveal: boolean;
@@ -191,7 +198,6 @@ function OptionTiles({
   sizeClass?: string;
   singleRow?: boolean;
   counts?: number[] | null;
-  tileCountClass?: string;
 }) {
   return (
     <div
@@ -208,7 +214,7 @@ function OptionTiles({
               <Tex text={text} />
             </span>
             {state === "right" && <span class="tick">✓</span>}
-            {counts && reveal && q.type !== "text" && <span class={tileCountClass}>{counts[i] ?? 0}</span>}
+            {counts && reveal && q.type !== "text" && <span class="tile-count">{counts[i] ?? 0}</span>}
           </div>
         );
       })}
@@ -227,12 +233,11 @@ export function PacedQuestionBody({
   singleRowTiles = false,
   questionClass,
   tilesClass,
-  tileCountClass = "tile-count",
-  between,
+  afterQuestion,
   children,
 }: {
   question: QuestionView;
-  phase: string;
+  phase: GameplayPhase;
   secs: number;
   correct?: number[] | null;
   answerCounts?: number[] | null;
@@ -241,16 +246,13 @@ export function PacedQuestionBody({
   singleRowTiles?: boolean;
   questionClass?: string;
   tilesClass?: string;
-  tileCountClass?: string;
-  between?: ComponentChildren;
+  afterQuestion?: ComponentChildren;
   children?: ComponentChildren;
 }) {
   const open = phase === "open";
   const reveal = phase === "reveal";
   useOpenTicks(open, secs);
-  const correct = new Set(correctIndices ?? []);
-  const counts = answerCounts ?? [];
-  const pin = pinAssets(q);
+  const { correct, counts, pin } = revealData(q, correctIndices, answerCounts);
   const questionSize = lengthClass(visibleLength(q.text), QUESTION_MEDIUM_CHARS, QUESTION_LONG_CHARS);
   const longestOption = Math.max(0, ...q.options.map(visibleLength));
   const tileSize = lengthClass(longestOption, TILE_MEDIUM_CHARS, TILE_LONG_CHARS);
@@ -273,8 +275,8 @@ export function PacedQuestionBody({
           q.image && <img src={`/${q.image}`} alt="" />
         )}
       </div>
-      {between}
-      {open && q.type === "text" && <p class="typing-note">Type your answer on your phone</p>}
+      {afterQuestion}
+      {open && q.type === "text" && <TypingNote />}
       {(open || reveal) && pin && <ProjectorPinNote open={open} labels={[...correct].map((i) => q.options[i]!)} />}
       {showTiles && (
         <OptionTiles
@@ -285,7 +287,6 @@ export function PacedQuestionBody({
           sizeClass={tileSize}
           singleRow={singleRowTiles}
           counts={showTileCounts ? counts : null}
-          tileCountClass={tileCountClass}
         />
       )}
       {children}

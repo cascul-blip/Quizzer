@@ -188,10 +188,8 @@ function Turn({ view, send, secs }: { view: RacerView; send: Send; secs: number 
       answerCounts={view.answerCounts}
       showPinCounts
       showTileCounts
-      questionClass="racer-question"
       tilesClass="racer-tiles"
-      tileCountClass="racer-count"
-      between={
+      afterQuestion={
         <>
           {view.phase === "intro" && <p class="racer-intro">The car has crashed. Get at least half right to repair it.</p>}
           {view.phase === "confidence" && view.driver && (

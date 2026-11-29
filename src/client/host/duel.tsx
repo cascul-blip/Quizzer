@@ -168,7 +168,7 @@ function Question({ view, send, secs }: { view: DuelView; send: Send; secs: numb
       singleRowTiles
       questionClass="duel-question"
       tilesClass="duel-tiles"
-      between={
+      afterQuestion={
         <>
           <TimerBar view={view} secs={secs} />
           {view.phase === "intro" && (

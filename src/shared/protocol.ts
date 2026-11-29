@@ -66,7 +66,7 @@ export interface PlayerLobbyView {
 
 type GameplayHostView = ProtocolOf<GameMode>["hostView"];
 type GameplayPlayerView = ProtocolOf<GameMode>["playerView"];
-type GameplayPhase = (GameplayHostView | GameplayPlayerView)["phase"];
+export type GameplayPhase = (GameplayHostView | GameplayPlayerView)["phase"];
 
 export type PlayerView =
   | { kind: "none"; game: null }

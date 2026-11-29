@@ -3034,20 +3034,8 @@ select {
   box-shadow: none;
 }
 
-.racer-tiles .tile.wrong > :not(.racer-count) {
+.racer-tiles .tile.wrong > :not(.tile-count) {
   opacity: 0.45;
-}
-
-.racer-count {
-  flex: none;
-  min-width: 1.9em;
-  padding: 0.1em 0.4em;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
-  text-align: center;
-  font-size: min(1.8vw, 3.1vh);
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
 }
 
 .racer-result {
