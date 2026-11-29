@@ -15,7 +15,13 @@ const send = mock((_m: HostMsg) => {});
 
 function show(
   phase: string,
-  { enteredFromLobby = false, canSkip = phase === "open", startPhases = undefined as string[] | undefined, className = undefined as string | undefined } = {},
+  {
+    enteredFromLobby = false,
+    startOnEntry = undefined as boolean | undefined,
+    canSkip = phase === "open",
+    startPhases = undefined as string[] | undefined,
+    className = undefined as string | undefined,
+  } = {},
 ) {
   act(() =>
     render(
@@ -23,6 +29,7 @@ function show(
         phase={phase}
         enteredFromLobby={enteredFromLobby}
         startPhases={startPhases}
+        startOnEntry={startOnEntry}
         class={className}
         title="Christmas Quiz"
         progressLabel="Question 1 / 3"
@@ -161,12 +168,6 @@ test("Paced stage sounds the start on entering each of the mode's start phases",
   expect(played).toEqual(["start", "start", "start"]);
 });
 
-test("Paced stage adds the mode's class to the stage", () => {
-  reset();
-  show("open", { className: "racer-stage" });
-  expect(dom.root.querySelector(".stage.racer-stage")).not.toBeNull();
-});
-
 test("Paced stage adds the mode's own class to its root element", () => {
   reset();
   show("open", { className: "duel-stage christmas" });
@@ -191,4 +192,13 @@ test("Paced stage ignores its shortcuts while a form field has focus", () => {
   for (const k of [" ", "ArrowRight", "s", "f"]) act(() => void field.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })));
   expect(send).not.toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();
+});
+
+test("Paced stage sounds the start only on a phase change when the mode turns off the start on entry", () => {
+  reset();
+  act(() => render(null, dom.root));
+  show("intro", { enteredFromLobby: true, startOnEntry: false });
+  show("open", { startOnEntry: false });
+  show("intro", { startOnEntry: false });
+  expect(played).toEqual(["start"]);
 });

@@ -6,10 +6,13 @@ import { play } from "../shared/sounds.ts";
 import type { Send } from "./common.tsx";
 import { ScreenControls, useFullscreenKey } from "./common.tsx";
 
+const DEFAULT_START_PHASES = ["intro"];
+
 export function PacedStage({
   phase,
   enteredFromLobby,
-  startPhases = ["intro"],
+  startPhases = DEFAULT_START_PHASES,
+  startOnEntry = true,
   class: className,
   title,
   modeLabel,
@@ -29,6 +32,7 @@ export function PacedStage({
   phase: string;
   enteredFromLobby: boolean;
   startPhases?: string[];
+  startOnEntry?: boolean;
   class?: string;
   title: string;
   modeLabel?: string;
@@ -49,9 +53,9 @@ export function PacedStage({
   useEffect(() => {
     const p = prevPhase.current;
     prevPhase.current = phase;
-    if (startPhases.includes(phase) && (p !== null ? p !== phase : enteredFromLobby)) play("start");
+    if (startPhases.includes(phase) && (p !== null ? p !== phase : startOnEntry && enteredFromLobby)) play("start");
     if (p !== null && p !== phase && phase === "podium") play("fanfare");
-  }, [phase, enteredFromLobby]);
+  }, [phase, enteredFromLobby, startPhases, startOnEntry]);
 
   const inGame = phase !== "podium";
   const advance = !inGame ? "prevent-default" : canAdvance ? "send" : "ignore";

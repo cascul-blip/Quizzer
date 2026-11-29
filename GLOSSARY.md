@@ -72,7 +72,7 @@ The projector frame every Streamed session mode shares: topbar, End game, fullsc
 _Avoid_: stage frame, host shell
 
 **Paced stage**:
-The projector frame the paced modes share: topbar, pacing controls, End game with its confirm, next and skip shortcuts, fullscreen key, start and fanfare sounds on phase change, and the swap to the Podium screen. The mode supplies its phase screens and podium. The paced counterpart of the Streamed stage.
+The projector frame the paced modes share: topbar, pacing controls, End game with its confirm, next and skip shortcuts, fullscreen key, start and fanfare sounds on phase change, and the swap to the Podium screen. The mode supplies its phase screens and podium, and can set its own start phases. The paced counterpart of the Streamed stage.
 _Avoid_: paced header, paced shell
 
 **Paced session**:

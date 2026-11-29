@@ -122,6 +122,7 @@ export function DuelStage({ view, send, enteredFromLobby }: { view: DuelView; se
     <PacedStage
       phase={view.phase}
       enteredFromLobby={enteredFromLobby}
+      startOnEntry={false}
       class={`duel-stage ${christmas ? "christmas" : ""}`}
       title={view.quiz.title}
       modeLabel={themedLabel("duel", view.theme)}

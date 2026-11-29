@@ -66,8 +66,6 @@ function PhaseView({ view, send }: { view: GameView; send: Send }) {
       );
     case "leaderboard":
       return <Leaderboard view={view} send={send} />;
-    case "podium":
-      return null;
   }
 }
 

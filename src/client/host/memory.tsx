@@ -45,7 +45,7 @@ export function memoryCue(view: MemoryView): MusicCue {
   return { track: themedTrack("memory", undefined, view.phase === "podium" ? "results" : "play") };
 }
 
-export function MemoryStage({ view, send, enteredFromLobby = false }: { view: MemoryView; send: Send; enteredFromLobby?: boolean }) {
+export function MemoryStage({ view, send, enteredFromLobby }: { view: MemoryView; send: Send; enteredFromLobby: boolean }) {
   const { phase, question } = view;
   return (
     <PacedStage
