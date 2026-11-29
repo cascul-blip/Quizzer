@@ -17,7 +17,7 @@ See `docs/agents/domain.md` before exploring the codebase.
 
 ### Review
 
-Moving logic into a shared module (an extraction, or a new rule on the Paced question round, QuestionStream or a session): pick test seams by the Extractions section in `CODING_STANDARDS.md`, which requires a direct test against the shared module, and run the Standards review on the working tree before committing.
+Moving logic into a shared module (an extraction, or a new rule on the Paced question round, QuestionStream or a session): pick test seams by the Extractions section in `CODING_STANDARDS.md`, which requires a direct test against the shared module, and run the Standards review on the working tree before committing. The branch is not ready to push until that review has run; put its verdict in your final report.
 
 ### Building
 
