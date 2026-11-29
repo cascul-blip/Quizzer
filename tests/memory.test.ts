@@ -843,6 +843,34 @@ describe("Memory Game", () => {
     ]);
   });
 
+  for (const shuffle of [
+    { questions: false, answers: false },
+    { questions: true, answers: true },
+  ]) {
+    test(`a question missed in every round it repeats is one errors row with every miss counted (shuffle ${shuffle.answers ? "on" : "off"})`, async () => {
+      random = Math.random;
+      const {
+        host,
+        phones: [noel, holly],
+      } = await launch(["Noel", "Holly"], { count: 2, multipleChoice: true, shuffle });
+      const missQuestion1 = () => {
+        const index = openQuestion(host);
+        const question = projector().question!;
+        if (question.text === "Question 1") {
+          const wrong = question.options.findIndex((o) => o !== "A");
+          submit(noel!, index, wrong);
+          submit(holly!, index, wrong);
+        }
+        if (projector().phase === "open") host.sendMsg({ type: "host.skip" });
+        host.sendMsg({ type: "host.next" });
+      };
+      for (let i = 0; i < 4; i++) missQuestion1();
+      host.sendMsg({ type: "host.end" });
+
+      expect(projector().errors).toEqual([{ wrong: 4, text: "Question 1", answers: ["A"] }]);
+    });
+  }
+
   test("nobody gets Most correct or Fastest answers when nobody answered correctly", async () => {
     const {
       host,

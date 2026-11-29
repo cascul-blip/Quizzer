@@ -19,6 +19,7 @@ function setup() {
     initial: "intro",
     pacing: "manual",
     questions: () => questions,
+    source: questions,
     settle: () => events.push("settle"),
     advance: () => session.paced.intro(session.paced.qIndex + 1),
     cleanup: () => events.push("cleanup"),

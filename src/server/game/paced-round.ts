@@ -1,9 +1,9 @@
 import type { AnswerValue } from "../../shared/answer-match.ts";
 import { checkAnswer, MAX_TYPED_ANSWER } from "../../shared/answer-match.ts";
-import type { Pacing, QuestionView } from "../../shared/mode-views.ts";
+import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import type { Clock } from "./common.ts";
-import { AUTO_REVEAL_MS, GRACE_MS } from "./common.ts";
+import { AUTO_REVEAL_MS, GRACE_MS, topErrors } from "./common.ts";
 import { PhaseTimer } from "./phase-timer.ts";
 
 export const INTRO_MS = 3000;
@@ -30,6 +30,8 @@ interface PacedRoundOptions<Extra extends string> {
   pacing: Pacing;
   /** why: read each time, as Classic reshuffles it when the game starts. */
   questions: () => readonly Question[];
+  /** why: the quiz's own questions; played copies may repeat or reorder options, so errors are counted per source question by id. */
+  source: readonly Question[];
   opensFrom?: readonly Extra[];
   afterReveal?: readonly Extra[];
   hideAutoCountdown?: boolean;
@@ -155,6 +157,20 @@ export class PacedRound<Extra extends string = never> {
 
   private isOneOf(phase: PacedPhase | Extra, phases: readonly Extra[] | undefined): boolean {
     return !!phases?.some((p) => p === phase);
+  }
+
+  /** why: counted per source question over every copy played; unanswered doesn't count. */
+  errors(players: Iterable<PacedAnswerer<{ correct: boolean }>>): QuestionError[] {
+    const sourceIndex = new Map(this.opts.source.map((q, i) => [q.id, i]));
+    const wrong = this.opts.source.map(() => 0);
+    const played = this.opts.questions();
+    for (const p of players) {
+      played.forEach((q, slot) => {
+        const answer = p.answers[slot];
+        if (answer && !answer.correct) wrong[sourceIndex.get(q.id)!]!++;
+      });
+    }
+    return topErrors(this.opts.source, wrong);
   }
 
   view(): QuestionView | null {

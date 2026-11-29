@@ -53,7 +53,11 @@ export function cleanNickname(raw: unknown): string {
   return name;
 }
 
-export function topErrors(questions: { text: string; options: string[]; correct: number[] }[], wrongCounts: number[], limit = ERRORS_SHOWN): QuestionError[] {
+export function topErrors(
+  questions: readonly { text: string; options: string[]; correct: number[] }[],
+  wrongCounts: number[],
+  limit = ERRORS_SHOWN,
+): QuestionError[] {
   return questions
     .map((q, i) => ({ wrong: wrongCounts[i] ?? 0, text: q.text, answers: q.correct.map((c) => q.options[c]!), i }))
     .filter((e) => e.wrong > 0)
