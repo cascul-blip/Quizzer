@@ -100,7 +100,7 @@ function Review({ fixture, phone }: { fixture: Fixture; phone: boolean }) {
       ) : phone ? (
         <DuelPlayer key={`${phase}-${theme}-${seq}`} view={player} send={() => {}} />
       ) : (
-        <DuelStage key={`${phase}-${theme}-${seq}`} view={host} send={() => {}} />
+        <DuelStage key={`${phase}-${theme}-${seq}`} view={host} enteredFromLobby={false} send={() => {}} />
       )}
     </>
   );

@@ -9,6 +9,7 @@ import { PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
 export function PacedStage({
   phase,
   enteredFromLobby,
+  class: stageClass,
   title,
   modeLabel,
   progressLabel,
@@ -24,6 +25,7 @@ export function PacedStage({
 }: {
   phase: string;
   enteredFromLobby: boolean;
+  class?: string;
   title: string;
   modeLabel?: string;
   progressLabel?: string;
@@ -50,7 +52,7 @@ export function PacedStage({
   const connectedCount = players.filter((p) => p.connected).length;
 
   return (
-    <div class="stage">
+    <div class={stageClass ? `stage ${stageClass}` : "stage"}>
       <PacedStageHeader
         title={title}
         modeLabel={modeLabel}

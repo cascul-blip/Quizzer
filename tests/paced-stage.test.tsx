@@ -13,12 +13,13 @@ const dom = usePhoneDom();
 const join: JoinInfo = { url: "http://localhost:4321", qrSvg: "", address: "localhost", addresses: [], port: 4321 };
 const send = mock((_m: HostMsg) => {});
 
-function show(phase: string, { enteredFromLobby = false, canSkip = phase === "open" } = {}) {
+function show(phase: string, { enteredFromLobby = false, canSkip = phase === "open", stageClass = undefined as string | undefined } = {}) {
   act(() =>
     render(
       <PacedStage
         phase={phase}
         enteredFromLobby={enteredFromLobby}
+        class={stageClass}
         title="Christmas Quiz"
         progressLabel="Question 1 / 3"
         players={[{ connected: true }, { connected: false }]}
@@ -118,4 +119,10 @@ test("Paced stage swaps the board for the podium and drops the game controls", (
   expect(dom.root.querySelector(".pacing-toggle")).toBeNull();
   expect(dom.root.textContent).not.toContain("End game");
   expect(dom.root.textContent).not.toContain("Question 1 / 3");
+});
+
+test("Paced stage adds the mode's own class to its root element", () => {
+  reset();
+  show("open", { stageClass: "duel-stage christmas" });
+  expect(dom.root.firstElementChild?.className.split(/\s+/).filter(Boolean)).toEqual(["stage", "duel-stage", "christmas"]);
 });
