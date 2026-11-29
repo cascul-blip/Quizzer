@@ -7,7 +7,8 @@ import type { MusicCue } from "../shared/music/index.ts";
 import { ordinal, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
 import type { LobbyModeEntry } from "./lobby-modes.tsx";
-import { PacedQuestionIntro, PacedQuestionScreen, PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
+import { PacedQuestionIntro, PacedQuestionScreen } from "./paced-question.tsx";
+import { PacedStage } from "./paced-stage.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
 import "./memory.css";
 
@@ -44,38 +45,33 @@ export function memoryCue(view: MemoryView): MusicCue {
   return { track: themedTrack("memory", undefined, view.phase === "podium" ? "results" : "play") };
 }
 
-export function MemoryStage({ view, send }: { view: MemoryView; send: Send }) {
+export function MemoryStage({ view, send, enteredFromLobby }: { view: MemoryView; send: Send; enteredFromLobby: boolean }) {
   const { phase, question } = view;
-  usePacedShortcuts(
-    {
-      advance: question ? "send" : "ignore",
-      canSkip: !!question && (phase === "intro" || phase === "open"),
-      ignoreButtons: true,
-    },
-    send,
-  );
-
   return (
-    <div class="stage">
+    <PacedStage
+      phase={phase}
+      enteredFromLobby={enteredFromLobby}
+      title={view.quiz.title}
+      progressLabel={question ? `Question ${(question.index % MEMORY_QUESTIONS_PER_PHASE) + 1} / ${MEMORY_QUESTIONS_PER_PHASE} this phase` : undefined}
+      players={view.players}
+      join={view.join}
+      pacing={view.pacing}
+      autoAdvanceTitle="Auto-advance after the answer reveal"
+      canAdvance={!!question}
+      canSkip={!!question && (phase === "intro" || phase === "open")}
+      ignoreButtons
+      send={send}
+      podium={<MemoryPodium view={view} send={send} />}
+    >
       <link rel="preload" as="image" href={art.faces.image} />
-      <PacedStageHeader
-        title={view.quiz.title}
-        progressLabel={question ? `Question ${(question.index % MEMORY_QUESTIONS_PER_PHASE) + 1} / ${MEMORY_QUESTIONS_PER_PHASE} this phase` : undefined}
-        connectedCount={view.players.filter((p) => p.connected).length}
-        join={view.join}
-        gameControls={phase !== "podium" ? { pacing: view.pacing, autoAdvanceTitle: "Auto-advance after the answer reveal" } : undefined}
-        send={send}
-      />
-      {phase === "podium" ? (
-        <MemoryPodium view={view} send={send} />
-      ) : phase === "intro" && question ? (
+      {phase === "intro" && question ? (
         <PacedQuestionIntro question={question} send={send} />
       ) : question ? (
         <PacedQuestionScreen question={question} view={view} send={send} nextLabel={view.revealTurnsNext ? "Reveal turns" : "Next question"} />
       ) : (
         <MemoryBoard view={view} />
       )}
-    </div>
+    </PacedStage>
   );
 }
 

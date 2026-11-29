@@ -35,7 +35,7 @@ import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, ordinal, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
-import { PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
+import { PacedStage } from "./paced-stage.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
 import { revealCue } from "./reveal-cue.ts";
 
@@ -70,7 +70,7 @@ const DUEL_TOKEN_CSS_MS = 1500;
 
 const HATS: DuelHat[] = ["brown", "black", "white"];
 
-export function DuelStage({ view, send }: { view: DuelView; send: Send }) {
+export function DuelStage({ view, send, enteredFromLobby }: { view: DuelView; send: Send; enteredFromLobby: boolean }) {
   const q = view.question;
   const secs = useCountdown(view.phaseRemainingMs, `${view.phase}:${q?.index ?? -1}`);
   const prev = useRef<DuelView | null>(null);
@@ -86,8 +86,6 @@ export function DuelStage({ view, send }: { view: DuelView; send: Send }) {
     const p = prev.current;
     prev.current = view;
     if (!p || view.phase === p.phase) return;
-    if (view.phase === "intro") play("start");
-    if (view.phase === "podium") play("fanfare");
     if (view.phase === "reveal")
       // why: a late joiner waits outside every arena, so only this round's duelists could answer.
       play(
@@ -118,38 +116,35 @@ export function DuelStage({ view, send }: { view: DuelView; send: Send }) {
     if (secs > 0 && secs <= 5) play(secs <= 3 ? "tickHigh" : "tick");
   }, [secs, view.phase]);
 
-  const podium = view.phase === "podium";
   const open = view.phase === "open";
-  usePacedShortcuts({ advance: podium ? "prevent-default" : "send", canSkip: view.phase === "intro" || open, ignoreButtons: false }, send);
 
   return (
-    <div class={`stage duel-stage ${christmas ? "christmas" : ""}`}>
-      <PacedStageHeader
-        title={view.quiz.title}
-        modeLabel={themedLabel("duel", view.theme)}
-        progressLabel={podium ? undefined : `Round ${view.round} / ${view.rounds}`}
-        beforePacing={
-          open && (
-            <div class="pill">
-              {view.answeredCount} / {connected} answered
-            </div>
-          )
-        }
-        connectedCount={connected}
-        totalPlayerCount={view.players.length}
-        join={view.join}
-        gameControls={podium ? undefined : { pacing: view.pacing, autoAdvanceTitle: "Auto-advance after the reveal" }}
-        send={send}
-      />
-      {podium ? (
-        <DuelPodium view={view} send={send} />
-      ) : (
-        <>
-          <main class="duel-upper">{q && <Question view={view} send={send} secs={secs} />}</main>
-          <Arenas view={view} step={step} />
-        </>
-      )}
-    </div>
+    <PacedStage
+      phase={view.phase}
+      enteredFromLobby={enteredFromLobby}
+      startOnEntry={false}
+      class={`duel-stage ${christmas ? "christmas" : ""}`}
+      title={view.quiz.title}
+      modeLabel={themedLabel("duel", view.theme)}
+      progressLabel={`Round ${view.round} / ${view.rounds}`}
+      beforePacing={
+        open && (
+          <div class="pill">
+            {view.answeredCount} / {connected} answered
+          </div>
+        )
+      }
+      players={view.players}
+      join={view.join}
+      pacing={view.pacing}
+      autoAdvanceTitle="Auto-advance after the reveal"
+      canSkip={view.phase === "intro" || open}
+      send={send}
+      podium={<DuelPodium view={view} send={send} />}
+    >
+      <main class="duel-upper">{q && <Question view={view} send={send} secs={secs} />}</main>
+      <Arenas view={view} step={step} />
+    </PacedStage>
   );
 }
 
