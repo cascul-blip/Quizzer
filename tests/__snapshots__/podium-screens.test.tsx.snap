@@ -1,0 +1,108 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`Podium screen in every mode Classic shows its awards, Play again, Done and the Errors toggle 1`] = `[]`;
+
+exports[`Podium screen in every mode Tallest Tower shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "🎯Most correct answersNoel2 correct",
+  "🧱Master builderNoel2 blocks placed",
+]
+`;
+
+exports[`Podium screen in every mode Sled Squad shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "⚡Top boosterNoel2 boosts",
+  "👀Sharpest eyesNoel2 symbols found",
+  "🎯Most correct answersNoel2 correct",
+]
+`;
+
+exports[`Podium screen in every mode Tower Fight shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "🎯Top gunnerNoel2 tower hits",
+  "🧱Master builderNoel2 rebuilds",
+  "✅Most correct answersNoel2 correct",
+]
+`;
+
+exports[`Podium screen in every mode Robot Attack shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "✅Most correct answersNoel2 correct",
+  "👟Fancy footworkNoel2 moves",
+]
+`;
+
+exports[`Podium screen in every mode Land Grab shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "🎯Most correct answersNoel2 correct",
+  "🚩Top settlerNoel2 tiles placed",
+  "🪢Master surrounderNoel2 tiles surrounded",
+]
+`;
+
+exports[`Podium screen in every mode Racer shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "✅Most correct answersNoel2 correct",
+  "🏎Best driverNoel+2 mph",
+]
+`;
+
+exports[`Podium screen in every mode Cup of Death shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "✅Most correct answersNoel2 correct",
+  "🍀Luckiest drinkerNoel2 drinks survived",
+  "🛡Never thirstyNoel2 rounds safe",
+  "🚀First flightNoellaunched by their first cup in round 2",
+]
+`;
+
+exports[`Podium screen in every mode Kingdom Siege shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "🏹Top Elf CaptainNoel2 monsters defeated by their elf archers",
+  "🧱Master WrapperNoel2 barricades and upgrades",
+  "🎯Most correct answersNoel2 correct",
+]
+`;
+
+exports[`Podium screen in every mode Showdown shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "⭐Longest reignNoel2 rounds at North Pole Plaza",
+  "❄️Most winsNoel2 wins",
+  "⬆Biggest climbNoel2 arenas",
+]
+`;
+
+exports[`Podium screen in every mode Gift Grab shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "✓Most correct answersNoel2 correct",
+]
+`;
+
+exports[`Podium screen in every mode Memory Game shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "⚡Fastest answersNoel0.5 s average",
+  "✅Most correctNoel2 correct",
+  "🙃Worst FlipperNoel2 misses",
+]
+`;
+
+exports[`Podium awards in the classic theme Cup of Death, Kingdom Siege and Showdown word their awards for the classic theme 1`] = `
+{
+  "cup": [
+    "✅Most correct answersNoel2 correct",
+    "🍀Luckiest drinkerNoel2 drinks survived",
+    "🛡Never thirstyNoel2 rounds safe",
+    "⚰️UnluckiestNoelpoisoned by their first cup in round 2",
+  ],
+  "duel": [
+    "⭐Longest reignNoel2 rounds at High Noon",
+    "🔫Most winsNoel2 wins",
+    "⬆Biggest climbNoel2 arenas",
+  ],
+  "siege": [
+    "🏹Top Archer CaptainNoel2 monsters defeated by their archers",
+    "🧱Master MasonNoel2 walls and upgrades",
+    "🎯Most correct answersNoel2 correct",
+  ],
+}
+`;
