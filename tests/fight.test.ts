@@ -41,7 +41,7 @@ const byName = (game: FightGame, name: string) => [...game.players.values()].fin
 function answer(game: FightGame, clock: FakeClock, p: FightPlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
   const option = right ? cur.options.indexOf("yes") : cur.options.findIndex((option) => option !== "yes");
-  expect(game.answer(p.id, cur.seq, option)).toBe(true);
+  expect(game.session.answer(p.id, cur.seq, option)).not.toBeNull();
   clock.advance(FEEDBACK_MS);
   return cur.seq + 1;
 }
@@ -116,7 +116,7 @@ describe("decisions", () => {
     expect(a.state).toBe("aim");
     expect(game.playerView(a.id)!.question).toBeNull();
     expect(game.playerView(a.id)!.decisionRemainingMs).toBe(0);
-    expect(game.answer(a.id, nextSeq, 0)).toBe(false);
+    expect(game.session.answer(a.id, nextSeq, 0)).toBeNull();
   });
 
   test("with a damaged tower the player chooses; rebuild takes REPAIR_MS, then repairs one damage", () => {
@@ -132,7 +132,7 @@ describe("decisions", () => {
     expect(game.playerView(a.id)!.repairRemainingMs).toBe(REPAIR_MS);
     expect(game.hostView().teams.map((t) => t.repairing)).toEqual([true, false]);
     expect(game.playerView(a.id)!.question).toBeNull();
-    expect(game.answer(a.id, nextSeq, 0)).toBe(false);
+    expect(game.session.answer(a.id, nextSeq, 0)).toBeNull();
     clock.advance(REPAIR_MS - 1);
     expect(game.teams[0]!.damage).toBe(1);
     expect(a.rebuilds).toBe(0);
@@ -332,7 +332,7 @@ describe("end of game", () => {
     clock.advance(durationMs - 500);
     // why: the shot must land while B's flash is still showing.
     const question = game.playerView(b.id)!.question!;
-    expect(game.answer(b.id, question.seq, question.options.indexOf("yes"))).toBe(true);
+    expect(game.session.answer(b.id, question.seq, question.options.indexOf("yes"))).not.toBeNull();
     expect(game.playerView(b.id)!.feedback).not.toBeNull();
     clock.advance(500);
     expect(game.phase).toBe("collapse");
