@@ -14,8 +14,9 @@ import workshop from "../shared/gift/workshop-projector.webp";
 import type { MusicCue } from "../shared/music/index.ts";
 import { formatClock, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
+import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { StreamedStage } from "./streamed-stage.tsx";
 import { Award } from "./tower.tsx";
 import "./gift.css";
 
@@ -69,49 +70,52 @@ export function GiftStage({ view, send }: { view: GiftView; send: Send }) {
   const stations = final ? view.standings : [...view.standings].sort((a, b) => seats.current.get(a.id)! - seats.current.get(b.id)!);
   const columns = Math.max(1, Math.min(6, stations.length > 6 ? Math.ceil(stations.length / 2) : stations.length));
 
-  useFullscreenKey();
+  const standingsList = (
+    <>
+      <ul
+        class={`gift-standings ${stations.length > 6 ? "gift-standings-dense" : ""}`}
+        style={{ "--gift-columns": columns }}
+        aria-label={final ? "Final standings" : "Live standings"}
+      >
+        {stations.map((player) => (
+          <GiftStation key={player.id} player={player} standingsIndex={standingsIndices.get(player.id)!} final={final} />
+        ))}
+      </ul>
+      {final && view.mostCorrect && <Award icon="✓" title={giftShared.awards.mostCorrect} award={view.mostCorrect} unit="correct" />}
+    </>
+  );
 
   return (
-    <div class="stage gift-stage" style={{ "--workshop": `url("${workshop}")` }}>
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="spacer" />
-        <ScreenControls join={view.join} />
-        {!final && (
-          <button class="btn ghost small" onClick={() => confirm("End Gift Grab now?") && send({ type: "host.end" })}>
-            End game
-          </button>
-        )}
-      </header>
-      <main class="gift-host-main">
-        <div class="gift-host-heading">
-          <h1>🎁 Gift Grab</h1>
-          {final ? (
+    <StreamedStage
+      view={{ ...view, playerCount: view.standings.length }}
+      send={send}
+      stageClass="gift-stage"
+      pill="🎁 Gift Grab"
+      confirmText="End Gift Grab now?"
+      clockMs={view.phase === "playing" ? view.remainingMs : undefined}
+      countdownText="Five correct answers earn 15 seconds at the gift chest."
+      boardClass="gift-host-main"
+      boardStyle={{ "--workshop": `url("${workshop}")` }}
+      board={
+        <>
+          <div class="gift-host-heading">
+            <h1>🎁 Gift Grab</h1>
+            {view.phase === "finishing" ? (
+              <h2>Finishing bonus rounds…</h2>
+            ) : (
+              view.phase === "playing" && <div class="gift-host-clock">{formatClock(seconds)}</div>
+            )}
+          </div>
+          {standingsList}
+        </>
+      }
+      podium={
+        <main class="gift-host-main" style={{ "--workshop": `url("${workshop}")` }}>
+          <div class="gift-host-heading">
+            <h1>🎁 Gift Grab</h1>
             <h2>Final standings</h2>
-          ) : view.phase === "finishing" ? (
-            <h2>Finishing bonus rounds…</h2>
-          ) : (
-            <div class="gift-host-clock">{view.phase === "countdown" ? Math.max(1, seconds) : formatClock(seconds)}</div>
-          )}
-          {view.phase === "countdown" && <p>Five correct answers earn 15 seconds at the gift chest.</p>}
-        </div>
-        {final && showErrors ? (
-          <ErrorsTable errors={view.errors} />
-        ) : (
-          <>
-            <ul
-              class={`gift-standings ${stations.length > 6 ? "gift-standings-dense" : ""}`}
-              style={{ "--gift-columns": columns }}
-              aria-label={final ? "Final standings" : "Live standings"}
-            >
-              {stations.map((player) => (
-                <GiftStation key={player.id} player={player} standingsIndex={standingsIndices.get(player.id)!} final={final} />
-              ))}
-            </ul>
-            {final && view.mostCorrect && <Award icon="✓" title={giftShared.awards.mostCorrect} award={view.mostCorrect} unit="correct" />}
-          </>
-        )}
-        {final && (
+          </div>
+          {showErrors ? <ErrorsTable errors={view.errors} /> : standingsList}
           <footer class="gift-host-controls">
             <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
             <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
@@ -121,9 +125,9 @@ export function GiftStage({ view, send }: { view: GiftView; send: Send }) {
               Done
             </button>
           </footer>
-        )}
-      </main>
-    </div>
+        </main>
+      }
+    />
   );
 }
 
