@@ -21,7 +21,7 @@ Moving logic into a shared module (an extraction, or a new rule on the Paced que
 
 ### Building
 
-`bun run build` replaces the `dist/` executables the user runs; check the build with `bun run build -- linux --outdir <scratch dir>`. Run `bun run format` after a codemod. `bun test` and `bun run check` run outside the sandbox, because the server tests listen on loopback.
+`bun run build` replaces the `dist/` executables the user runs; check the build with `bun run build -- linux --outdir <scratch dir>`. Run `bun run format` after a codemod. Run all `bun` commands outside the sandbox (`bun` is not on the sandbox `PATH`, and server tests listen on loopback). A fresh git worktree has no `node_modules`; symlink it from the main checkout (`ln -s <main-repo>/node_modules node_modules`) or run `bun install --frozen-lockfile` first.
 
 For phone and projector component DOM tests, use the shared Happy DOM and Preact fixture in `tests/phone-dom.ts`.
 

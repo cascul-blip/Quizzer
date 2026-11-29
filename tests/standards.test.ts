@@ -439,3 +439,27 @@ describe("Coding standards: projector frame", () => {
     expect(offending(/countdown-overlay/, files)).toEqual([]);
   });
 });
+
+const PLAYER_DIR = join(ROOT, "src/client/player");
+const QUESTION_PHONE_OWNERS = new Set(["src/client/player/paced-question.tsx", "src/client/player/stream-question.tsx"]);
+const QUESTION_PHONE_PIECES = /\b(?:TextAnswer|PinDragger|PinBoard|visibleLength)\b|reveal-list/;
+
+describe("Coding standards: phone question modules", () => {
+  test("finds hand-rolled phone answering and reveal pieces", () => {
+    expect(QUESTION_PHONE_PIECES.test("<TextAnswer onSubmit={submit} />")).toBe(true);
+    expect(QUESTION_PHONE_PIECES.test("<PinDragger question={q} onPin={pin} />")).toBe(true);
+    expect(QUESTION_PHONE_PIECES.test("<PinBoard question={q} spots={spots} />")).toBe(true);
+    expect(QUESTION_PHONE_PIECES.test("visibleLength(q.text) > 140")).toBe(true);
+    expect(QUESTION_PHONE_PIECES.test('<div class="reveal-list">')).toBe(true);
+    expect(QUESTION_PHONE_PIECES.test("<PacedQuestionAnswering question={q} />")).toBe(false);
+    expect(QUESTION_PHONE_PIECES.test("<PacedQuestionAnswerReveal question={q} />")).toBe(false);
+  });
+
+  test("only paced-question.tsx and stream-question.tsx wire phone answering controls, PinBoard, reveal-list and long-question sizing", () => {
+    const files = codeFiles(PLAYER_DIR)
+      .filter((p) => !QUESTION_PHONE_OWNERS.has(relative(ROOT, p)))
+      .map(read);
+    expect(files.length).toBeGreaterThanOrEqual(12);
+    expect(offending(QUESTION_PHONE_PIECES, files)).toEqual([]);
+  });
+});

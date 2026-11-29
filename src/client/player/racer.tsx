@@ -4,11 +4,11 @@ import type { ClientMsg } from "../../shared/protocol.ts";
 import type { RacerConfidence } from "../../shared/racer-rules.ts";
 import { RACER_CONFIDENCE, RACER_CONFIDENCE_LEVELS } from "../../shared/racer-rules.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
-import { PinDragger } from "../shared/pin.tsx";
 import { RacerScene } from "../shared/racer-art.tsx";
 import { play } from "../shared/sounds.ts";
-import { Tex, visibleLength } from "../shared/tex.tsx";
-import { LockedChoice, optionColor, Shape, TextAnswer, useCountdown } from "../shared/ui.tsx";
+import { Tex } from "../shared/tex.tsx";
+import { useCountdown } from "../shared/ui.tsx";
+import { longQuestionClass, PacedQuestionAnswering, PacedQuestionAnswerReveal } from "./paced-question.tsx";
 
 type Send = (m: ClientMsg) => void;
 
@@ -18,14 +18,11 @@ const GO_RETRY_MS = 1500;
 /** why: so the finger lifting off Go or the lever can't answer. */
 const ANSWER_TAP_GUARD_MS = 600;
 const LEVER_CONFIRM_TIMEOUT_MS = 800;
-/** why: longer questions are set in smaller type so every screen fits without scrolling. */
-const LONG_QUESTION_CHARS = 140;
 
 const TOP_STOP_TRACK_FRACTION = 1 / 6;
 const BOTTOM_STOP_TRACK_FRACTION = 5 / 6;
 
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
-const qClass = (text: string) => (visibleLength(text) > LONG_QUESTION_CHARS ? "long" : "");
 
 export function RacerPlayer({ view, send }: { view: PlayerRacerView; send: Send }) {
   const q = view.question;
@@ -42,7 +39,7 @@ export function RacerPlayer({ view, send }: { view: PlayerRacerView; send: Send 
   } else if (view.phase === "intro") {
     body = (
       <main class="center racer-watch">
-        <p class={`q-text racer-q ${qClass(q.text)}`}>
+        <p class={`q-text racer-q ${longQuestionClass(q.text)}`}>
           <Tex text={q.text} />
         </p>
         <p class="racer-ask">The car has crashed. Get at least half right to repair it.</p>
@@ -117,7 +114,7 @@ function DriverScreen({ view, send }: { view: PlayerRacerView; send: Send }) {
           <div class={`timer racer-num ${secs <= 5 ? "urgent" : ""}`}>{secs}</div>
           <h1>You're the driver</h1>
         </div>
-        <p class={`q-text racer-q ${qClass(q.text)}`}>
+        <p class={`q-text racer-q ${longQuestionClass(q.text)}`}>
           <Tex text={q.text} />
         </p>
         {q.image && <img class="q-img racer-q-img" src={`/${q.image}`} alt="" />}
@@ -135,7 +132,7 @@ function WatchScreen({ view }: { view: PlayerRacerView }) {
   const q = view.question!;
   return (
     <main class="center racer-watch">
-      <p class={`q-text racer-q ${qClass(q.text)}`}>
+      <p class={`q-text racer-q ${longQuestionClass(q.text)}`}>
         <Tex text={q.text} />
       </p>
       {view.driver && (
@@ -316,84 +313,37 @@ function GoButton({ onGo }: { onGo: () => void }) {
 
 function RacerAnswering({ view, send }: { view: PlayerRacerView; send: Send }) {
   const q = view.question!;
-  const [pending, setPending] = useState<number | null>(null);
-  const secs = useCountdown(q.remainingMs, `open:${q.index}`);
   const [armed, setArmed] = useState(!view.isDriver);
   useEffect(() => {
     if (armed) return;
     const t = setTimeout(() => setArmed(true), ANSWER_TAP_GUARD_MS);
     return () => clearTimeout(t);
   }, []);
-  const [pendingText, setPendingText] = useState<string | null>(null);
-  const chosen = view.myChoice ?? pending;
-  const typed = view.myText ?? pendingText;
-
-  if (chosen !== null || typed !== null) {
-    return (
-      <main class="center">
-        {typed !== null ? <div class="locked-text">{typed}</div> : <LockedChoice type={q.type} index={chosen!} label={q.options[chosen!] ?? ""} />}
-        <h1>Answer locked in</h1>
-        <p class="muted">Waiting for the others…</p>
-      </main>
-    );
-  }
-
   const locked = view.confidence ?? view.lever;
-  const choose = (i: number) => {
-    if (!armed) return;
-    if (navigator.vibrate) navigator.vibrate(30);
-    setPending(i);
-    send({ type: "racer.answer", index: q.index, option: i });
-  };
-  const pin = q.type === "pin" && q.image && q.spots ? { image: q.image, spots: q.spots } : null;
-  return (
-    <main class="answering">
-      <div class="q-head">
-        <div class={`timer ${secs <= 5 ? "urgent" : ""}`}>{secs}</div>
-        <h2 class={`q-text ${qClass(q.text)}`}>
-          <Tex text={q.text} />
-        </h2>
-      </div>
-      {q.image && !pin && <img class="q-img" src={`/${q.image}`} alt="" />}
-      <div class="racer-chip">
-        {view.driver && locked ? (
-          <>
-            <b>
-              {view.driver.nickname}: {RACER_CONFIDENCE[locked].label}
-            </b>{" "}
-            <span>{RACER_CONFIDENCE[locked].needs}</span>
-          </>
-        ) : (
-          <b>Repair the car: at least half must be right</b>
-        )}
-      </div>
-      {pin ? (
-        <PinDragger key={q.index} image={pin.image} spots={pin.spots} labels={q.options} disabled={!armed} onSubmit={choose} />
-      ) : q.type === "text" ? (
-        <TextAnswer
-          key={q.index}
-          disabled={!armed}
-          onSubmit={(text) => {
-            setPendingText(text);
-            send({ type: "racer.answer", index: q.index, option: 0, text });
-          }}
-        />
+  const banner = (
+    <div class="racer-chip">
+      {view.driver && locked ? (
+        <>
+          <b>
+            {view.driver.nickname}: {RACER_CONFIDENCE[locked].label}
+          </b>{" "}
+          <span>{RACER_CONFIDENCE[locked].needs}</span>
+        </>
       ) : (
-        <div class={`answers n${q.options.length} ${armed ? "" : "racer-unarmed"}`}>
-          {q.options.map((text, i) => {
-            const c = optionColor(q.type, i);
-            return (
-              <button key={i} class={`answer opt-${c}`} onClick={() => choose(i)}>
-                <Shape index={c} />
-                <span>
-                  <Tex text={text} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <b>Repair the car: at least half must be right</b>
       )}
-    </main>
+    </div>
+  );
+  return (
+    <PacedQuestionAnswering
+      question={q}
+      view={view}
+      disabled={!armed}
+      banner={banner}
+      submit={(option, text) =>
+        send(text !== undefined ? { type: "racer.answer", index: q.index, option, text } : { type: "racer.answer", index: q.index, option })
+      }
+    />
   );
 }
 
@@ -421,20 +371,7 @@ function RacerReveal({ view }: { view: PlayerRacerView }) {
             <div class="verdict-icon">{good ? "✓" : "✗"}</div>
             <h1>{heading}</h1>
           </div>
-          <ul class="reveal-list">
-            {(r?.correct ?? []).map((i) => {
-              const c = optionColor(q.type, i);
-              return (
-                <li key={i} class={`reveal-item opt-${c} is-correct`}>
-                  <Shape index={c} />
-                  <span class="t">
-                    <Tex text={q.options[i]!} />
-                  </span>
-                  <span class="tag">✓ {r!.correct.length > 1 ? "Correct" : "Answer"}</span>
-                </li>
-              );
-            })}
-          </ul>
+          <PacedQuestionAnswerReveal question={q} correct={r?.correct ?? []} choice={r?.choice ?? null} myText={view.myText} onlyCorrect />
         </div>
         {t && (
           <div class="racer-card">

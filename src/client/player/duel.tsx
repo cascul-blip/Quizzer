@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 import type { DuelArenaResult, DuelistResult, DuelPlayerRef, PlayerDuelView } from "../../shared/modes/duel.ts";
 import { duelArenaName } from "../../shared/modes/duel.ts";
 import type { ClientMsg } from "../../shared/protocol.ts";
@@ -6,18 +6,14 @@ import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme } from "../../shared/themed-modes.ts";
 import { Duelist, DuelStreet, DustPuff, GunSmoke, MuzzleFlash, WantedPoster } from "../shared/duel-art.tsx";
 import { preloadSnowballArt, SnowballScene } from "../shared/duel-christmas.tsx";
-import { PinBoard, PinDragger } from "../shared/pin.tsx";
-import { Tex, visibleLength } from "../shared/tex.tsx";
-import { LockedChoice, optionColor, ordinal, Shape, TextAnswer, useCountdown } from "../shared/ui.tsx";
+import { Tex } from "../shared/tex.tsx";
+import { ordinal, useCountdown } from "../shared/ui.tsx";
+import { longQuestionClass, PacedQuestionAnswering, PacedQuestionAnswerReveal } from "./paced-question.tsx";
 
 type Send = (m: ClientMsg) => void;
 type Pose = "idle" | "ready" | "draw" | "fire" | "stagger" | "tip" | "walk1" | "walk2";
 type Hat = "brown" | "black" | "white" | "sheriff" | null;
 
-/** why: longer questions get smaller type so every screen fits without scrolling. */
-const LONG_QUESTION_CHARS = 140;
-
-const qClass = (text: string) => (visibleLength(text) > LONG_QUESTION_CHARS ? "long" : "");
 const arenaName = (n: number, theme?: SeasonTheme) => duelArenaName(n, theme);
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
@@ -40,7 +36,23 @@ export function DuelPlayer({ view, send }: { view: PlayerDuelView; send: Send })
   } else if (view.phase === "intro") {
     body = <DuelIntro view={view} />;
   } else if (view.phase === "open") {
-    body = watching ? <DuelWatch view={view} /> : <DuelAnswering key={q.index} view={view} send={send} />;
+    body = watching ? (
+      <DuelWatch view={view} />
+    ) : (
+      <PacedQuestionAnswering
+        question={q}
+        view={view}
+        submit={(option, text) =>
+          send(text === undefined ? { type: "duel.answer", index: q.index, option } : { type: "duel.answer", index: q.index, option, text })
+        }
+        lockedScreen={{
+          className: "duel-locked",
+          heading: "Locked in",
+          subtitle: modeTheme("duel", view.theme) === "christmas" ? "Snowball ready…" : "Hand on your holster…",
+          subtitleClassName: "duel-ask",
+        }}
+      />
+    );
   } else {
     body = <DuelReveal view={view} />;
   }
@@ -147,7 +159,7 @@ function DuelIntro({ view }: { view: PlayerDuelView }) {
   const left = useCountdown(view.phaseRemainingMs, `intro:${view.round}`);
   return (
     <main class="center duel-watch">
-      <p class={`q-text duel-q ${qClass(q.text)}`}>
+      <p class={`q-text duel-q ${longQuestionClass(q.text)}`}>
         <Tex text={q.text} />
       </p>
       {view.opponents.length === 0 ? (
@@ -165,74 +177,11 @@ function DuelWatch({ view }: { view: PlayerDuelView }) {
   return (
     <main class="center duel-watch">
       <div class={`timer ${left <= 5 ? "urgent" : ""}`}>{left}</div>
-      <p class={`q-text duel-q ${qClass(q.text)}`}>
+      <p class={`q-text duel-q ${longQuestionClass(q.text)}`}>
         <Tex text={q.text} />
       </p>
       <p class="duel-ask">You'll join the bottom arena next round</p>
       <p class="muted">Watch the projector for now.</p>
-    </main>
-  );
-}
-
-function DuelAnswering({ view, send }: { view: PlayerDuelView; send: Send }) {
-  const q = view.question!;
-  const [pending, setPending] = useState<number | null>(null);
-  const [pendingText, setPendingText] = useState<string | null>(null);
-  const left = useCountdown(q.remainingMs, `open:${q.index}`);
-  const chosen = view.myChoice ?? pending;
-  const typed = view.myText ?? pendingText;
-
-  if (chosen !== null || typed !== null) {
-    return (
-      <main class="center duel-locked">
-        {typed !== null ? <div class="locked-text">{typed}</div> : <LockedChoice type={q.type} index={chosen!} label={q.options[chosen!] ?? ""} />}
-        <h1>Locked in</h1>
-        <p class="duel-ask">{modeTheme("duel", view.theme) === "christmas" ? "Snowball ready…" : "Hand on your holster…"}</p>
-      </main>
-    );
-  }
-
-  const choose = (i: number) => {
-    navigator.vibrate?.(30);
-    setPending(i);
-    send({ type: "duel.answer", index: q.index, option: i });
-  };
-  const pin = q.type === "pin" && q.image && q.spots ? { image: q.image, spots: q.spots } : null;
-  return (
-    <main class="answering">
-      <div class="q-head">
-        <div class={`timer ${left <= 5 ? "urgent" : ""}`}>{left}</div>
-        <h2 class={`q-text ${qClass(q.text)}`}>
-          <Tex text={q.text} />
-        </h2>
-      </div>
-      {q.image && !pin && <img class="q-img" src={`/${q.image}`} alt="" />}
-      {pin ? (
-        <PinDragger key={q.index} image={pin.image} spots={pin.spots} labels={q.options} onSubmit={choose} />
-      ) : q.type === "text" ? (
-        <TextAnswer
-          key={q.index}
-          onSubmit={(text) => {
-            navigator.vibrate?.(30);
-            setPendingText(text);
-            send({ type: "duel.answer", index: q.index, option: 0, text });
-          }}
-        />
-      ) : (
-        <div class={`answers n${q.options.length}`}>
-          {q.options.map((text, i) => {
-            const c = optionColor(q.type, i);
-            return (
-              <button key={i} class={`answer opt-${c}`} onClick={() => choose(i)}>
-                <Shape index={c} />
-                <span>
-                  <Tex text={text} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
     </main>
   );
 }
@@ -268,7 +217,6 @@ function DuelReveal({ view }: { view: PlayerDuelView }) {
     navigator.vibrate?.(me.outcome === "win" ? WIN_BUZZ : me.outcome === "lose" ? LOSE_BUZZ : DRAW_BUZZ);
   }, [view.round]);
 
-  const correctSet = new Set(r?.correct ?? []);
   return (
     <main class={`result duel-reveal ${good ? "good" : "bad"}`}>
       <div class="verdict">
@@ -278,40 +226,7 @@ function DuelReveal({ view }: { view: PlayerDuelView }) {
       </div>
       {line ? <div class={`duel-line ${line.tone}`}>{line.text}</div> : <div class="duel-line">You'll join the bottom arena next round</div>}
       {!good && r && (
-        <>
-          {view.myText !== null && (
-            <p class="muted duel-typed">
-              You typed: <b>{view.myText}</b>
-            </p>
-          )}
-          {q.type === "pin" && q.image && q.spots ? (
-            <div class="pin-result">
-              <PinBoard
-                image={q.image}
-                spots={q.spots}
-                labels={q.options}
-                correctSpotIndexes={r.correct}
-                placedSpotIndex={r.choice}
-                wrongSpotIndex={r.choice !== null && !correctSet.has(r.choice) ? r.choice : null}
-              />
-            </div>
-          ) : (
-            <ul class="reveal-list">
-              {r.correct.map((i) => {
-                const c = optionColor(q.type, i);
-                return (
-                  <li key={i} class={`reveal-item opt-${c} is-correct`}>
-                    <Shape index={c} />
-                    <span class="t">
-                      <Tex text={q.options[i]!} />
-                    </span>
-                    <span class="tag">✓ {r.correct.length > 1 ? "Correct" : "Answer"}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </>
+        <PacedQuestionAnswerReveal question={q} correct={r.correct} choice={r.choice} myText={view.myText} onlyCorrect typedClassName="duel-typed" />
       )}
     </main>
   );
