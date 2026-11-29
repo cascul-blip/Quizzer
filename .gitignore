@@ -10,6 +10,9 @@ scripts/winter-art/captures/
 # Local preview screenshots and concept art from graphics work.
 output/
 
+# Throwaway prototypes: untracked and skipped by the typecheck.
+scripts/scratch/
+
 # Claude Code per-machine settings
 .claude/settings.local.json
 .claude/worktrees/
