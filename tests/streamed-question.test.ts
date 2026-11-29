@@ -6,8 +6,8 @@ import { LandGame } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { RobotGame } from "../src/server/game/robot.ts";
 import { SiegeGame } from "../src/server/game/siege.ts";
+import { SledGame } from "../src/server/game/sled.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
-import { SubGame } from "../src/server/game/submarine.ts";
 import { TowerGame } from "../src/server/game/tower.ts";
 import { FakeClock, sampleQuiz } from "./helpers.ts";
 
@@ -30,7 +30,7 @@ interface Scenario {
 const RIGHT = 0;
 const WRONG = 1;
 
-function lobbyFor(mode: "tower" | "land" | "fight" | "submarine" | "cup" | "robot" | "siege" | "gift") {
+function lobbyFor(mode: "tower" | "land" | "fight" | "sled" | "cup" | "robot" | "siege" | "gift") {
   const lobby = new Lobby(
     sampleQuiz({ questions: [{ id: "q1", type: "multiple_choice", text: "Pick the right one", timeLimitSec: 20, options: ["right", "wrong"], correct: [0] }] }),
   );
@@ -89,8 +89,8 @@ const MODES: Record<string, StreamedMode> = {
     // why: the collapse is covered in tests/fight.test.ts with a tower that falls.
     advanceToBetweenRounds: null,
   },
-  Submarine: {
-    game: (clock) => SubGame.fromLobby(lobbyFor("submarine").handoffFacts("submarine"), { clock }),
+  Sled: {
+    game: (clock) => SledGame.fromLobby(lobbyFor("sled").handoffFacts("sled"), { clock }),
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: (scenario) => answerUntilPhaseChangesWithFlashVisible(scenario, ["chase"]),
   },

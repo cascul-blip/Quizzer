@@ -1,6 +1,6 @@
 # Sled Squad art and audio
 
-The submarine game is presented as a Christmas dog-sled chase. The existing server protocol, game rules, scoring, and custom-music IDs remain compatible. The final runtime art is composed in `src/client/shared/winter-art.tsx` and `winter-art.css`; all assets live under `src/client/shared/winter/`.
+Sled Squad is a Christmas dog-sled chase. Its custom-music IDs keep the older `submarine-*` names so existing `data/music/` files still load. The final runtime art is composed in `src/client/shared/winter-art.tsx` and `winter-art.css`; all assets live under `src/client/shared/winter/`.
 
 ## Preview and verification
 

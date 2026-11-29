@@ -1,6 +1,6 @@
 import type { RefObject } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { SUBMARINE_PODIUM_AWARDS } from "../../shared/modes/submarine.ts";
+import { SLED_PODIUM_AWARDS } from "../../shared/modes/sled.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
@@ -13,9 +13,9 @@ import type { LobbyModeEntry } from "./lobby-modes.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
 import { StreamedStage } from "./streamed-stage.tsx";
 
-type SubView = Extract<HostView, { kind: "submarine" }>;
+type SledView = Extract<HostView, { kind: "sled" }>;
 
-function useLiveGap(view: SubView): number {
+function useLiveGap(view: SledView): number {
   const base = useRef({ gap: view.gapSeconds, at: performance.now() });
   const last = useRef(view);
   if (last.current !== view) {
@@ -63,19 +63,19 @@ function useCatchClock(caught: boolean): number {
 
 const easeOut = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 
-function backdropPaceMultiplier(phase: SubView["phase"], level: number, boosting: boolean): number {
+function backdropPaceMultiplier(phase: SledView["phase"], level: number, boosting: boolean): number {
   const cruise = 1 + 0.14 * (Math.min(level, 8) - 1);
   if (phase === "chase") return cruise * (boosting ? 2.5 : 1);
   if (phase === "escaped") return cruise * 2.8;
   if (phase === "countdown") return 0.16;
-  if (phase === "dive") return 0.24;
+  if (phase === "trail") return 0.24;
   return 0;
 }
 
 const POP_MS = 2600;
 const MAX_POPS = 3;
 const SLED_SEATS = 3;
-function useSledRiders(players: SubView["players"], boost: SubView["lastBoost"]): SledRider[] {
+function useSledRiders(players: SledView["players"], boost: SledView["lastBoost"]): SledRider[] {
   const [offset, setOffset] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setOffset((n) => n + 1), 6000);
@@ -97,7 +97,7 @@ function useSledRiders(players: SubView["players"], boost: SubView["lastBoost"])
   }, [players, offset, boost?.seq]);
 }
 
-export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
+export function SledStage({ view, send }: { view: SledView; send: Send }) {
   const gap = useLiveGap(view);
   const caught = view.phase === "caught";
   const closeness = caught ? 1 : Math.max(0, Math.min(1, 1 - gap / view.maxGap));
@@ -108,7 +108,7 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
   const grabbed = caught && catchMs >= GRAB_AT_MS;
 
   const boost = useEventFlash(view.lastBoost, view.lastBoost?.seq, 700);
-  const [pops, setPops] = useState<NonNullable<SubView["lastBoost"]>[]>([]);
+  const [pops, setPops] = useState<NonNullable<SledView["lastBoost"]>[]>([]);
   // why: the boost flash ends before the notice expires, so its cleanup would cancel notice removal.
   const popTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => () => popTimers.current.forEach(clearTimeout), []);
@@ -138,7 +138,7 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
     const p = prevPhase.current;
     prevPhase.current = view.phase;
     if (p === view.phase) return;
-    if (view.phase === "dive") play("reveal");
+    if (view.phase === "trail") play("reveal");
     if (view.phase === "caught") play("chomp");
   }, [view.phase]);
   const danger = view.phase === "chase" && closeness > 0.78;
@@ -156,22 +156,22 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
       stageClass="winter-game"
       pill="🛷 Sled Squad"
       headerExtras={
-        <div class="depth-badge">
-          Level {view.level} · <b>{view.depthMeters} m</b>
+        <div class="distance-badge">
+          Level {view.level} · <b>{view.distanceMeters} m</b>
         </div>
       }
       start={(_prev, next) => next === "chase"}
       fanfare={(_prev, next) => next === "escaped"}
       countdownKey={`${view.phase}:${view.level}`}
       countdownText="Answer questions to earn boosts. Keep the sled away from the Christmas goblin!"
-      boardClass={`sea winter-stage ${danger ? "danger" : ""}`}
+      boardClass={`sled-board winter-stage ${danger ? "danger" : ""}`}
       boardStyle={{ background: winterGradient() }}
-      podium={<SubPodium view={view} send={send} />}
+      podium={<SledPodium view={view} send={send} />}
       board={
         <>
           {backdrop}
-          {view.phase === "dive" ? (
-            <Dive view={view} faces={faces} craftRef={craftRef} />
+          {view.phase === "trail" ? (
+            <Trail view={view} faces={faces} craftRef={craftRef} />
           ) : (
             <>
               <div class="boost-progress" aria-label={`${view.boosts} of ${view.required} boosts`}>
@@ -182,12 +182,12 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
                   <div class="boost-fill" style={{ width: `${(100 * view.boosts) / view.required}%` }} />
                 </div>
               </div>
-              <div class={`fish-pos ${caught ? "biting" : ""}`} style={{ left: `${goblinLeft}%` }}>
+              <div class={`goblin-pos ${caught ? "biting" : ""}`} style={{ left: `${goblinLeft}%` }}>
                 <ChristmasGoblin closeness={closeness} caught={caught} />
               </div>
               <div
                 ref={craftRef}
-                class={`sub-pos ${boost ? "boosting" : ""} ${view.phase === "escaped" ? "escaping" : ""} ${caught ? "in-mouth" : ""} ${grabbed ? "eaten" : ""}`}
+                class={`sled-pos ${boost ? "boosting" : ""} ${view.phase === "escaped" ? "escaping" : ""} ${caught ? "in-mouth" : ""} ${grabbed ? "eaten" : ""}`}
               >
                 {boost && <div class="speed-lines" />}
                 <div class="boost-pops">
@@ -202,8 +202,8 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
                 </div>
                 {sled}
               </div>
-              {view.phase === "escaped" && <div class="sea-banner good">🎉 Level {view.level} cleared! Get ready for the trail challenge!</div>}
-              {view.phase === "caught" && <div class="sea-banner bad">SNATCH! The Christmas goblin caught the sled at {view.depthMeters} m</div>}
+              {view.phase === "escaped" && <div class="sled-banner good">🎉 Level {view.level} cleared! Get ready for the trail challenge!</div>}
+              {view.phase === "caught" && <div class="sled-banner bad">SNATCH! The Christmas goblin caught the sled at {view.distanceMeters} m</div>}
             </>
           )}
         </>
@@ -212,12 +212,12 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
   );
 }
 
-function Dive({ view, faces, craftRef }: { view: SubView; faces: SledRider[]; craftRef: RefObject<HTMLDivElement> }) {
-  const dive = view.dive!;
+function Trail({ view, faces, craftRef }: { view: SledView; faces: SledRider[]; craftRef: RefObject<HTMLDivElement> }) {
+  const trail = view.trail!;
   return (
     <>
-      <div class="dive-instructors">
-        {dive.instructors.map((i) => (
+      <div class="trail-instructors">
+        {trail.instructors.map((i) => (
           <div key={i.nickname} class={`instructor-card ${i.done ? "done" : ""}`}>
             <div class="instructor-name">📣 {i.nickname}</div>
             <div class="instructor-dots">
@@ -229,49 +229,50 @@ function Dive({ view, faces, craftRef }: { view: SubView; faces: SledRider[]; cr
           </div>
         ))}
       </div>
-      <div class="dive-sub" ref={craftRef}>
+      <div class="trail-sled" ref={craftRef}>
         <DogSled riders={faces} moving={view.phase === "chase" || view.phase === "escaped"} />
       </div>
-      <div class="dive-help">
+      <div class="trail-help">
         <b>Trail challenge!</b> Instructors: describe the symbol on your phone. Everyone else: find it on yours!
       </div>
     </>
   );
 }
 
-function SubPodium({ view, send }: { view: SubView; send: Send }) {
+function SledPodium({ view, send }: { view: SledView; send: Send }) {
   return (
     <PodiumScreen
       view={view}
       send={send}
-      class="podium sub-podium winter-podium"
+      class="podium sled-podium winter-podium"
       style={{ background: winterGradient() }}
-      heading={<h1>🛷 Caught at {view.depthMeters} m</h1>}
-      awards={SUBMARINE_PODIUM_AWARDS}
+      heading={<h1>🛷 Caught at {view.distanceMeters} m</h1>}
+      awards={SLED_PODIUM_AWARDS}
       awardValues={view.awards}
     >
-      <div class="sub-final">
-        <div class="sub-final-depth">{view.depthMeters} m</div>
-        <div class="sub-final-level">The squad reached level {view.level}</div>
+      <div class="sled-final">
+        <div class="sled-final-distance">{view.distanceMeters} m</div>
+        <div class="sled-final-level">The squad reached level {view.level}</div>
       </div>
     </PodiumScreen>
   );
 }
 
-function SubSettings() {
+function SledSettings() {
   return <span class="opt mode-hint">Everyone works together to outrun the Christmas goblin. The game ends when it catches you.</span>;
 }
 
-export function submarineCue(view: SubView): MusicCue {
+/** why: the track ids keep their `submarine-` names so hosts' custom files in data/music/ still match. */
+export function sledCue(view: SledView): MusicCue {
   if (view.phase === "podium") return { track: "submarine-results" };
-  if (view.phase === "dive") return { track: "submarine-dive" };
+  if (view.phase === "trail") return { track: "submarine-dive" };
   if (view.phase === "countdown") return { track: "submarine-lobby" };
   if (view.phase === "caught") return { track: "submarine-chase", intensity: 1 };
   return { track: "submarine-chase", intensity: Math.max(0, Math.min(1, 1 - view.gapSeconds / view.maxGap)) };
 }
 
-export const submarineLobby: LobbyModeEntry<"submarine"> = {
+export const sledLobby: LobbyModeEntry<"sled"> = {
   label: () => "🛷 Sled Squad",
-  Settings: SubSettings,
+  Settings: SledSettings,
   lobbyTrack: () => "submarine-lobby",
 };

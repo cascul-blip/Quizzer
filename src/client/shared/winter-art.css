@@ -80,7 +80,7 @@
     transform: translate(-8vw, 100vh);
   }
 }
-.winter-stage .fish-pos {
+.winter-stage .goblin-pos {
   top: auto;
   bottom: 13%;
   width: 22%;
@@ -100,7 +100,7 @@
   background-size: 800% 500%;
   background-repeat: no-repeat;
 }
-.winter-stage .sub-pos {
+.winter-stage .sled-pos {
   top: auto;
   bottom: 12%;
   left: 45%;
@@ -184,16 +184,16 @@
 .resting .sled-carriage {
   animation-play-state: paused;
 }
-.winter-stage .sub-pos.boosting .dog-sled {
+.winter-stage .sled-pos.boosting .dog-sled {
   animation: dash 0.7s ease-out;
 }
-.winter-stage .sub-pos.escaping {
+.winter-stage .sled-pos.escaping {
   animation: escape 3s ease-in forwards;
 }
-.winter-stage .sub-pos.in-mouth {
+.winter-stage .sled-pos.in-mouth {
   z-index: 2;
 }
-.winter-stage .sub-pos.eaten {
+.winter-stage .sled-pos.eaten {
   animation: sled-caught 0.5s ease-out forwards;
 }
 @keyframes sled-caught {
@@ -201,7 +201,7 @@
     transform: translateX(-2vw) rotate(-2deg);
   }
 }
-.winter-stage .dive-sub {
+.winter-stage .trail-sled {
   top: auto;
   bottom: 12%;
   left: 33%;
@@ -216,7 +216,7 @@
   background: #274b46ed;
   border: 1px solid #e4c183;
 }
-.winter-stage .dive-help {
+.winter-stage .trail-help {
   background: #284d47e8;
   color: #fff2d7;
 }
@@ -234,7 +234,7 @@
   .tree-ornament,
   .sled-carriage,
   .sled-rider,
-  .winter-stage .sub-pos {
+  .winter-stage .sled-pos {
     animation: none;
   }
 }
@@ -243,9 +243,9 @@
   border-bottom: 2px solid #ddbf80;
   color: #fff0d0;
 }
-.winter-game .depth-badge {
+.winter-game .distance-badge {
   background: #38625b;
 }
-.winter-stage .dive-sub {
+.winter-stage .trail-sled {
   transform: none;
 }

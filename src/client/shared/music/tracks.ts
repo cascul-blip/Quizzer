@@ -284,7 +284,7 @@ const JINGLE_BELLS_UP = JINGLE_BELLS.map((bar) => bar.replace(/([A-G][#b]?)(\d)/
 const JINGLE_BELLS_DOWN = JINGLE_BELLS.map((bar) => bar.replace(/([A-G][#b]?)(\d)/g, (_, n, oct) => `${n}${Number(oct) - 1}`));
 const SLED_BELLS = drum("o.x.x.x.o.x.x.x.");
 
-const submarineLobby: Track = {
+const sledLobbyTrack: Track = {
   id: "submarine-lobby",
   bpm: 100,
   bars: JINGLE_BELLS.length,
@@ -299,7 +299,7 @@ const submarineLobby: Track = {
   ],
 };
 
-const submarineChase: Track = {
+const sledChaseTrack: Track = {
   id: "submarine-chase",
   bpm: 120,
   bars: JINGLE_BELLS.length,
@@ -322,7 +322,7 @@ const submarineChase: Track = {
 };
 
 // why: Quiet piano and glockenspiel leave room for spoken symbol instructions.
-const submarineDive: Track = {
+const sledTrailTrack: Track = {
   id: "submarine-dive",
   bpm: 88,
   bars: JINGLE_BELLS.length,
@@ -335,7 +335,7 @@ const submarineDive: Track = {
   ],
 };
 
-const submarineResults: Track = {
+const sledResultsTrack: Track = {
   id: "submarine-results",
   bpm: 108,
   bars: JINGLE_BELLS.length,
@@ -2246,10 +2246,10 @@ export const TRACKS: Record<MusicTrackId, Track> = {
   "tower-christmas-medley": christmasTowerMedley,
   "tower-christmas-results": christmasTowerResults,
   "memory-christmas-play": christmasMemoryPlay,
-  "submarine-lobby": submarineLobby,
-  "submarine-chase": submarineChase,
-  "submarine-dive": submarineDive,
-  "submarine-results": submarineResults,
+  "submarine-lobby": sledLobbyTrack,
+  "submarine-chase": sledChaseTrack,
+  "submarine-dive": sledTrailTrack,
+  "submarine-results": sledResultsTrack,
   "fight-lobby": fightLobby,
   "fight-play": fightPlay,
   "fight-results": fightResults,

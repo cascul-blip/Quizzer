@@ -19,13 +19,13 @@ import type { RacerGame } from "./racer.ts";
 import type { ResultsSheet } from "./results.ts";
 import type { RobotGame } from "./robot.ts";
 import type { SiegeGame } from "./siege.ts";
-import type { SubGame } from "./submarine.ts";
+import type { SledGame } from "./sled.ts";
 import type { TowerGame } from "./tower.ts";
 
 export interface ModeGame {
   classic: ClassicGame;
   tower: TowerGame;
-  submarine: SubGame;
+  sled: SledGame;
   fight: FightGame;
   robot: RobotGame;
   land: LandGame;

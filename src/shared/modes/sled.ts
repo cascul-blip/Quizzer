@@ -3,57 +3,57 @@ import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestion
 import type { ModeProtocol, NoSettings } from "../shared-mode-entry.ts";
 import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 
-export type SubPhase = "countdown" | "chase" | "escaped" | "dive" | "caught" | "podium";
+export type SledPhase = "countdown" | "chase" | "escaped" | "trail" | "caught" | "podium";
 export const CORRECT_PER_BOOST = 4;
 
-const SUB_AWARDS = { topBooster: "Top booster", sharpestEyes: "Sharpest eyes", mostCorrect: MOST_CORRECT_LABEL } as const;
+const SLED_AWARDS = { topBooster: "Top booster", sharpestEyes: "Sharpest eyes", mostCorrect: MOST_CORRECT_LABEL } as const;
 
-export const SUBMARINE_PODIUM_AWARDS = podiumAwards(SUB_AWARDS, {
+export const SLED_PODIUM_AWARDS = podiumAwards(SLED_AWARDS, {
   topBooster: { icon: "⚡", unit: "boosts" },
   sharpestEyes: { icon: "👀", unit: "symbols found" },
   mostCorrect: { icon: "🎯", unit: "correct" },
 });
 
-export type SubAwardKey = keyof typeof SUB_AWARDS;
-export type SubAwards = Record<SubAwardKey, SubAward | null>;
+export type SledAwardKey = keyof typeof SLED_AWARDS;
+export type SledAwards = Record<SledAwardKey, SubAward | null>;
 
-export interface HostSubState {
-  kind: "submarine";
-  phase: SubPhase;
+export interface HostSledState {
+  kind: "sled";
+  phase: SledPhase;
   quiz: { id: string; title: string; questionCount: number };
   level: number;
-  depthMeters: number;
+  distanceMeters: number;
   phaseRemainingMs: number;
-  /** why: The projector extrapolates from this send-time gap, measured in seconds of fish travel. */
+  /** why: The projector extrapolates from this send-time gap, measured in seconds of goblin travel. */
   gapSeconds: number;
-  /** why: Wire speed is the number of gap seconds the fish close per real second, so the projector can extrapolate between views. */
+  /** why: Wire speed is the number of gap seconds the goblin closes per real second, so the projector can extrapolate between views. */
   speed: number;
   maxGap: number;
   boosts: number;
   required: number;
   lastBoost: { seq: number; nickname: string; avatar: AvatarChoice } | null;
-  dive: {
+  trail: {
     instructors: { nickname: string; index: number; total: number; found: number; groupSize: number; done: boolean }[];
   } | null;
   players: { id: string; nickname: string; avatar: AvatarChoice; connected: boolean; state: "question" | "boost" | "waiting" }[];
   playerCount: number;
-  awards: SubAwards | null;
+  awards: SledAwards | null;
   errors: QuestionError[] | null;
 }
 
-export interface PlayerSubView {
-  kind: "submarine";
-  phase: SubPhase;
+export interface PlayerSledView {
+  kind: "sled";
+  phase: SledPhase;
   title: string;
   level: number;
-  depth: number;
+  distance: number;
   phaseRemainingMs: number;
-  me: { id: string; nickname: string; avatar: AvatarChoice; correct: number; boosts: number; diveHits: number };
+  me: { id: string; nickname: string; avatar: AvatarChoice; correct: number; boosts: number; trailHits: number };
   state: "question" | "boost" | "waiting";
   towardBoost: number;
   question: StreamQuestionView | null;
   feedback: StreamFeedbackView | null;
-  dive:
+  trail:
     | {
         role: "instructor";
         symbol: string;
@@ -65,7 +65,7 @@ export interface PlayerSubView {
         symbolDurationMs: number;
       }
     | {
-        role: "diver";
+        role: "seeker";
         grid: string[];
         index: number;
         total: number;
@@ -77,15 +77,15 @@ export interface PlayerSubView {
       }
     | { role: "waiting" }
     | null;
-  result: { depth: number; level: number; awards: string[] } | null;
+  result: { distance: number; level: number; awards: string[] } | null;
 }
 
-export type SubMsg = StreamAnswerMsg<"sub"> | { type: "sub.boost" } | { type: "sub.tap"; symbol: string };
+export type SledMsg = StreamAnswerMsg<"sled"> | { type: "sled.boost" } | { type: "sled.tap"; symbol: string };
 
-export const submarineShared = sharedModeEntry<ModeProtocol<SubMsg, NoSettings, HostSubState, PlayerSubView>>()({
+export const sledShared = sharedModeEntry<ModeProtocol<SledMsg, NoSettings, HostSledState, PlayerSledView>>()({
   name: "Sled Squad",
   flags: { paced: false, protect: true },
   lobbyBanner: false,
-  msgTypes: ["sub.answer", "sub.boost", "sub.tap"],
-  awards: SUB_AWARDS,
+  msgTypes: ["sled.answer", "sled.boost", "sled.tap"],
+  awards: SLED_AWARDS,
 });

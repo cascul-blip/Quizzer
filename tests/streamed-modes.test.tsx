@@ -12,8 +12,8 @@ const realSounds = { ...(await import("../src/client/shared/sounds.ts")) };
 mock.module("../src/client/shared/sounds.ts", () => ({ ...realSounds, play: (sfx: string) => void played.push(sfx) }));
 const { HOST_MODES } = await import("../src/client/host/modes.tsx");
 
-type Streamed = "land" | "tower" | "gift" | "cup" | "robot" | "siege" | "submarine" | "fight";
-const STREAMED: Streamed[] = ["land", "tower", "gift", "cup", "robot", "siege", "submarine", "fight"];
+type Streamed = "land" | "tower" | "gift" | "cup" | "robot" | "siege" | "sled" | "fight";
+const STREAMED: Streamed[] = ["land", "tower", "gift", "cup", "robot", "siege", "sled", "fight"];
 const CLOCK_PHASE: Partial<Record<Streamed, string>> = { land: "playing", tower: "playing", gift: "playing", cup: "quiz" };
 const PLAY_PHASE: Record<Streamed, string> = {
   land: "playing",
@@ -22,7 +22,7 @@ const PLAY_PHASE: Record<Streamed, string> = {
   cup: "quiz",
   robot: "quiz",
   siege: "build",
-  submarine: "chase",
+  sled: "chase",
   fight: "playing",
 };
 
@@ -115,7 +115,7 @@ describe("Streamed host modes on the stage", () => {
   });
 
   test("Sled Squad restarts the countdown each level and sounds the fanfare on escaping", () => {
-    const show = stage(views.get("submarine")!);
+    const show = stage(views.get("sled")!);
     show({ phase: "countdown", level: 1, phaseRemainingMs: 2_000 });
     show({ phase: "countdown", level: 2, phaseRemainingMs: 5_000 });
     expect(root.querySelector(".countdown-num")?.textContent).toBe("5");

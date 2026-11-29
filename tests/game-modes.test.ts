@@ -21,7 +21,7 @@ const THEMED_MODES = ["tower", "fight", "land", "racer", "cup", "siege", "duel"]
 const CHANGED: { [M in GameMode]: ModeSettingsInput[M] } = {
   classic: {},
   tower: { teams: 3, minutes: 7, monster: false, theme: "classic" },
-  submarine: {},
+  sled: {},
   fight: { hill: "high", theme: "classic" },
   robot: {},
   land: { teams: 3, minutes: 7, theme: "classic" },
@@ -36,7 +36,7 @@ const CHANGED: { [M in GameMode]: ModeSettingsInput[M] } = {
 const TEAM_COUNTS_WITH_CHANGED_SETTINGS: { [M in GameMode]: number | null } = {
   classic: null,
   tower: 3,
-  submarine: null,
+  sled: null,
   fight: 2,
   robot: null,
   land: 3,
@@ -52,12 +52,12 @@ const PACED = new Set<GameMode>(["classic", "racer", "duel", "memory"]);
 
 const MODES_WITH_LOBBY_BANNER = new Set<GameMode>(["siege"]);
 
-const MODES_WITH_PROTECT_FROM_ABUSE = new Set<GameMode>(["tower", "submarine", "fight", "robot", "cup", "siege", "gift"]);
+const MODES_WITH_PROTECT_FROM_ABUSE = new Set<GameMode>(["tower", "sled", "fight", "robot", "cup", "siege", "gift"]);
 
 const PHONE_MSG: { [M in GameMode]: ModeMsg<M> } = {
   classic: { type: "answer", qIndex: 0, option: 0 },
   tower: { type: "tower.drop", zone: 2 },
-  submarine: { type: "sub.boost" },
+  sled: { type: "sled.boost" },
   fight: { type: "fight.choose", action: "attack" },
   robot: { type: "robot.move", dir: "up" },
   land: { type: "land.done" },
@@ -354,13 +354,13 @@ describe("Game modes", () => {
   });
 });
 
-const STREAMED_MODES = ["tower", "gift", "submarine", "fight", "robot", "land", "cup", "siege"] as const satisfies readonly GameMode[];
+const STREAMED_MODES = ["tower", "gift", "sled", "fight", "robot", "land", "cup", "siege"] as const satisfies readonly GameMode[];
 type StreamedMode = (typeof STREAMED_MODES)[number];
 
 const VISIBLE_COUNTDOWN_DURATION_MS: { [M in StreamedMode]: number | null } = {
   tower: null,
   gift: null,
-  submarine: null,
+  sled: null,
   fight: null,
   robot: 3_000,
   land: null,
@@ -371,7 +371,7 @@ const VISIBLE_COUNTDOWN_DURATION_MS: { [M in StreamedMode]: number | null } = {
 const REMAINING_FIELD: { [M in StreamedMode]: "remainingMs" | "phaseRemainingMs" } = {
   tower: "remainingMs",
   gift: "remainingMs",
-  submarine: "phaseRemainingMs",
+  sled: "phaseRemainingMs",
   fight: "phaseRemainingMs",
   robot: "phaseRemainingMs",
   land: "remainingMs",
@@ -382,7 +382,7 @@ const REMAINING_FIELD: { [M in StreamedMode]: "remainingMs" | "phaseRemainingMs"
 const PODIUM_JOIN_ERROR: { [M in StreamedMode]: string } = {
   tower: "This game has finished",
   gift: "This game has finished accepting players",
-  submarine: "This game has finished",
+  sled: "This game has finished",
   fight: "This game has finished",
   robot: "This game has finished",
   land: "This game has finished",

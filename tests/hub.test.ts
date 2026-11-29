@@ -9,7 +9,7 @@ import { entryOf, MODES } from "../src/server/game/modes.ts";
 import { RacerGame } from "../src/server/game/racer.ts";
 import { COUNTDOWN_MS as ROBOT_COUNTDOWN_MS } from "../src/server/game/robot.ts";
 import type { SiegeGame } from "../src/server/game/siege.ts";
-import { BOOST_MIN_HOLD_MS, COUNTDOWN_MS as SUB_COUNTDOWN_MS } from "../src/server/game/submarine.ts";
+import { BOOST_MIN_HOLD_MS, COUNTDOWN_MS as SLED_COUNTDOWN_MS } from "../src/server/game/sled.ts";
 import { COUNTDOWN_MS, DROP_COOLDOWN_MS, FEEDBACK_MS } from "../src/server/game/tower.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub } from "../src/server/ws.ts";
@@ -267,10 +267,10 @@ describe("Game mode: Tallest Tower", () => {
   });
 });
 
-describe("Game mode: Submarine Squad", () => {
+describe("Game mode: Sled Squad", () => {
   test("lobby → chase → answer → boost → host sees it → end → results", async () => {
     const quiz = await store.create({
-      title: "Sub E2E",
+      title: "Sled E2E",
       questions: [1, 2].map((n) => ({ type: "multiple_choice", text: `Q${n}`, options: ["right", "wrong"], correct: [0] })),
     });
     const host = new HubSocket(hub, { admin: true });
@@ -278,8 +278,8 @@ describe("Game mode: Submarine Squad", () => {
     await host.hostState((v) => v.kind === "idle");
     host.sendMsg({ type: "host.open", quizId: quiz.id });
     await host.hostState((v) => v.kind === "lobby");
-    host.sendMsg({ type: "host.setMode", mode: "submarine" });
-    await host.hostState((v) => v.kind === "lobby" && v.mode === "submarine");
+    host.sendMsg({ type: "host.setMode", mode: "sled" });
+    await host.hostState((v) => v.kind === "lobby" && v.mode === "sled");
 
     const players = ["Sam", "Kim"].map(() => new HubSocket(hub));
     for (const [i, p] of players.entries()) {
@@ -288,36 +288,36 @@ describe("Game mode: Submarine Squad", () => {
       await p.waitFor((m) => m.type === "joined");
     }
     host.sendMsg({ type: "host.start", pacing: "manual" });
-    await host.hostState((v) => v.kind === "submarine" && v.phase === "countdown");
-    clock.advance(SUB_COUNTDOWN_MS);
+    await host.hostState((v) => v.kind === "sled" && v.phase === "countdown");
+    clock.advance(SLED_COUNTDOWN_MS);
     hub.broadcast();
-    const chase = await host.hostState((v) => v.kind === "submarine" && v.phase === "chase");
-    expect(chase.view.kind === "submarine" && chase.view.required).toBe(5);
+    const chase = await host.hostState((v) => v.kind === "sled" && v.phase === "chase");
+    expect(chase.view.kind === "sled" && chase.view.required).toBe(5);
 
     const sam = players[0]!;
     let answered: PlayerStateMsg | undefined;
     for (let i = 0; i < 4; i++) {
-      const st = await sam.playerState((v) => v.kind === "submarine" && !!v.question && !v.feedback);
-      const q = st.view.kind === "submarine" ? st.view.question! : null;
-      sam.sendMsg({ type: "sub.answer", seq: q!.seq, option: 0 });
-      answered = await sam.playerState((v) => v.kind === "submarine" && v.question?.seq !== q!.seq);
+      const st = await sam.playerState((v) => v.kind === "sled" && !!v.question && !v.feedback);
+      const q = st.view.kind === "sled" ? st.view.question! : null;
+      sam.sendMsg({ type: "sled.answer", seq: q!.seq, option: 0 });
+      answered = await sam.playerState((v) => v.kind === "sled" && v.question?.seq !== q!.seq);
       clock.advance(FEEDBACK_MS);
       hub.broadcast();
     }
-    expect(answered!.view.kind === "submarine" && answered!.view.state).toBe("boost");
+    expect(answered!.view.kind === "sled" && answered!.view.state).toBe("boost");
     clock.advance(BOOST_MIN_HOLD_MS);
-    sam.sendMsg({ type: "sub.boost" });
+    sam.sendMsg({ type: "sled.boost" });
     pastThrottle(clock);
-    const boosted = await host.hostState((v) => v.kind === "submarine" && v.boosts === 1);
-    expect(boosted.view.kind === "submarine" && boosted.view.lastBoost?.nickname).toBe("Sam");
+    const boosted = await host.hostState((v) => v.kind === "sled" && v.boosts === 1);
+    expect(boosted.view.kind === "sled" && boosted.view.lastBoost?.nickname).toBe("Sam");
     // why: the boost carries the avatar so the projector can show who boosted.
-    if (boosted.view.kind === "submarine") {
+    if (boosted.view.kind === "sled") {
       const samAvatar = boosted.view.players.find((p) => p.nickname === "Sam")!.avatar;
       expect(boosted.view.lastBoost?.avatar).toEqual(samAvatar);
     }
 
     host.sendMsg({ type: "host.end" });
-    await host.hostState((v) => v.kind === "submarine" && v.phase === "podium");
+    await host.hostState((v) => v.kind === "sled" && v.phase === "podium");
     const csv = resultsCsv();
     expect(csv).toContain("Nickname,Correct,Wrong,Boosts");
     expect(csv).toContain("Sam,4,0,1,");

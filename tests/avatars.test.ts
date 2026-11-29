@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { ACCESSORY_ART, AVATAR_ART } from "../src/client/shared/avatar-art.tsx";
 import { GameError } from "../src/server/game/classic.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
-import { SubGame } from "../src/server/game/submarine.ts";
+import { SledGame } from "../src/server/game/sled.ts";
 import { TowerGame } from "../src/server/game/tower.ts";
 import type { AccessoryId, AvatarId } from "../src/shared/avatars.ts";
 import { ACCESSORIES, AVATAR_SET, AVATARS, cleanAvatar, OFFERED_ACCESSORIES, OFFERED_AVATARS, randomAvatar } from "../src/shared/avatars.ts";
@@ -84,10 +84,10 @@ describe("in the lobby", () => {
     expect(() => game.setAvatar(p.id, A1, "none")).toThrow(/already started/);
   });
 
-  test("the avatar carries over into Tallest Tower and Submarine Squad", () => {
+  test("the avatar carries over into Tallest Tower and Sled Squad", () => {
     for (const make of [
       (g: Lobby) => TowerGame.fromLobby(g.handoffFacts("tower"), { clock: new FakeClock() }),
-      (g: Lobby) => SubGame.fromLobby(g.handoffFacts("submarine"), { clock: new FakeClock() }),
+      (g: Lobby) => SledGame.fromLobby(g.handoffFacts("sled"), { clock: new FakeClock() }),
     ]) {
       const lobby = new Lobby(sampleQuiz());
       const p = lobby.join("A");

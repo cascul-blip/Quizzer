@@ -14,7 +14,7 @@ describe("Shared mode entries", () => {
     expect(modeOfMsg("answer")).toBe("classic");
     expect(modeOfMsg("setAvatar")).toBe("classic");
     expect(modeOfMsg("tower.drop")).toBe("tower");
-    expect(modeOfMsg("sub.tap")).toBe("submarine");
+    expect(modeOfMsg("sled.tap")).toBe("sled");
     expect(modeOfMsg("racer.lever")).toBe("racer");
     expect(modeOfMsg("siege.map")).toBe("siege");
     expect(modeOfMsg("duel.answer")).toBe("duel");

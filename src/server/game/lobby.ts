@@ -233,7 +233,7 @@ function initialSettings(given: InitialSettings = {}): ModeSettingsMap {
   return {
     classic: read("classic"),
     tower: read("tower"),
-    submarine: read("submarine"),
+    sled: read("sled"),
     fight: read("fight"),
     robot: read("robot"),
     land: read("land"),

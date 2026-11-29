@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { CHRISTMAS_GLYPHS, GLYPH_FAMILIES, glyphId, parseGlyph, variantsOf } from "../src/shared/glyphs.ts";
 
-describe("Christmas dive pictures", () => {
+describe("Christmas trail pictures", () => {
   test("catalog has enough distinct targets for all four instructors", () => {
     const ids = CHRISTMAS_GLYPHS.map(glyphId);
     expect(ids).toHaveLength(24);

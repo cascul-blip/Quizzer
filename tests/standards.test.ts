@@ -291,7 +291,7 @@ const KNOWN_CYCLES = [
   "src/server/game/mode-entry.ts -> src/server/game/racer.ts -> src/server/game/mode-entry.ts",
   "src/server/game/mode-entry.ts -> src/server/game/robot.ts -> src/server/game/mode-entry.ts",
   "src/server/game/mode-entry.ts -> src/server/game/siege.ts -> src/server/game/mode-entry.ts",
-  "src/server/game/mode-entry.ts -> src/server/game/submarine.ts -> src/server/game/mode-entry.ts",
+  "src/server/game/mode-entry.ts -> src/server/game/sled.ts -> src/server/game/mode-entry.ts",
   "src/server/game/mode-entry.ts -> src/server/game/tower.ts -> src/server/game/mode-entry.ts",
 ];
 

@@ -8,7 +8,7 @@ Issues and docs name a mode by its plain name; the code uses its key (`src/serve
 | --- | --- | --- |
 | Classic | `classic` | |
 | Tallest Tower | `tower` | |
-| Sled Squad | `submarine` | |
+| Sled Squad | `sled` | |
 | Tower Fight | `fight` | |
 | Robot Attack | `robot` | [Robot Attack](../modes/Robot%20Attack.md) |
 | Land Grab | `land` | [Land Grab](../modes/Land%20Grab.md) |

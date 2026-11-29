@@ -13,7 +13,7 @@ import { MemoryPlayer } from "./memory.tsx";
 import { RacerPlayer } from "./racer.tsx";
 import { RobotPlayer } from "./robot.tsx";
 import { SiegePlayer, siegeBanner } from "./siege.tsx";
-import { SubmarinePlayer } from "./submarine.tsx";
+import { SledPlayer } from "./sled.tsx";
 import { TowerPlayer } from "./tower.tsx";
 
 type ScreenProps<M extends GameMode> = { view: PhoneModeView<M>; send: Send };
@@ -30,7 +30,7 @@ export interface PlayerModeEntry<M extends GameMode> {
 export const PLAYER_MODES: { [M in GameMode]: PlayerModeEntry<M> } = {
   classic: { Screen: ClassicPlayer, banner: null },
   tower: { Screen: TowerPlayer, banner: null },
-  submarine: { Screen: SubmarinePlayer, banner: null },
+  sled: { Screen: SledPlayer, banner: null },
   fight: { Screen: FightPlayer, banner: null },
   robot: { Screen: RobotPlayer, banner: null },
   land: { Screen: LandPlayer, banner: null },
