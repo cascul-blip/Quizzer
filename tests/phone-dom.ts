@@ -15,6 +15,7 @@ export function usePhoneDom() {
     confirm: () => false,
     navigator: window.navigator,
     ResizeObserver: window.ResizeObserver,
+    matchMedia: window.matchMedia.bind(window),
     requestAnimationFrame: window.requestAnimationFrame.bind(window),
     cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
   };
