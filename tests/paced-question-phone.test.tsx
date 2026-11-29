@@ -6,6 +6,7 @@ import { PhoneModeScreen } from "../src/client/player/modes.tsx";
 import { PacedQuestionAnswering, PacedQuestionAnswerReveal, PacedQuestionFeedback, PacedQuestionIntro } from "../src/client/player/paced-question.tsx";
 import type { QuestionView } from "../src/shared/mode-views.ts";
 import type { ClassicView } from "../src/shared/modes/classic.ts";
+import type { DuelArenaResult, DuelistResult, DuelPlayerRef, PlayerDuelView } from "../src/shared/modes/duel.ts";
 import type { ClientMsg } from "../src/shared/protocol.ts";
 import { usePhoneDom } from "./phone-dom.ts";
 
@@ -308,4 +309,224 @@ test("Classic sends its paced answer message and shows its score and streak thro
   expect(dom.root.querySelector(".points")?.textContent).toBe("+1,000");
   expect(dom.root.querySelector(".standing")?.textContent).toBe("3,000 points · 1st of 4");
   expect(dom.root.querySelector(".streak-note")?.textContent).toContain("5 in a row!");
+});
+
+const duelMe: DuelPlayerRef = { id: "wyatt", nickname: "Wyatt", avatar: { avatar: "fox", accessory: "none" } };
+const duelRival: DuelPlayerRef = { id: "doc", nickname: "Doc", avatar: { avatar: "cat", accessory: "none" } };
+
+function duelView(overrides: Partial<PlayerDuelView> = {}): PlayerDuelView {
+  return {
+    kind: "duel",
+    theme: "classic",
+    phase: "open",
+    title: "Showdown Quiz",
+    me: { ...duelMe, arena: 2, rank: 2, points: 3, wins: 2, losses: 1, draws: 0, reign: 0 },
+    playerCount: 4,
+    round: 1,
+    rounds: 10,
+    question,
+    phaseRemainingMs: 15_000,
+    phaseDurationMs: 15_000,
+    arena: 2,
+    arenaCount: 3,
+    opponents: [duelRival],
+    ...unanswered,
+    reveal: null,
+    myDuel: null,
+    result: null,
+    ...overrides,
+  };
+}
+
+function duelResult(meOutcome: DuelistResult["outcome"], nextArena: number, points: number, draw = false): DuelArenaResult {
+  const rivalOutcome: DuelistResult["outcome"] = meOutcome === "win" ? "lose" : meOutcome === "lose" ? "win" : "stay";
+  return {
+    arena: 2,
+    draw,
+    duelists: [
+      { ...duelMe, correct: meOutcome === "win", answerDurationMs: 1_200, outcome: meOutcome, points, nextArena },
+      { ...duelRival, correct: rivalOutcome === "win", answerDurationMs: 2_000, outcome: rivalOutcome, points: rivalOutcome === "win" ? 2 : 0, nextArena: 2 },
+    ],
+  };
+}
+
+describe("Showdown on the phone", () => {
+  test("applies the long class over 140 visible characters and sends duel.answer with vibration on choice, text and Pin submission", () => {
+    const send = mock((_message: ClientMsg) => {});
+    show(<PhoneModeScreen view={duelView({ question: { ...question, text: "a".repeat(140) } })} send={send} resumeVersion={0} />);
+    expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(false);
+
+    show(<PhoneModeScreen view={duelView({ question: { ...question, text: "a".repeat(141) } })} send={send} resumeVersion={0} />);
+    expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(true);
+
+    click(".answer:last-child");
+    expect(send.mock.calls).toEqual([[{ type: "duel.answer", index: 2, option: 1 }]]);
+    expect(dom.vibrate.mock.calls).toEqual([[30]]);
+
+    const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: [] };
+    show(<PhoneModeScreen view={duelView({ question: textQuestion })} send={send} resumeVersion={0} />);
+    const input = dom.root.querySelector("input")!;
+    act(() => {
+      input.value = "  holly  ";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(send.mock.calls[1]).toEqual([{ type: "duel.answer", index: 3, option: 0, text: "holly" }]);
+    expect(dom.vibrate.mock.calls).toEqual([[30], [30]]);
+
+    show(<PhoneModeScreen view={duelView({ question: { ...pinQuestion, index: 4 } })} send={send} resumeVersion={0} />);
+    click('[aria-label="Spot Two"]');
+    click(".pin-submit");
+    expect(send.mock.calls[2]).toEqual([{ type: "duel.answer", index: 4, option: 1 }]);
+    expect(dom.vibrate.mock.calls).toEqual([[30], [30], [30]]);
+  });
+
+  test("shows Showdown's themed locked-in screen for classic and Christmas themes", () => {
+    const send = mock((_message: ClientMsg) => {});
+    show(<PhoneModeScreen view={duelView({ myChoice: 1 })} send={send} resumeVersion={0} />);
+    expect(dom.root.querySelector("main.center.duel-locked")).not.toBeNull();
+    expect(dom.root.querySelector("h1")?.textContent).toBe("Locked in");
+    expect(dom.root.querySelector("p.duel-ask")?.textContent).toBe("Hand on your holster…");
+
+    show(<PhoneModeScreen view={duelView({ theme: "christmas", myChoice: 1 })} send={send} resumeVersion={0} />);
+    expect(dom.root.querySelector("main.center.duel-locked")).not.toBeNull();
+    expect(dom.root.querySelector("h1")?.textContent).toBe("Locked in");
+    expect(dom.root.querySelector("p.duel-ask")?.textContent).toBe("Snowball ready…");
+  });
+
+  test("shows verdict, answer duration, duel line, reveal vibration on round change and wrong-only choice reveal", () => {
+    const send = mock((_message: ClientMsg) => {});
+    show(
+      <PhoneModeScreen
+        view={duelView({
+          phase: "reveal",
+          round: 1,
+          reveal: { choice: 1, correct: [1], wasCorrect: true, answerDurationMs: 1_200 },
+          myDuel: duelResult("win", 1, 2),
+        })}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector("h1")?.textContent).toBe("Correct!");
+    expect(dom.root.querySelector(".points")?.textContent).toBe("1.2 s");
+    expect(dom.root.querySelector(".duel-line.up")?.textContent).toContain("You drew first! +2 pts ⬆ High Noon");
+    expect(dom.vibrate.mock.calls).toEqual([[[40, 40, 80]]]);
+    expect(dom.root.querySelector(".reveal-list")).toBeNull();
+    expect(dom.root.querySelector(".pin-result")).toBeNull();
+    expect(dom.root.querySelector(".duel-typed")).toBeNull();
+
+    show(
+      <PhoneModeScreen
+        view={duelView({
+          phase: "reveal",
+          round: 2,
+          reveal: { choice: 0, correct: [1], wasCorrect: false, answerDurationMs: 3_400 },
+          myDuel: duelResult("lose", 3, 0),
+        })}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector("h1")?.textContent).toBe("Wrong");
+    expect(dom.root.querySelector(".points")?.textContent).toBe("3.4 s");
+    expect(dom.root.querySelector(".duel-line.down")?.textContent).toContain("Too slow, partner.");
+    expect(dom.vibrate.mock.calls).toEqual([[[40, 40, 80]], [120]]);
+    const wrongChoiceItems = Array.from(dom.root.querySelectorAll(".reveal-list .reveal-item"));
+    expect(wrongChoiceItems).toHaveLength(1);
+    expect(wrongChoiceItems[0]?.textContent).toContain("Two");
+    expect(wrongChoiceItems[0]?.textContent).toContain("✓ Answer");
+    expect(wrongChoiceItems[0]?.textContent).not.toContain("Your pick");
+
+    show(
+      <PhoneModeScreen
+        view={duelView({
+          phase: "reveal",
+          round: 3,
+          reveal: { choice: null, correct: [0, 1], wasCorrect: false, answerDurationMs: null },
+          myDuel: duelResult("stay", 2, 0, true),
+        })}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector("h1")?.textContent).toBe("No answer");
+    expect(dom.root.querySelector(".points")).toBeNull();
+    expect(dom.root.querySelector(".duel-line")?.textContent).toBe("Draw — you hold your ground");
+    expect(dom.vibrate.mock.calls).toEqual([[[40, 40, 80]], [120], [30]]);
+    expect(dom.root.querySelectorAll(".reveal-list .reveal-item")).toHaveLength(2);
+    expect(dom.root.querySelector(".reveal-list .reveal-item")?.textContent).toContain("✓ Correct");
+  });
+
+  test("shows centered typed text and Pin question spots only when wrong on reveal", () => {
+    const send = mock((_message: ClientMsg) => {});
+    const textQuestion: QuestionView = { ...question, type: "text", options: ["Two"] };
+    show(
+      <PhoneModeScreen
+        view={duelView({
+          phase: "reveal",
+          round: 1,
+          question: textQuestion,
+          myText: "one",
+          reveal: { choice: null, correct: [0], wasCorrect: false, answerDurationMs: 2_500 },
+          myDuel: duelResult("lose", 3, 0),
+        })}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector("p.muted.duel-typed")?.textContent).toBe("You typed: one");
+    expect(dom.root.querySelector(".reveal-list .reveal-item")?.textContent).toContain("Two");
+
+    show(
+      <PhoneModeScreen
+        view={duelView({
+          phase: "reveal",
+          round: 2,
+          question: textQuestion,
+          myText: "two",
+          reveal: { choice: null, correct: [0], wasCorrect: true, answerDurationMs: 1_800 },
+          myDuel: duelResult("win", 1, 2),
+        })}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector(".duel-typed")).toBeNull();
+    expect(dom.root.querySelector(".reveal-list")).toBeNull();
+
+    show(
+      <PhoneModeScreen
+        view={duelView({
+          phase: "reveal",
+          round: 3,
+          question: pinQuestion,
+          reveal: { choice: 0, correct: [1], wasCorrect: false, answerDurationMs: 2_100 },
+          myDuel: duelResult("lose", 3, 0),
+        })}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector(".pin-result .pin-board")).not.toBeNull();
+    expect(dom.root.querySelector(".has-pin.is-wrong")?.getAttribute("aria-label")).toBe("Spot One");
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot Two");
+
+    show(
+      <PhoneModeScreen
+        view={duelView({
+          phase: "reveal",
+          round: 4,
+          question: pinQuestion,
+          reveal: { choice: 1, correct: [1], wasCorrect: true, answerDurationMs: 1_100 },
+          myDuel: duelResult("win", 1, 2),
+        })}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector(".pin-result")).toBeNull();
+  });
 });

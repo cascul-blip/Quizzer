@@ -5,7 +5,7 @@ import { act } from "preact/test-utils";
 
 export function usePhoneDom() {
   const window = new Window();
-  const vibrate = mock((_ms: number) => true);
+  const vibrate = mock((_pattern: number | number[]) => true);
   const globals = {
     window,
     document: window.document,
