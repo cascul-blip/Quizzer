@@ -707,6 +707,28 @@ describe("Paced question through the projector mode entries", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ["Classic", classic],
+    ["Memory Game", memory],
+  ] as const)("%s skips on S during intro and open", (_name, view) => {
+    const Stage = stageOf(view);
+    const send = mock((_message: HostMsg) => {});
+    for (const [phase, shortcut] of [
+      ["intro", "s"],
+      ["open", "S"],
+    ] as const) {
+      show(<Stage view={{ ...view, phase, answerCounts: null, correct: null }} send={send} enteredFromLobby={false} />);
+      const volume = dom.root.querySelector<HTMLInputElement>('[aria-label="Music volume"]')!;
+      volume.focus();
+      expect(key(shortcut, volume)).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+      volume.blur();
+      expect(key(shortcut)).toBe(false);
+      expect(send.mock.calls).toEqual([[{ type: "host.skip" }]]);
+      send.mockClear();
+    }
+  });
+
   test("Classic keeps the final-results route and existing keyboard guard", () => {
     const send = mock((_message: HostMsg) => {});
     const view = classic;
@@ -720,7 +742,9 @@ describe("Paced question through the projector mode entries", () => {
     expect(next.textContent).toBe("Final results →");
     act(() => next.click());
     expect(key("ArrowRight", next)).toBe(true);
-    key("S");
+    expect(key("S")).toBe(false);
+    show(<Stage view={{ ...view, phase: "leaderboard" }} send={send} enteredFromLobby={false} />);
+    expect(key("S")).toBe(false);
     show(<Stage view={{ ...view, phase: "podium" }} send={send} enteredFromLobby={false} />);
     expect(topbarPills()).toEqual(["👥 1 / 2"]);
     expect(dom.root.querySelector("header .pacing-toggle")).toBeNull();
@@ -728,6 +752,7 @@ describe("Paced question through the projector mode entries", () => {
     expectScreenControls();
     expect(key(" ")).toBe(true);
     expect(key("ArrowRight")).toBe(true);
+    expect(key("S")).toBe(false);
     expect(send.mock.calls).toEqual([[{ type: "host.next" }], [{ type: "host.next" }]]);
   });
 
@@ -748,9 +773,11 @@ describe("Paced question through the projector mode entries", () => {
     expect(key(" ", next)).toBe(false);
     expect(key("ArrowRight", next)).toBe(false);
     expect(key("ArrowRight")).toBe(true);
+    expect(key("S")).toBe(false);
     show(<Stage view={{ ...view, phase: "turn", question: null, revealTurnsNext: false }} send={send} enteredFromLobby={false} />);
     expect(key(" ")).toBe(false);
     expect(key("ArrowRight")).toBe(false);
+    expect(key("S")).toBe(false);
     expect(topbarPills()).toEqual(["👥 1"]);
     expect(dom.root.querySelector("header .pacing-toggle")).not.toBeNull();
     expect(headerButton("End game")).toBeDefined();
@@ -763,6 +790,7 @@ describe("Paced question through the projector mode entries", () => {
     expectScreenControls();
     expect(key(" ")).toBe(false);
     expect(key("ArrowRight")).toBe(false);
+    expect(key("S")).toBe(false);
     expect(send.mock.calls).toEqual([[{ type: "host.next" }], [{ type: "host.next" }]]);
   });
 });

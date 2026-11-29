@@ -11,6 +11,7 @@ export function usePhoneDom() {
     document: window.document,
     Event: window.Event,
     HTMLElement: window.HTMLElement,
+    Image: window.Image,
     KeyboardEvent: window.KeyboardEvent,
     confirm: () => false,
     navigator: window.navigator,
