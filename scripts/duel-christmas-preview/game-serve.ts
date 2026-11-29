@@ -27,7 +27,7 @@ for (const [i, p] of [...game.players.values()].entries()) {
   game.answer(p.id, game.qIndex, i % 2 === 0 ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i)));
 }
 capture("reveal");
-game.end();
+game.session.end();
 capture("podium");
 const outdir = "/tmp/quizzer-snowball-game-preview";
 const build = await Bun.build({

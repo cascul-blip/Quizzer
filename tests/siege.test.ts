@@ -660,7 +660,7 @@ describe("waves", () => {
     clock.advance(SIEGE_TICK_MS);
     expect(game.phase).toBe("build");
     expect(game.wave).toBe(2);
-    game.setConnected(players[0]!.id, false);
+    game.session.setConnected(players[0]!.id, false);
     clock.advance(SIEGE_BREAK_MS);
     expect(game.phase).toBe("wave");
     const log2 = game.waveLog[1]!;
@@ -723,14 +723,14 @@ describe("endings", () => {
     const { game, clock, finished } = quietWave();
     game.battlefield.hearts = 6;
     game.battlefield.spawn("goblin", 0);
-    game.end();
+    game.session.end();
     expect(game.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.result().outcome).toBe("ended");
     expect(game.result().headline).toBe("Ended on wave 1 with 6 hearts left.");
     clock.advance(10_000);
     expect(game.phase).toBe("podium");
-    game.end();
+    game.session.end();
     expect(finished()).toBe(1);
   });
 
@@ -773,7 +773,7 @@ describe("endings", () => {
     const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded(), record });
     game.start();
     clock.advance(SIEGE_COUNTDOWN_MS + SIEGE_OPENING_MS);
-    game.end();
+    game.session.end();
     expect(game.result().newRecord).toBe(false);
     expect(game.result().record).toEqual(record);
   });
@@ -795,10 +795,10 @@ describe("players", () => {
     answer(game, clock, ana, true);
     game.setMap(ana.id, true);
     expect(game.playerView(ana.id)!.map).not.toBeNull();
-    game.setConnected(ana.id, false);
+    game.session.setConnected(ana.id, false);
     expect(ana.mapOpen).toBe(false);
-    expect(game.byToken(ana.token)).toBe(ana);
-    game.setConnected(ana.id, true);
+    expect(game.session.byToken(ana.token)).toBe(ana);
+    game.session.setConnected(ana.id, true);
     expect(byName(game, "Ana").goldEarned).toBe(25);
     expect(game.playerView(ana.id)!.map).toBeNull();
   });
@@ -830,7 +830,7 @@ describe("players", () => {
     const { game } = setup();
     const ana = byName(game, "Ana");
     game.place(ana.id, "archer", 0, 2);
-    game.kick(ana.id);
+    game.session.kick(ana.id);
     expect(game.players.has(ana.id)).toBe(false);
     expect(game.battlefield.defenderAt(0, 2)?.owner).toBe(ana);
     expect(game.everyone).toContain(ana);
@@ -839,7 +839,7 @@ describe("players", () => {
 
   test("if every phone disconnects, the monsters keep marching", () => {
     const { game, clock } = quietWave();
-    for (const p of game.players.values()) game.setConnected(p.id, false);
+    for (const p of game.players.values()) game.session.setConnected(p.id, false);
     const goblin = game.battlefield.spawn("goblin", 0);
     clock.advance(2000);
     expect(goblin.x).toBeCloseTo(7, 5);
@@ -919,7 +919,7 @@ describe("views", () => {
     cal!.placed.wall = 2;
     cal!.wallUpgrades = 1;
     answer(game, clock, ana!, true);
-    game.end();
+    game.session.end();
     const a = game.hostView().awards!;
     expect(a.topArcher).toEqual({ value: 3, nicknames: ["Ana", "Ben"] });
     expect(game.playerView(ana!.id)!.result!.awards).toContain("Top Archer Captain");
@@ -953,9 +953,9 @@ describe("results", () => {
     answer(game, clock, ana, true);
     answer(game, clock, ana, false);
     game.place(ana.id, "archer", 0, 1);
-    game.kick(byName(game, "Cal").id);
+    game.session.kick(byName(game, "Cal").id);
     game.battlefield.hearts = 7;
-    game.end();
+    game.session.end();
     const results = buildSiegeResults(game);
     const rows = records(results);
     expect(rows[0]).toEqual({

@@ -28,7 +28,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
@@ -93,7 +93,7 @@ export class CupGame {
   reveal: Reveal | null = null;
   private reveals = 0;
 
-  private readonly session: StreamedSession<CupPlayer, CupPhase, Podium<CupPlayer, CupPlayer, CupAwardKey>>;
+  readonly session: StreamedSession<CupPlayer, CupPhase, Podium<CupPlayer, CupPlayer, CupAwardKey>>;
 
   constructor(quiz: Quiz, settings: CupGameSettings, opts: CupOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -119,6 +119,7 @@ export class CupGame {
         this.reveal = null;
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(cupAwardLabels(this.theme)) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
@@ -290,42 +291,16 @@ export class CupGame {
     return this.players.size <= 1 ? alive === 0 : alive <= 1;
   }
 
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
-  }
-
   join(rawNickname: unknown, avatar?: AvatarChoice | null): CupPlayer {
     const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
     this.session.changed();
     return player;
   }
 
-  byToken(token: unknown): CupPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    const p = this.players.get(playerId);
-    if (!p || p.connected === connected) return;
-    this.session.setConnected(playerId, connected);
-    if (!connected) {
-      this.maybeEndQuizEarly();
-      this.maybeEndDrinkEarly();
-    }
-  }
-
-  kick(playerId: string): CupPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (!p) return null;
-    this.drinkers = this.drinkers.filter((id) => id !== playerId);
-    this.session.changed();
+  private departed(p: CupPlayer, reason: DepartureReason): void {
+    if (reason === "kicked") this.drinkers = this.drinkers.filter((id) => id !== p.id);
     this.maybeEndQuizEarly();
     this.maybeEndDrinkEarly();
-    return p;
   }
 
   private quizzing(p: CupPlayer): boolean {
@@ -543,7 +518,7 @@ export const cupMode: ModeEntry<"cup"> = {
     const game = CupGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s)` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: () => null,
   results: buildCupResults,
   handle(game, playerId, msg) {

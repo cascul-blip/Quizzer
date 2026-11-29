@@ -191,7 +191,7 @@ describe("Cup of Death", () => {
       expect(b.progress).toBe(0);
       expect(b.target).toBe(0);
       expect(game.playerView(b.id)!.me.out).toBe(true);
-      game.end();
+      game.session.end();
       expect(records(buildCupResults(game)).find((r) => r.Nickname === b.nickname)?.Status).toBe(
         `${theme === "christmas" ? "Blasted off" : "Poisoned"} in round 1`,
       );
@@ -217,7 +217,7 @@ describe("Cup of Death", () => {
       const game = CupGame.fromLobby(lobby.handoffFacts("cup"));
       expect(game.hostView().theme).toBe(theme);
       expect(game.playerView(player.id)!.theme).toBe(theme);
-      game.dispose();
+      game.session.dispose();
     }
     const before = { ...lobby.settings.cup };
     expect(() => lobby.setModeSettings("cup", { cups: 3, theme: "unknown" as never })).toThrow("Unknown cup theme");
@@ -378,7 +378,7 @@ describe("Cup of Death", () => {
   test("the drink phase doesn't wait for disconnected players", () => {
     const { game, clock } = setup(["A", "B"]);
     toQuiz(game, clock);
-    game.setConnected(byName(game, "B").id, false);
+    game.session.setConnected(byName(game, "B").id, false);
     endQuiz(game, clock);
     expect(game.phase).toBe("drink");
     game.pick(byName(game, "A").id, 0);
@@ -396,7 +396,7 @@ describe("Cup of Death", () => {
     values.push(0);
     game.pick(byName(game, "C").id, 0);
     expect(game.phase).toBe("reveal");
-    game.end();
+    game.session.end();
     expect(game.phase).toBe("podium");
     expect(byName(game, "C").outRound).toBe(1);
   });
@@ -417,7 +417,7 @@ describe("Cup of Death", () => {
         game.pick(id, 0);
       }
       clock.advance(game.phaseEndsAt - clock.now());
-      game.end();
+      game.session.end();
       const aw = game.hostView().awards!;
       expect(aw.mostCorrect!.nicknames).toEqual(["A"]);
       expect(aw.mostDrinksSurvived).toEqual({ value: 1, nicknames: ["B"] });

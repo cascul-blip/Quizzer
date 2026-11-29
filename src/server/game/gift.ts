@@ -26,7 +26,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most, rankBy } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
@@ -90,7 +90,7 @@ export class GiftGame {
   readonly quizId: string;
   readonly title: string;
   private readonly durationMs: number;
-  private readonly session: StreamedSession<GiftPlayer, GiftPhase, Podium<GiftPlayer, GiftPlayer, GiftAwardKey>>;
+  readonly session: StreamedSession<GiftPlayer, GiftPhase, Podium<GiftPlayer, GiftPlayer, GiftAwardKey>>;
 
   private constructor(
     private readonly quiz: Quiz,
@@ -103,6 +103,9 @@ export class GiftGame {
     this.title = quiz.title;
     this.durationMs = minutes * 60_000;
     this.session = new StreamedSession({
+      onDispose: () => {
+        for (const player of this.players.values()) player.bonus = null;
+      },
       questions: quiz.questions,
       shuffleAnswers,
       protect,
@@ -116,6 +119,7 @@ export class GiftGame {
         for (const player of this.players.values()) player.bonus = null;
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(giftShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
@@ -161,16 +165,7 @@ export class GiftGame {
   }
 
   private finishIfReady(): void {
-    if (this.phase === "finishing" && ![...this.players.values()].some((player) => player.bonus)) this.end();
-  }
-
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
-    for (const player of this.players.values()) player.bonus = null;
+    if (this.phase === "finishing" && ![...this.players.values()].some((player) => player.bonus)) this.session.end();
   }
 
   private clearBonus(player: GiftPlayer): void {
@@ -185,22 +180,10 @@ export class GiftGame {
     return player;
   }
 
-  byToken(token: unknown): GiftPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(id: string, connected: boolean): void {
-    this.session.setConnected(id, connected);
-  }
-
-  kick(id: string): GiftPlayer | null {
-    const player = this.session.removePlayer(id);
-    if (player) {
-      this.clearBonus(player);
-      this.finishIfReady();
-      this.session.changed();
-    }
-    return player;
+  private departed(player: GiftPlayer, reason: DepartureReason): void {
+    if (reason !== "kicked") return;
+    this.clearBonus(player);
+    this.finishIfReady();
   }
 
   answer(id: string, seq: number, answer: AnswerValue): boolean {
@@ -363,7 +346,7 @@ export const giftMode: ModeEntry<"gift"> = {
     const game = GiftGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.minutes} min` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: () => null,
   results: buildGiftResults,
   handle(game, playerId, msg) {

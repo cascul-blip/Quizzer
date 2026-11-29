@@ -99,7 +99,7 @@ export class RobotGame {
   collapsing = new Set<number>();
   lastAttack: RobotAttack | null = null;
 
-  private readonly session: StreamedSession<RobotPlayer, RobotPhase, Podium<RobotPlayer, RobotPlayer, RobotAwardKey>>;
+  readonly session: StreamedSession<RobotPlayer, RobotPhase, Podium<RobotPlayer, RobotPlayer, RobotAwardKey>>;
 
   constructor(quiz: Quiz, settings: RobotGameSettings, opts: RobotOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -260,32 +260,10 @@ export class RobotGame {
     return this.players.size <= 1 ? alive === 0 : alive <= 1;
   }
 
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
-  }
-
   join(rawNickname: unknown, avatar?: AvatarChoice | null): RobotPlayer {
     const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
     this.session.changed();
     return player;
-  }
-
-  byToken(token: unknown): RobotPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): RobotPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (p) this.session.changed();
-    return p;
   }
 
   answer(playerId: string, seq: number, option: AnswerValue): boolean {
@@ -437,7 +415,7 @@ export const robotMode: ModeEntry<"robot"> = {
     const game = RobotGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s)` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: () => null,
   results: buildRobotResults,
   handle(game, playerId, msg) {

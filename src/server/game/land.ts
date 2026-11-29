@@ -35,7 +35,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import type { RankKey } from "./standings.ts";
 import { fewest, most, rankBy } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
@@ -105,7 +105,7 @@ export class LandGame {
   private eventSeq = 0;
   private outCount = 0;
 
-  private readonly session: StreamedSession<LandPlayer, LandPhase, LandPodium>;
+  readonly session: StreamedSession<LandPlayer, LandPhase, LandPodium>;
 
   constructor(quiz: Quiz, settings: LandGameSettings, opts: LandOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -127,6 +127,7 @@ export class LandGame {
       minutes: settings.minutes,
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(landShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
@@ -181,17 +182,9 @@ export class LandGame {
     this.session.changed();
   }
 
-  end(): void {
-    this.session.end();
-  }
-
   private conquer(): void {
     this.session.phases.dispose();
     this.session.phases.set("conquered", CONQUEST_MS, () => this.session.end());
-  }
-
-  dispose(): void {
-    this.session.dispose();
   }
 
   private playerSlot(p: LandPlayer): string {
@@ -210,21 +203,8 @@ export class LandGame {
     return sizes.indexOf(Math.min(...sizes));
   }
 
-  byToken(token: unknown): LandPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): LandPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (p) {
-      this.session.phases.cancel(this.playerSlot(p));
-      this.session.changed();
-    }
-    return p;
+  private departed(p: LandPlayer, reason: DepartureReason): void {
+    if (reason === "kicked") this.session.phases.cancel(this.playerSlot(p));
   }
 
   private backToQuestions(p: LandPlayer): void {
@@ -501,7 +481,7 @@ export const landMode: ModeEntry<"land"> = {
     const game = LandGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started: ${game.teams.length} teams, ${game.settings.minutes} min` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: (settings) => settings.teams,
   results: buildLandResults,
   handle(game, playerId, msg) {

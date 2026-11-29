@@ -2,12 +2,13 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
 import type { Pacing, QuestionError } from "../../shared/mode-views.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
+import { BroadcastHold } from "./broadcast-hold.ts";
 import type { Clock } from "./common.ts";
 import { GameError, realClock } from "./common.ts";
 import type { PacedAnswerer, PacedPhase } from "./paced-round.ts";
 import { PacedRound } from "./paced-round.ts";
 import { GameFinish } from "./phase-timer.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { Roster } from "./roster.ts";
 
 interface HubCallbacks<G> {
@@ -32,6 +33,8 @@ interface PacedSessionOptions<P, Extra extends string, T, G> {
   advance: () => void;
   cleanup?: () => void;
   podium?: { build: () => T; empty: () => T };
+  /** why: the mode's own cleanup when a player is kicked or goes away; the session broadcasts once afterwards. */
+  onDeparted?: (player: P, reason: DepartureReason) => void;
   hub: HubCallbacks<G>;
 }
 
@@ -43,14 +46,18 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   private readonly gameFinish: GameFinish<PacedPhase | Extra | "podium", T>;
   private readonly onChange: () => void;
   private readonly onActivity: (playerId: string) => void;
+  private readonly onDeparted: (player: P, reason: DepartureReason) => void;
+  private readonly hold: BroadcastHold;
   private started = false;
 
   constructor(opts: PacedSessionOptions<P, Extra, T, G>) {
     this.clock = opts.clock ?? realClock;
     this.rng = opts.rng ?? Math.random;
-    const onChange = opts.hub.onChange ?? (() => {});
+    this.hold = new BroadcastHold(opts.hub.onChange ?? (() => {}));
+    const onChange = this.hold.changed;
     this.onChange = onChange;
     this.onActivity = opts.hub.onActivity ?? (() => onChange());
+    this.onDeparted = opts.onDeparted ?? (() => {});
     const asked = opts.asked;
     const onFinish = opts.hub.onFinish;
     this.paced = new PacedRound<Extra | "podium">(this.clock, {
@@ -107,26 +114,28 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     return this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), newPlayer);
   }
 
-  removePlayer(playerId: string): P | null {
-    return this.roster.remove(playerId);
-  }
-
   byToken(token: unknown): P | null {
     return this.roster.byToken(token);
   }
 
+  kick(playerId: string): P | null {
+    const player = this.roster.remove(playerId);
+    if (player) this.depart(player, "kicked");
+    return player;
+  }
+
   setConnected(playerId: string, connected: boolean): void {
-    if (!this.roster.setConnected(playerId, connected)) return;
+    const player = this.roster.setConnected(playerId, connected);
+    if (!player) return;
     if (connected) this.onChange();
-    else this.playerLeft();
+    else this.depart(player, "away");
   }
 
-  markDisconnectedQuietly(playerId: string): boolean {
-    return this.roster.setConnected(playerId, false) !== null;
-  }
-
-  playerLeft(): void {
-    if (!this.paced.closeIfAllAnswered()) this.onChange();
+  private depart(player: P, reason: DepartureReason): void {
+    this.hold.once(() => {
+      this.onDeparted(player, reason);
+      this.paced.closeIfAllAnswered();
+    });
   }
 
   answered(playerId: string): void {
@@ -153,6 +162,14 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   setPacing(pacing: Pacing): void {
     this.paced.setPacing(pacing);
     this.onChange();
+  }
+
+  next(): void {
+    this.paced.next();
+  }
+
+  skip(): void {
+    this.paced.skip();
   }
 
   end(): void {

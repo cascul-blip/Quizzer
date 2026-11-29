@@ -351,7 +351,7 @@ describe("end of game", () => {
   test("host end: least damaged tower wins", () => {
     const { game, clock } = setup(["A", "B"]);
     shoot(game, clock, byName(game, "B"), 0);
-    game.end();
+    game.session.end();
     expect(game.phase).toBe("podium");
     expect(game.outcome).toEqual({ winner: 1, reason: "damage" });
   });
@@ -359,11 +359,11 @@ describe("end of game", () => {
   test("host end with equal damage: more correct answers wins, otherwise a draw", () => {
     const s = setup(["A", "B"]);
     answer(s.game, s.clock, byName(s.game, "B"), true);
-    s.game.end();
+    s.game.session.end();
     expect(s.game.outcome).toEqual({ winner: 1, reason: "correct" });
 
     const t = setup(["A", "B"]);
-    t.game.end();
+    t.game.session.end();
     expect(t.game.outcome).toEqual({ winner: null, reason: "draw" });
   });
 
@@ -389,7 +389,7 @@ describe("end of game", () => {
   test("results sheet lists the winners first", () => {
     const { game, clock } = setup(["A", "B"]);
     shoot(game, clock, byName(game, "B"), 0);
-    game.end();
+    game.session.end();
     const rows = records(buildFightResults(game));
     expect(rows[0]).toMatchObject({ Team: "Blue", Result: "Won", "Tower damage": 0, Nickname: "B", "Enemy hits": 1 });
     expect(rows[1]).toMatchObject({ Team: "Red", Result: "Lost", "Tower damage": 1, Nickname: "A" });
@@ -412,7 +412,7 @@ describe("fight themes", () => {
     expect(game.playerView(player.id)?.theme).toBe("christmas");
     const late = game.join("Late baker");
     expect(game.playerView(late.id)?.theme).toBe("christmas");
-    game.dispose();
+    game.session.dispose();
   });
 
   test("Christmas is the fallback, invalid themes are rejected, and a running game's theme is fixed", () => {
@@ -424,8 +424,8 @@ describe("fight themes", () => {
     lobby.setModeSettings("fight", { theme: "classic" });
     const normal = FightGame.fromLobby(lobby.handoffFacts("fight"));
     expect(normal.theme).toBe("classic");
-    normal.dispose();
+    normal.session.dispose();
     expect(game.theme).toBe("christmas");
-    game.dispose();
+    game.session.dispose();
   });
 });

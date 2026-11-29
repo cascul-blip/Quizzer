@@ -31,7 +31,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import type { Ranked } from "./standings.ts";
 import { fewest, most, rankBy } from "./standings.ts";
 
@@ -88,7 +88,7 @@ export class DuelGame {
   } | null = null;
 
   private readonly source: Question[];
-  private readonly session: PacedSession<DuelPlayer, never, Podium<DuelPlayer, DuelPlayer, DuelAwardKey>, DuelGame>;
+  readonly session: PacedSession<DuelPlayer, never, Podium<DuelPlayer, DuelPlayer, DuelAwardKey>, DuelGame>;
 
   constructor(quiz: Quiz, settings: DuelGameSettings, opts: DuelOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -110,6 +110,7 @@ export class DuelGame {
         this.arenas = [];
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(duelShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: opts.onFinish },
     });
     const rounds = settings.rounds ?? DUEL_DEFAULT_ROUNDS;
@@ -127,7 +128,7 @@ export class DuelGame {
   private setup!: LobbyChoices;
 
   get choices(): LobbyChoices {
-    return { ...this.setup, pacing: this.pacing };
+    return { ...this.setup, pacing: this.session.pacing };
   }
 
   static fromLobby(lobby: LobbyFacts<"duel">, opts: DuelOptions = {}): DuelGame {
@@ -143,10 +144,6 @@ export class DuelGame {
 
   get qIndex(): number {
     return this.session.paced.qIndex;
-  }
-
-  get pacing(): Pacing {
-    return this.session.paced.pacing;
   }
 
   get openedAt(): number {
@@ -199,23 +196,11 @@ export class DuelGame {
     return player;
   }
 
-  byToken(token: unknown): DuelPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  /** why: away players keep their place and count as no answer. */
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  /** why: the ladder closes up; an arena left with one duelist ends in "stay". */
-  kick(playerId: string): DuelPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (!p) return null;
-    this.ladder = this.ladder.filter((id) => id !== playerId);
-    this.arenas = this.arenas.map((a) => a.filter((id) => id !== playerId)).filter((a) => a.length > 0);
-    this.session.playerLeft();
-    return p;
+  /** why: away players keep their place and count as no answer; on a kick the ladder closes up, and an arena left with one duelist ends in "stay". */
+  private departed(player: DuelPlayer, reason: DepartureReason): void {
+    if (reason !== "kicked") return;
+    this.ladder = this.ladder.filter((id) => id !== player.id);
+    this.arenas = this.arenas.map((a) => a.filter((id) => id !== player.id)).filter((a) => a.length > 0);
   }
 
   answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {
@@ -231,26 +216,6 @@ export class DuelGame {
       this.ladder = shuffle([...this.players.keys()], this.session.rng);
       this.beginRound(0);
     });
-  }
-
-  setPacing(pacing: Pacing): void {
-    this.session.setPacing(pacing);
-  }
-
-  next(): void {
-    this.session.paced.next();
-  }
-
-  skip(): void {
-    this.session.paced.skip();
-  }
-
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
   }
 
   private beginRound(index: number): void {
@@ -397,7 +362,7 @@ export class DuelGame {
       kind: "duel",
       phase: this.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.source.length },
-      pacing: this.pacing,
+      pacing: this.session.pacing,
       round: Math.max(1, this.round),
       rounds: this.rounds,
       theme: this.theme,
@@ -551,7 +516,7 @@ export const duelMode: ModeEntry<"duel"> = {
     const game = DuelGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.rounds} round(s)` };
   },
-  pacing: (game) => game,
+  session: (game) => game.session,
   viewBatch: (game, send) => game.viewBatch(send),
   teams: () => null,
   results: buildDuelResults,

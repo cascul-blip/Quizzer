@@ -14,7 +14,7 @@ import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
@@ -95,7 +95,7 @@ export class SledGame {
   private gapUpdatedAtMs = 0;
   private boostGapSeconds = BOOST_POWER;
   private boostSeq = 0;
-  private readonly session: StreamedSession<SledPlayer, SledPhase, Podium<SledPlayer, SledPlayer, SledAwardKey>>;
+  readonly session: StreamedSession<SledPlayer, SledPhase, Podium<SledPlayer, SledPlayer, SledAwardKey>>;
 
   constructor(quiz: Quiz, opts: SledOptions & { shuffleAnswers?: boolean; protect?: boolean } = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -112,6 +112,7 @@ export class SledGame {
       inPlay: (phase) => phase === "chase",
       canAnswer: (p) => this.phase === "chase" && p.state === "question",
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(sledShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
@@ -154,14 +155,6 @@ export class SledGame {
 
   start(): void {
     this.session.start(() => this.startChase());
-  }
-
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
   }
 
   private symbolSlot(ins: Instructor): string {
@@ -208,7 +201,7 @@ export class SledGame {
   private caught(): void {
     this.session.phases.dispose();
     this.storedGapSeconds = 0;
-    this.session.phases.set("caught", CAUGHT_MS, () => this.end());
+    this.session.phases.set("caught", CAUGHT_MS, () => this.session.end());
     this.session.changed();
   }
 
@@ -360,29 +353,19 @@ export class SledGame {
     return p;
   }
 
-  byToken(token: unknown): SledPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    if (!this.session.roster.setConnected(playerId, connected)) return;
-    // why: a seeker whose phone dropped no longer holds the group back.
-    const ins = !connected && this.phase === "trail" ? this.instructorOf(playerId) : null;
-    if (ins && ins.index < TRAIL_SYMBOLS && this.enoughFound(ins)) return this.advance(ins);
-    this.session.changed();
-  }
-
-  kick(playerId: string): SledPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (!p) return null;
+  private departed(p: SledPlayer, reason: DepartureReason): void {
+    if (reason === "away") {
+      // why: a seeker whose phone dropped no longer holds the group back.
+      const ins = this.phase === "trail" ? this.instructorOf(p.id) : null;
+      if (ins && ins.index < TRAIL_SYMBOLS && this.enoughFound(ins)) this.advance(ins);
+      return;
+    }
     for (const ins of this.instructors) {
-      ins.group = ins.group.filter((id) => id !== playerId);
-      ins.found.delete(playerId);
-      if (ins.playerId === playerId || ins.group.length === 0) ins.index = TRAIL_SYMBOLS;
+      ins.group = ins.group.filter((id) => id !== p.id);
+      ins.found.delete(p.id);
+      if (ins.playerId === p.id || ins.group.length === 0) ins.index = TRAIL_SYMBOLS;
     }
     if (this.phase === "trail" && this.instructors.every((i) => i.index >= TRAIL_SYMBOLS)) this.nextLevel();
-    else this.session.changed();
-    return p;
   }
 
   private buildPodium(): Podium<SledPlayer, SledPlayer, SledAwardKey> {
@@ -519,7 +502,7 @@ export const sledMode: ModeEntry<"sled"> = {
     const game = SledGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s)` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: () => null,
   results: buildSledResults,
   handle(game, playerId, msg) {

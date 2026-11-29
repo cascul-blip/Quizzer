@@ -20,7 +20,7 @@ for (const hill of ["low", "medium", "high"] as HillHeight[]) {
       expect(game.hostView().hill).toBe(hill);
       const player = game.join("Baker");
       expect(game.playerView(player.id)?.hill).toBe(hill);
-      game.dispose();
+      game.session.dispose();
     });
 
     test("craters lower the surface permanently without modifying the original artwork profile", () => {

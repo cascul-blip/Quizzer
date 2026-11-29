@@ -3,7 +3,7 @@ import type { ClientMsg } from "../shared/protocol.ts";
 import type { Quiz } from "../shared/quiz-schema.ts";
 import { GameError } from "./game/common.ts";
 import { Lobby } from "./game/lobby.ts";
-import type { LiveGame } from "./game/mode-entry.ts";
+import type { LiveGame, SessionLifecycle } from "./game/mode-entry.ts";
 import { entryOf, MODES } from "./game/modes.ts";
 
 export type HandoffAction = { type: "start"; pacing?: Pacing } | { type: "next" | "end" };
@@ -21,6 +21,13 @@ export interface HostCommandContext {
   handoff(lobby: Lobby, action: HandoffAction): void;
 }
 
+/** why: a running game's lifecycle commands go through its session; the Lobby answers them itself. */
+export function lifecycleOf(game: LiveGame): SessionLifecycle;
+export function lifecycleOf(game: Lobby | LiveGame): Lobby | SessionLifecycle;
+export function lifecycleOf(game: Lobby | LiveGame): Lobby | SessionLifecycle {
+  return game instanceof Lobby ? game : entryOf(game).session(game);
+}
+
 // why: GameError messages are sent verbatim to the host by the hub.
 export function applyHostCommand(msg: ClientMsg, ctx: HostCommandContext): void {
   const game = () => {
@@ -35,8 +42,9 @@ export function applyHostCommand(msg: ClientMsg, ctx: HostCommandContext): void 
   };
   const paced = (g: LiveGame) => {
     const entry = entryOf(g);
-    if (!entry.pacing) throw new GameError(`Not available in ${entry.name}`);
-    return entry.pacing(g);
+    const session = entry.session(g);
+    if (!("next" in session)) throw new GameError(`Not available in ${entry.name}`);
+    return session;
   };
   switch (msg.type) {
     case "host.hello":
@@ -73,7 +81,7 @@ export function applyHostCommand(msg: ClientMsg, ctx: HostCommandContext): void 
       const action = msg.type === "host.next" ? "next" : "end";
       if (current instanceof Lobby) return ctx.handoff(current, { type: action });
       if (action === "next") paced(current).next();
-      else current.end();
+      else lifecycleOf(current).end();
       return;
     }
     case "host.skip": {
@@ -84,7 +92,7 @@ export function applyHostCommand(msg: ClientMsg, ctx: HostCommandContext): void 
     case "host.setTeam":
       return lobby("Teams can only be changed before the game starts").setTeam(String(msg.playerId), Number(msg.team));
     case "host.kick": {
-      const p = game().kick(String(msg.playerId));
+      const p = lifecycleOf(game()).kick(String(msg.playerId));
       if (p) ctx.kicked(p);
       return;
     }

@@ -85,7 +85,7 @@ export class TowerGame {
   private monsterSeq = 0;
   private lastMonsterEvent: { seq: number; kind: "egg" | "attack" } | null = null;
 
-  private readonly session: StreamedSession<TowerPlayer, TowerPhase, TowerPodium>;
+  readonly session: StreamedSession<TowerPlayer, TowerPhase, TowerPodium>;
 
   constructor(quiz: Quiz, settings: TowerGameSettings, opts: TowerOptions = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
@@ -204,14 +204,6 @@ export class TowerGame {
     this.session.changed();
   }
 
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
-  }
-
   join(rawNickname: unknown, avatar?: AvatarChoice | null): TowerPlayer {
     const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base, this.smallestTeam()));
     this.session.changed();
@@ -222,20 +214,6 @@ export class TowerGame {
     const sizes = this.teams.map(() => 0);
     for (const p of this.players.values()) sizes[p.team]!++;
     return sizes.indexOf(Math.min(...sizes));
-  }
-
-  byToken(token: unknown): TowerPlayer | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): TowerPlayer | null {
-    const p = this.session.removePlayer(playerId);
-    if (p) this.session.changed();
-    return p;
   }
 
   answer(playerId: string, seq: number, option: AnswerValue): boolean {
@@ -433,7 +411,7 @@ export const towerMode: ModeEntry<"tower"> = {
     const game = TowerGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started: ${game.teams.length} team(s), ${game.settings.minutes} min` };
   },
-  pacing: null,
+  session: (game) => game.session,
   teams: (settings) => settings.teams,
   results: buildTowerResults,
   handle(game, playerId, msg) {

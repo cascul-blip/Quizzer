@@ -418,9 +418,9 @@ describe("Streamed modes' visible output", () => {
         const late = game.join("Ivy");
         expect(broadcasts.count).toBe(1);
         broadcasts.count = 0;
-        game.kick(late.id);
+        game.session.kick(late.id);
         expect(broadcasts.count).toBe(1);
-        game.dispose();
+        game.session.dispose();
       });
 
       test("before Start the host sees the real countdown, then counts it down", () => {
@@ -431,31 +431,31 @@ describe("Streamed modes' visible output", () => {
         game.start();
         const started = game.hostView();
         expect(new Map(Object.entries(started)).get(REMAINING_FIELD[mode])).toBe(3_000);
-        game.dispose();
+        game.session.dispose();
       });
 
       test("a join during the podium is refused with the mode's message", () => {
         const { game } = streamedGame(mode);
         game.start();
-        game.end();
+        game.session.end();
         expect(game.phase).toBe("podium");
         expect(() => game.join("Ivy")).toThrow(PODIUM_JOIN_ERROR[mode]);
-        game.dispose();
+        game.session.dispose();
       });
 
       test("a kick outside active play still broadcasts once, before Start and in the countdown", () => {
         const { game, broadcasts } = streamedGame(mode);
         const early = game.join("Ivy");
         broadcasts.count = 0;
-        game.kick(early.id);
+        game.session.kick(early.id);
         expect(broadcasts.count).toBe(1);
         game.start();
         expect(game.phase).toBe("countdown");
         const late = game.join("Rudy");
         broadcasts.count = 0;
-        game.kick(late.id);
+        game.session.kick(late.id);
         expect(broadcasts.count).toBe(1);
-        game.dispose();
+        game.session.dispose();
       });
     });
   }

@@ -2,11 +2,12 @@ import type { AnswerValue } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
+import { BroadcastHold } from "./broadcast-hold.ts";
 import type { Clock } from "./common.ts";
 import { GameError, realClock } from "./common.ts";
 import type { LobbyChoices } from "./lobby-facts.ts";
 import { GameFinish, GameLengthClock, PhaseTimer } from "./phase-timer.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { Roster } from "./roster.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { QuestionStream } from "./stream.ts";
@@ -32,7 +33,11 @@ interface StreamedSessionOptions<P, Ph extends string, T> {
   inPlay: (phase: Ph | SessionPhase) => boolean;
   canAnswer: (player: P) => boolean;
   cleanup?: () => void;
+  /** why: the mode's own work before the session finishes the game; skipped once it has finished. */
+  onEnd?: () => void;
+  onDispose?: () => void;
   podium: { build: () => T; empty: () => T };
+  onDeparted?: (player: P, reason: DepartureReason) => void;
   hub: HubCallbacks;
 }
 
@@ -50,6 +55,10 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   private readonly inPlay: (phase: Ph | SessionPhase) => boolean;
   private readonly onChange: () => void;
   private readonly onActivity: (playerId: string) => void;
+  private readonly onDeparted: (player: P, reason: DepartureReason) => void;
+  private readonly onEnd: () => void;
+  private readonly onDispose: () => void;
+  private readonly hold: BroadcastHold;
   private started = false;
 
   constructor(opts: StreamedSessionOptions<P, Ph, T>) {
@@ -62,9 +71,13 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
       penalizeGuessing: opts.protect,
       canAnswer: opts.canAnswer,
     });
-    const onChange = opts.hub.onChange ?? (() => {});
+    this.hold = new BroadcastHold(opts.hub.onChange ?? (() => {}));
+    const onChange = this.hold.changed;
     this.onChange = onChange;
     this.onActivity = opts.hub.onActivity ?? (() => onChange());
+    this.onDeparted = opts.onDeparted ?? (() => {});
+    this.onEnd = opts.onEnd ?? (() => {});
+    this.onDispose = opts.onDispose ?? (() => {});
     const onFinish = opts.hub.onFinish ?? (() => {});
     this.gameFinish = new GameFinish<Ph | SessionPhase, T>(this.phases, "podium", { cleanup: opts.cleanup, podium: opts.podium, onFinish, onChange });
     this.gameLength = opts.minutes === undefined ? null : new GameLengthClock(this.phases, this.gameFinish);
@@ -100,16 +113,26 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     return this.stream.registerPlayer(newPlayer(base)) as P;
   }
 
-  removePlayer(playerId: string): P | null {
-    return this.roster.remove(playerId);
-  }
-
   byToken(token: unknown): P | null {
     return this.roster.byToken(token);
   }
 
+  kick(playerId: string): P | null {
+    const player = this.roster.remove(playerId);
+    if (player) this.depart(player, "kicked");
+    return player;
+  }
+
   setConnected(playerId: string, connected: boolean): void {
-    if (this.roster.setConnected(playerId, connected)) this.onChange();
+    const player = this.roster.setConnected(playerId, connected);
+    if (!player) return;
+    if (connected) this.onChange();
+    else this.depart(player, "away");
+  }
+
+  /** why: every broadcast the hook or the parts it moves would send is held back, so a Departure reaches phones once. */
+  private depart(player: P, reason: DepartureReason): void {
+    this.hold.once(() => this.onDeparted(player, reason));
   }
 
   answer(playerId: string, seq: number, value: AnswerValue): { player: P; correct: boolean } | null {
@@ -145,10 +168,13 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   }
 
   end(): void {
+    if (this.finished) return;
+    this.onEnd();
     this.gameFinish.finish();
   }
 
   dispose(): void {
     this.phases.dispose();
+    this.onDispose();
   }
 }

@@ -251,9 +251,9 @@ describe("Phase timer through the game modes", () => {
     expect(game.hostView()).toMatchObject({ remainingMs: 200_000 });
     clock.advance(199_999);
     expect(game.hostView()).toMatchObject({ phase: "playing", remainingMs: 1 });
-    game.end();
+    game.session.end();
     clock.advance(1);
-    game.end();
+    game.session.end();
     expect(finished).toBe(1);
     expect(game.hostView()).toMatchObject({ phase: "podium", remainingMs: 0 });
   });
@@ -264,7 +264,7 @@ describe("Phase timer through the game modes", () => {
     game.start();
     clock.advance(COUNTDOWN_MS + 300_000);
     expect(game.phase).toBe("podium");
-    game.end();
+    game.session.end();
     clock.advance(600_000);
     expect(finished).toBe(1);
   });
@@ -274,7 +274,7 @@ describe("Phase timer through the game modes", () => {
     const { clock, game } = tower(() => finished++);
     game.start();
     clock.advance(COUNTDOWN_MS);
-    game.dispose();
+    game.session.dispose();
     clock.advance(600_000);
     expect(finished).toBe(0);
     expect(game.phase).toBe("playing");
@@ -295,7 +295,7 @@ describe("Phase timer through the game modes", () => {
     expect(game.marked.size).toBe(0);
     clock.advance(1);
     expect(game.marked.size).toBeGreaterThan(0);
-    game.dispose();
+    game.session.dispose();
     clock.advance(600_000);
     expect(game.phase).toBe("quiz");
   });

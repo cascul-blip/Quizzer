@@ -4,7 +4,9 @@ import { DuelGame } from "../src/server/game/duel.ts";
 import { GiftGame } from "../src/server/game/gift.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { MODES } from "../src/server/game/modes.ts";
+import { PacedSession } from "../src/server/game/paced-session.ts";
 import { RacerGame } from "../src/server/game/racer.ts";
+import { lifecycleOf } from "../src/server/host-commands.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub } from "../src/server/ws.ts";
 import type { GameMode } from "../src/shared/mode-entries.ts";
@@ -193,7 +195,7 @@ describe("Lobby handoff", () => {
       expect(installedBeforeActivation).toBe(true);
       const game = hub.game;
       expect(game?.phase).toBe("intro");
-      expect(game?.byToken(joined[0]!.token)?.id).toBe(joined[0]!.id);
+      expect(game && lifecycleOf(game).byToken(joined[0]!.token)?.id).toBe(joined[0]!.id);
     } finally {
       observedStart.mockRestore();
     }
@@ -201,7 +203,7 @@ describe("Lobby handoff", () => {
 
   test("failed activation restores the lobby and its phone attachment so Start can be retried", async () => {
     const { lobby, phones, joined, host } = await setup("classic", ["Noel"]);
-    const dispose = spyOn(ClassicGame.prototype, "dispose");
+    const dispose = spyOn(PacedSession.prototype, "dispose");
     const start = spyOn(ClassicGame.prototype, "start").mockImplementation(() => {
       throw new GameError("Unable to start");
     });

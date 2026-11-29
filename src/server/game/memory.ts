@@ -18,7 +18,7 @@ import type { PacedAnswer } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
-import type { BasePlayer } from "./roster.ts";
+import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most, rankBy } from "./standings.ts";
 
 interface MemoryParticipant extends BasePlayer {
@@ -67,7 +67,7 @@ const MEMORY_AWARD_VALUES: Record<MemoryAwardKey, (p: MemoryParticipant) => numb
 
 export class MemoryGame {
   readonly runningMode: "memory" = "memory";
-  private readonly session: PacedSession<MemoryParticipant, "turn" | "feedback", MemoryPodium, MemoryGame>;
+  readonly session: PacedSession<MemoryParticipant, "turn" | "feedback", MemoryPodium, MemoryGame>;
   private readonly questions: Question[] = [];
   private readonly boardSize: MemoryBoardSize;
   private readonly board: (number | null)[];
@@ -97,6 +97,7 @@ export class MemoryGame {
         this.feedback = null;
       },
       podium: { build: () => this.buildPodium(), empty: () => emptyPodium(memoryShared.awards) },
+      onDeparted: (player, reason) => this.departed(player, reason),
       hub: { onChange: options.onChange, onActivity: options.onActivity, onFinish: options.onFinish },
     });
     this.boardSize = lobby.settings.boardSize;
@@ -123,15 +124,11 @@ export class MemoryGame {
   }
 
   get choices() {
-    return { ...this.lobby.choices, pacing: this.pacing };
+    return { ...this.lobby.choices, pacing: this.session.pacing };
   }
 
   get phase() {
     return this.session.paced.phase;
-  }
-
-  get pacing(): Pacing {
-    return this.session.paced.pacing;
   }
 
   start(pacing?: Pacing): void {
@@ -147,32 +144,9 @@ export class MemoryGame {
     return player;
   }
 
-  byToken(token: unknown): MemoryParticipant | null {
-    return this.session.byToken(token);
-  }
-
-  setConnected(playerId: string, connected: boolean): void {
-    this.session.setConnected(playerId, connected);
-  }
-
-  kick(playerId: string): MemoryParticipant | null {
-    const player = this.session.removePlayer(playerId);
-    if (!player) return null;
-    if (this.phase === "turn" && this.turn?.playerId === playerId) this.nextTurn();
-    else this.session.playerLeft();
-    return player;
-  }
-
-  setPacing(pacing: Pacing): void {
-    this.session.setPacing(pacing);
-  }
-
-  next(): void {
-    this.session.paced.next();
-  }
-
-  skip(): void {
-    this.session.paced.skip();
+  /** why: a kicked turn player passes the turn at once; an away one keeps it until the turn timer runs out. */
+  private departed(player: MemoryParticipant, reason: DepartureReason): void {
+    if (reason === "kicked" && this.phase === "turn" && this.turn?.playerId === player.id) this.nextTurn();
   }
 
   answer(playerId: string, index: number, value: AnswerValue): boolean {
@@ -212,14 +186,6 @@ export class MemoryGame {
     this.session.paced.phases.set("feedback", matched ? MEMORY_MATCH_RESULT_MS : MISS_MS, () => this.afterFeedback());
     this.session.changed();
     return true;
-  }
-
-  end(): void {
-    this.session.end();
-  }
-
-  dispose(): void {
-    this.session.dispose();
   }
 
   private beginQuestion(): void {
@@ -281,7 +247,7 @@ export class MemoryGame {
     if (feedback.matched) {
       for (const position of feedback.positions) this.board[position] = null;
       if (this.board.every((face) => face === null)) {
-        this.end();
+        this.session.end();
         return;
       }
     }
@@ -329,7 +295,7 @@ export class MemoryGame {
       kind: "memory",
       phase: this.phase,
       quiz: { id: quiz.id, title: quiz.title, questionCount: quiz.questions.length },
-      pacing: this.pacing,
+      pacing: this.session.pacing,
       question,
       correct: revealed ? (this.session.paced.currentQuestion?.correct ?? null) : null,
       answeredCount: answers.length,

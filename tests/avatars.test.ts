@@ -96,7 +96,7 @@ describe("in the lobby", () => {
       expect(game.players.get(p.id)!.avatar).toEqual({ avatar: A3, accessory: X3 });
       const view = game.playerView(p.id);
       expect(view && "me" in view && view.me.avatar).toEqual({ avatar: A3, accessory: X3 });
-      game.dispose();
+      game.session.dispose();
     }
   });
 });

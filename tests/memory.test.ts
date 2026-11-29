@@ -123,14 +123,14 @@ describe("Memory Game", () => {
       onFinish: () => finished++,
     });
     game.start("manual");
-    game.skip();
+    game.session.skip();
     expect(game.phase).toBe("open");
     clock.advance(120);
     expect(game.answer(noel.id, 0, 0)).toBe(true);
     expect(game.answer(holly.id, 0, 1)).toBe(true);
     seen.length = 0;
 
-    game.end();
+    game.session.end();
 
     expect(seen.map((s) => s.phase)).toEqual(["reveal", "podium"]);
     expect(seen[0]!.reveal).toMatchObject({ choice: 1, wasCorrect: true });

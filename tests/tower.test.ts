@@ -79,7 +79,7 @@ describe("Lobby handoff", () => {
       game.start();
       clock.advance(COUNTDOWN_MS);
       expect(game.playerView(player.id)?.theme).toBe(theme);
-      game.end();
+      game.session.end();
       expect(game.hostView().theme).toBe(theme);
     }
     const previous = { ...lobby.settings.tower };
@@ -98,7 +98,7 @@ describe("Lobby handoff", () => {
     const a = lobby.players.get([...lobby.players.keys()][0]!)!;
     const pv = lobby.playerView(a.id);
     expect(pv.kind === "lobby" && pv.team?.name).toBe("Red");
-    expect(game.byToken(a.token)?.id).toBe(a.id);
+    expect(game.session.byToken(a.token)?.id).toBe(a.id);
     expect([...game.players.values()].map((p) => [p.nickname, p.team])).toEqual([
       ["A", 0],
       ["B", 1],
@@ -122,7 +122,7 @@ describe("Lobby handoff", () => {
 
   test("late joiners go to the smallest team", () => {
     const { game, clock } = play(["A", "B", "C"], { teams: 3 });
-    game.kick(byName(game, "B").id);
+    game.session.kick(byName(game, "B").id);
     expect(game.join("Late").team).toBe(1);
     expect(game.join("Later").team).toBe(0);
     expect(game.playerView(byName(game, "Late").id)!.question).not.toBeNull();
@@ -293,7 +293,7 @@ describe("end of game", () => {
 
   test("identical towers share a rank; end() stops early", () => {
     const { game, finished } = play(["A", "B"], { teams: 2 });
-    game.end();
+    game.session.end();
     expect(game.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.rankedTeams().map((t) => t.rank)).toEqual([1, 1]);
@@ -305,7 +305,7 @@ describe("end of game", () => {
     const ann = byName(game, "Ann");
     answer(game, clock, ann, true);
     answer(game, clock, ann, false);
-    game.end();
+    game.session.end();
     const results = buildTowerResults(game);
     expect(results.header).toEqual([
       "Team",
@@ -331,12 +331,12 @@ test("kick and reconnect keep the remaining players' state", () => {
   const { game, clock } = play(["A", "B"]);
   const a = byName(game, "A");
   answer(game, clock, a, true);
-  game.setConnected(a.id, false);
-  game.setConnected(a.id, true);
-  expect(game.byToken(a.token)!.blocksHeld).toBe(1);
+  game.session.setConnected(a.id, false);
+  game.session.setConnected(a.id, true);
+  expect(game.session.byToken(a.token)!.blocksHeld).toBe(1);
   const b = byName(game, "B");
-  game.kick(b.id);
-  expect(game.byToken(b.token)).toBeNull();
+  game.session.kick(b.id);
+  expect(game.session.byToken(b.token)).toBeNull();
   expect(game.playerView(b.id)).toBeNull();
 });
 
@@ -450,7 +450,7 @@ describe("monster", () => {
     expect(egg(game, 0)).toEqual({ col: 2, row: 3 });
     dropInto(game, clock, byName(game, "A"), [3, 3]);
     expect(game.egg).not.toBeNull();
-    game.end();
+    game.session.end();
     expect(game.egg).toBeNull();
     expect(game.hostView().nextMonsterRemainingMs).toBeNull();
     clock.advance(10 * 60_000);
