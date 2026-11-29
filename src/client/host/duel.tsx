@@ -34,8 +34,8 @@ import { play } from "../shared/sounds.ts";
 import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, ordinal, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
 import { revealCue } from "./reveal-cue.ts";
 
@@ -118,62 +118,29 @@ export function DuelStage({ view, send }: { view: DuelView; send: Send }) {
     if (secs > 0 && secs <= 5) play(secs <= 3 ? "tickHigh" : "tick");
   }, [secs, view.phase]);
 
-  useFullscreenKey();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
-      if (e.key === " " || e.key === "ArrowRight") {
-        e.preventDefault();
-        if (view.phase !== "podium") send({ type: "host.next" });
-      } else if (e.key === "s" || e.key === "S") {
-        if (view.phase === "intro" || view.phase === "open") send({ type: "host.skip" });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [view.phase]);
-
   const podium = view.phase === "podium";
+  const open = view.phase === "open";
+  usePacedShortcuts({ advance: podium ? "prevent-default" : "send", canSkip: view.phase === "intro" || open, ignoreButtons: false }, send);
 
   return (
     <div class={`stage duel-stage ${christmas ? "christmas" : ""}`}>
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="pill">
-          {christmas ? "❄️" : "🤠"} {themedName("duel", view.theme)}
-        </div>
-        {!podium && (
-          <div class="pill">
-            Round {view.round} / {view.rounds}
-          </div>
-        )}
-        <div class="spacer" />
-        {view.phase === "open" && (
-          <div class="pill">
-            {view.answeredCount} / {connected} answered
-          </div>
-        )}
-        {!podium && (
-          <label class="pacing-toggle" title="Auto-advance after the reveal">
-            <input
-              type="checkbox"
-              checked={view.pacing === "auto"}
-              onChange={(e) => send({ type: "host.setPacing", pacing: e.currentTarget.checked ? "auto" : "manual" })}
-            />
-            Auto-advance
-          </label>
-        )}
-        <div class="pill">
-          👥 {connected}
-          {connected < view.players.length && <span class="dim"> / {view.players.length}</span>}
-        </div>
-        <ScreenControls join={view.join} />
-        {!podium && (
-          <button class="btn ghost small" onClick={() => confirm("End the game now and show the final results?") && send({ type: "host.end" })}>
-            End game
-          </button>
-        )}
-      </header>
+      <PacedStageHeader
+        title={view.quiz.title}
+        modeLabel={themedLabel("duel", view.theme)}
+        progressLabel={podium ? undefined : `Round ${view.round} / ${view.rounds}`}
+        beforePacing={
+          open && (
+            <div class="pill">
+              {view.answeredCount} / {connected} answered
+            </div>
+          )
+        }
+        connectedCount={connected}
+        totalPlayerCount={view.players.length}
+        join={view.join}
+        gameControls={podium ? undefined : { pacing: view.pacing, autoAdvanceTitle: "Auto-advance after the reveal" }}
+        send={send}
+      />
       {podium ? (
         <DuelPodium view={view} send={send} />
       ) : (
