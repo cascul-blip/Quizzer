@@ -35,9 +35,9 @@ import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, ordinal, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { revealCue } from "./paced-question.tsx";
 import { PacedStage } from "./paced-stage.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
-import { revealCue } from "./reveal-cue.ts";
 
 type DuelView = Extract<HostView, { kind: "duel" }>;
 type Facing = "left" | "right";

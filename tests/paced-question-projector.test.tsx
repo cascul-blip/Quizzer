@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { stageOf } from "../src/client/host/modes.tsx";
-import { PacedQuestionIntro, PacedQuestionScreen } from "../src/client/host/paced-question.tsx";
+import { everyoneAnswered, PacedQuestionBody, PacedQuestionIntro, PacedQuestionScreen, revealCue } from "../src/client/host/paced-question.tsx";
 import * as sounds from "../src/client/shared/sounds.ts";
 import type { QuestionView } from "../src/shared/mode-views.ts";
 import type { HostMsg, HostView, JoinInfo } from "../src/shared/protocol.ts";
@@ -145,11 +145,154 @@ describe("Paced question on the projector", () => {
     const text: QuestionView = { ...question, type: "text", options: [] };
     show(<PacedQuestionScreen question={text} view={{ ...view, phase: "open" }} send={send} nextLabel="Next question" />);
     expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
     show(
       <PacedQuestionScreen question={{ ...text, options: ["One"] }} view={{ ...view, phase: "reveal", correct: [0] }} send={send} nextLabel="Next question" />,
     );
     expect(dom.root.querySelector(".tile.right")?.textContent).toContain("One");
     expect(dom.root.querySelector(".bars")).toBeNull();
+  });
+
+  test("counts only connected players from the given list when choosing timeUp vs reveal", () => {
+    const room = [{ connected: true }, { connected: true }, { connected: false }];
+    expect(everyoneAnswered(2, room)).toBe(true);
+    expect(everyoneAnswered(1, room)).toBe(false);
+    expect(revealCue(true, 2, room)).toBe("reveal");
+    expect(revealCue(true, 1, room)).toBe("timeUp");
+    expect(revealCue(false, 0, room)).toBe("reveal");
+
+    const duelists = [{ connected: true }, { connected: false }];
+    expect(everyoneAnswered(1, duelists)).toBe(true);
+    expect(revealCue(true, 1, duelists)).toBe("reveal");
+    expect(revealCue(true, 0, duelists)).toBe("timeUp");
+  });
+
+  test("split-screen body sizes question text by visible length and renders image and surrounding slots", () => {
+    for (const [text, expectedClass] of [
+      ["a".repeat(79) + "$x$", null],
+      ["a".repeat(81), "medium"],
+      ["a".repeat(160), "medium"],
+      ["a".repeat(161), "long"],
+    ] as const) {
+      show(
+        <PacedQuestionBody question={{ ...question, text, image: "pic.png" }} phase="open" secs={10} between={<div class="mode-band">Timer</div>}>
+          <div class="mode-after">Next</div>
+        </PacedQuestionBody>,
+      );
+      const box = dom.root.querySelector(".split-question")!;
+      expect(box.classList.contains("medium")).toBe(expectedClass === "medium");
+      expect(box.classList.contains("long")).toBe(expectedClass === "long");
+      expect(box.querySelector("img")?.getAttribute("src")).toBe("/pic.png");
+      expect(dom.root.querySelector(".mode-band")?.textContent).toBe("Timer");
+      expect(dom.root.querySelector(".mode-after")?.textContent).toBe("Next");
+    }
+  });
+
+  test("split-screen body plays the last-five-seconds tick schedule only during open and without repeating within a second", () => {
+    const play = spyOn(sounds, "play").mockImplementation(() => {});
+
+    for (const phase of ["intro", "confidence", "reveal"]) {
+      for (const secs of [6, 5, 4, 3, 2, 1, 0]) {
+        show(<PacedQuestionBody question={question} phase={phase} secs={secs} />);
+      }
+    }
+    expect(play).not.toHaveBeenCalled();
+
+    show(<PacedQuestionBody question={question} phase="open" secs={6} />);
+    expect(play).not.toHaveBeenCalled();
+    show(<PacedQuestionBody question={question} phase="open" secs={5} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={5} between={<span>re-render</span>} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={4} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={3} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={2} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={1} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={0} />);
+    expect(play.mock.calls).toEqual([["tick"], ["tick"], ["tickHigh"], ["tickHigh"], ["tickHigh"]]);
+
+    play.mockClear();
+    show(<PacedQuestionBody question={question} phase="reveal" secs={5} />);
+    show(<PacedQuestionBody question={question} phase="open" secs={5} />);
+    expect(play.mock.calls).toEqual([["tick"]]);
+  });
+
+  test("split-screen body sizes tiles, manages phase visibility, reveal counts, single-row layout, and text typing note", () => {
+    for (const phase of ["intro", "confidence"]) {
+      show(<PacedQuestionBody question={question} phase={phase} secs={5} />);
+      expect(dom.root.querySelector(".tiles")).toBeNull();
+      expect(dom.root.querySelector(".typing-note")).toBeNull();
+    }
+
+    for (const [option, expectedClass] of [
+      ["a".repeat(29) + "$x$", null],
+      ["a".repeat(31), "medium"],
+      ["a".repeat(60), "medium"],
+      ["a".repeat(61), "long"],
+    ] as const) {
+      show(<PacedQuestionBody question={{ ...question, options: ["Short", "Mid", option] }} phase="open" secs={10} />);
+      const tiles = dom.root.querySelector<HTMLElement>(".split-tiles")!;
+      expect(tiles.classList.contains("medium")).toBe(expectedClass === "medium");
+      expect(tiles.classList.contains("long")).toBe(expectedClass === "long");
+      expect(tiles.style.gridTemplateColumns).toBe("");
+    }
+
+    show(<PacedQuestionBody question={question} phase="open" secs={10} singleRowTiles />);
+    const singleRow = dom.root.querySelector<HTMLElement>(".tiles.split-tiles.n2")!;
+    expect(singleRow.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))");
+    expect(dom.root.querySelector(".tile.right")).toBeNull();
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
+
+    show(<PacedQuestionBody question={question} phase="reveal" secs={0} correct={[1]} answerCounts={[3, 5]} showTileCounts tileCountClass="racer-count" />);
+    expect(dom.root.querySelector(".tile.wrong .racer-count")?.textContent).toBe("3");
+    expect(dom.root.querySelector(".tile.right .tick")?.textContent).toBe("✓");
+    expect(dom.root.querySelector(".tile.right .racer-count")?.textContent).toBe("5");
+
+    show(<PacedQuestionBody question={question} phase="reveal" secs={0} correct={[1]} answerCounts={[3, 5]} />);
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
+    expect(dom.root.querySelector(".racer-count")).toBeNull();
+
+    const textQuestion: QuestionView = { ...question, type: "text", options: [] };
+    show(<PacedQuestionBody question={textQuestion} phase="open" secs={10} />);
+    expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<PacedQuestionBody question={{ ...textQuestion, options: ["One"] }} phase="reveal" secs={0} correct={[0]} answerCounts={[2]} showTileCounts />);
+    expect(dom.root.querySelector(".typing-note")).toBeNull();
+    expect(dom.root.querySelector(".tile.right")?.textContent).toContain("One");
+    expect(dom.root.querySelector(".tile-count")).toBeNull();
+  });
+
+  test("split-screen body renders Pin question board, optional pick counts, and projector Pin note", () => {
+    const pin: QuestionView = {
+      ...question,
+      type: "pin",
+      image: "locations.png",
+      spots: [
+        { x: 0.2, y: 0.4 },
+        { x: 0.7, y: 0.2 },
+      ],
+    };
+
+    show(<PacedQuestionBody question={pin} phase="intro" secs={3} />);
+    expect(dom.root.querySelector(".split-question.is-pin")).not.toBeNull();
+    expect(dom.root.querySelector(".pin-img")?.getAttribute("src")).toBe("/locations.png");
+    expect(dom.root.querySelector(".pin-note")).toBeNull();
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<PacedQuestionBody question={pin} phase="open" secs={10} showPinCounts />);
+    expect(dom.root.querySelector(".pin-note")?.textContent).toContain("Drag the pin");
+    expect(dom.root.querySelectorAll(".pin-count")).toHaveLength(0);
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<PacedQuestionBody question={pin} phase="reveal" secs={0} correct={[1]} answerCounts={[2, 4]} showPinCounts />);
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot Two");
+    expect([...dom.root.querySelectorAll(".pin-count")].map((n) => n.textContent)).toEqual(["2", "4"]);
+    expect(dom.root.querySelector(".pin-note.right")?.textContent).toBe("✓ Spot Two");
+    expect(dom.root.querySelector(".tiles")).toBeNull();
+
+    show(<PacedQuestionBody question={pin} phase="reveal" secs={0} correct={[0]} answerCounts={[2, 4]} />);
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot One");
+    expect(dom.root.querySelectorAll(".pin-count")).toHaveLength(0);
+    expect(dom.root.querySelector(".pin-note.right")?.textContent).toBe("✓ Spot One");
   });
 });
 
@@ -699,7 +842,7 @@ describe("Paced question through the projector mode entries", () => {
     }
   });
 
-  test("Classic shows answer bars with picker avatars, Pin question pick counts, and today's empty tiles container on open text questions", () => {
+  test("Classic shows answer bars with picker avatars, Pin question pick counts, and omits tiles on open text questions", () => {
     const Stage = stageOf(classic);
     const send = mock((_message: HostMsg) => {});
 
@@ -737,7 +880,7 @@ describe("Paced question through the projector mode entries", () => {
     const textQuestion: QuestionView = { ...question, type: "text", options: [] };
     show(<Stage view={{ ...classic, phase: "open", question: textQuestion, correct: null, answerCounts: null }} send={send} enteredFromLobby={false} />);
     expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
-    expect(dom.root.querySelector(".tiles.n0")?.children).toHaveLength(0);
+    expect(dom.root.querySelector(".tiles")).toBeNull();
     show(
       <Stage
         view={{ ...classic, phase: "reveal", question: { ...textQuestion, options: ["One"] }, correct: [0], answerCounts: [1] }}
@@ -749,7 +892,7 @@ describe("Paced question through the projector mode entries", () => {
     expect(dom.root.querySelector(".tile.right")?.textContent).toContain("One");
   });
 
-  test("Memory Game keeps the full-screen question with open ticks, silent reveal, and today's empty tiles container on open text questions", () => {
+  test("Memory Game keeps the full-screen question with open ticks, silent reveal, and omits tiles on open text questions", () => {
     const Stage = stageOf(memory);
     const send = mock((_message: HostMsg) => {});
     const timed = { ...question, remainingMs: 6_000, timeLimitSec: 6 };
@@ -785,7 +928,7 @@ describe("Paced question through the projector mode entries", () => {
     const textQuestion: QuestionView = { ...question, type: "text", options: [] };
     show(<Stage view={{ ...memory, phase: "open", question: textQuestion, correct: null, answerCounts: null }} send={send} enteredFromLobby={false} />);
     expect(dom.root.querySelector(".typing-note")?.textContent).toBe("Type your answer on your phone");
-    expect(dom.root.querySelector(".tiles.n0")?.children).toHaveLength(0);
+    expect(dom.root.querySelector(".tiles")).toBeNull();
   });
 
   test("Racer drives open ticks from the phase countdown and keeps intro, Confidence and reveal quiet", () => {
