@@ -21,11 +21,9 @@ For module extractions, run the Standards review on the working tree before comm
 
 ### Building
 
-`bun run build` replaces the `dist/` executables the user runs; check the build with `bun run build -- linux --outdir <scratch dir>`. Check the code with `bun run check`, the same command CI runs. Run `bun run format` after a codemod.
+`bun run build` replaces the `dist/` executables the user runs; check the build with `bun run build -- linux --outdir <scratch dir>`. Run `bun run format` after a codemod. `bun test` and `bun run check` run outside the sandbox, because the server tests listen on loopback.
 
 For phone component DOM tests, see `tests/stream-question.test.tsx` for the Happy DOM and Preact setup.
-
-`bun test` and `bun run check` run outside the sandbox (`.claude/settings.json`), because the server tests listen on loopback.
 
 ### Game modes
 

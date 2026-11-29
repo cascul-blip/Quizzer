@@ -22,6 +22,8 @@ Each rule and what enforces it. A recurring finding on a "Review only" row means
 | Single owner: no hand-synced copies | Review only |
 | Direct coverage | Review only |
 | Unchanged output | Review only |
+| Pinned quirks | Review only |
+| Projector frame: fullscreen key only in host common; Streamed stage modes keep no frame pieces | `tests/standards.test.ts` (`bun run check`, CI) |
 | Lifecycle transitions | Review only |
 | Lifecycle helper names | Review only |
 | End-of-game steps | Review only |
@@ -55,6 +57,7 @@ Each rule and what enforces it. A recurring finding on a "Review only" row means
 - **Single owner**: after an extraction, each piece of state has one owner; the other side reads it through a getter or callback. A copy kept in step by hand (a sync method, a guard comparing the two) is a finding. `tests/standards.test.ts` rejects a server getter that only returns another owner's field (`get paced() { return this.session.paced; }`) unless its name is game state the hub and views read (`phase`, `players`, `podium`, …, listed in `PUBLIC_FORWARDED_NAMES`). Check every state the extracted module reads at a phase boundary (a build break, before the first round) against the original.
 - **Direct coverage**: each rule the extracted module owns has a test against its own interface. Existing tests redirected through a new field don't count.
 - **Unchanged output**: an extraction that promises no visible change lists each output the moved code produced (broadcasts, phone messages, timer and countdown values, refusal messages) and confirms each is unchanged, including how many times and in what order it happens. Passing existing tests is not evidence: they may not observe that output.
+- **Pinned quirks**: a change that moves several existing screens or modes onto a shared module pins each one's quirks (which phase plays which sound, what counts it shows, which phases it treats specially) with a test written before the move and kept passing through it. A quirk that only the new module's own tests cover is a finding; so is a quirk dropped or changed without the spec asking for it.
 - **Lifecycle transitions**: a module with a lifecycle (session, round, phase) guards every transition from every state, including start after end and end before start, and each guard has a test. List the pairs and check each one; a ticket's test list is not the full set.
 - **Lifecycle helper names**. Compare the name with the effects the caller relies on. For example, `installAndActivate` tells the caller that the helper both installs the game and starts its lifecycle. Review the failure path for effects such as restoring the lobby and disposing of the game.
 
