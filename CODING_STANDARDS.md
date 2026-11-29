@@ -24,6 +24,7 @@ Each rule and what enforces it. A recurring finding on a "Review only" row means
 | Unchanged output | Review only |
 | Pinned quirks | Review only |
 | Projector frame: fullscreen key only in host common; Streamed stage modes keep no frame pieces | `tests/standards.test.ts` (`bun run check`, CI) |
+| Phone question modules: only `paced-question.tsx` and `stream-question.tsx` wire answering controls, `PinBoard`, `reveal-list` and `visibleLength` | `tests/standards.test.ts` (`bun run check`, CI) |
 | Lifecycle transitions | Review only |
 | Lifecycle helper names | Review only |
 | End-of-game steps | Review only |
