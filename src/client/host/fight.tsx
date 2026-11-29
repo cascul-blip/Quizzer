@@ -9,10 +9,11 @@ import { Battlefield, HealthBar, ShotLayer } from "../shared/fight-art.tsx";
 import { FightThemeProvider } from "../shared/fight-skin.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
-import { teamInk, teamVars, useCountdown } from "../shared/ui.tsx";
+import { teamInk, teamVars } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { StreamedStage } from "./streamed-stage.tsx";
 import { Award } from "./tower.tsx";
 
 type FightView = Extract<HostView, { kind: "fight" }>;
@@ -29,7 +30,6 @@ export function FightStage(props: { view: FightView; send: Send }) {
 }
 
 function FightStageContent({ view, send }: { view: FightView; send: Send }) {
-  const secs = useCountdown(view.phaseRemainingMs, view.phase);
   const prev = useRef<FightView | null>(null);
 
   useEffect(() => {
@@ -37,9 +37,7 @@ function FightStageContent({ view, send }: { view: FightView; send: Send }) {
     prev.current = view;
     if (!p) return;
     if (view.phase !== p.phase) {
-      if (view.phase === "playing") play("start");
       if (view.phase === "collapse") play("rumble");
-      if (view.phase === "podium") play("fanfare");
     }
     const seen = new Set(p.shots.map((s) => s.id));
     if (view.shots.some((s) => !seen.has(s.id))) play("whoosh");
@@ -47,37 +45,23 @@ function FightStageContent({ view, send }: { view: FightView; send: Send }) {
     if (view.events.some((e) => e.seq > lastSeq && e.kind === "rebuild")) play("floor");
   }, [view]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   const onLand = (s: FightShot) => play(s.impact.kind === "tower" ? "roar" : s.impact.kind === "ground" ? "thud" : "bubble");
   const destroyed = view.teams.find((t) => t.damage >= FIGHT_MAX_DAMAGE)?.index ?? null;
   const loaded = view.teams.map((t) => t.members.find((m) => m.state === "aim")?.avatar ?? null);
 
   return (
-    <div class="stage fight-stage" data-theme={view.theme ?? "classic"}>
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="pill">{themedLabel("fight", view.theme)}</div>
-        <div class="pill">⛰ {HILL_NAME[view.hill]}</div>
-        <div class="spacer" />
-        <div class="pill">👥 {view.playerCount}</div>
-        <ScreenControls join={view.join} />
-        {view.phase !== "podium" && (
-          <button class="btn ghost small" onClick={() => confirm("End the game now? The least damaged tower wins.") && send({ type: "host.end" })}>
-            End game
-          </button>
-        )}
-      </header>
-      {view.phase === "podium" ? (
-        <FightPodium view={view} send={send} />
-      ) : (
-        <main class={`fight-wrap ${view.phase === "collapse" ? "shake-long" : ""}`}>
+    <StreamedStage
+      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      send={send}
+      stageClass={`fight-stage ${view.theme === "christmas" ? "fight-christmas" : ""}`}
+      pill={themedLabel("fight", view.theme)}
+      headerExtras={<div class="pill">⛰ {HILL_NAME[view.hill]}</div>}
+      confirmText="End the game now? The least damaged tower wins."
+      countdownText={`Answer questions on your phone. Every ${CORRECT_PER_DECISION} correct answers: attack or rebuild!`}
+      boardClass={`fight-wrap ${view.phase === "collapse" ? "shake-long" : ""}`}
+      podium={<FightPodium view={view} send={send} />}
+      board={
+        <>
           <Battlefield
             hill={view.hill}
             shots={view.shots}
@@ -107,22 +91,14 @@ function FightStageContent({ view, send }: { view: FightView; send: Send }) {
             </section>
           ))}
           <EventFeed events={view.events} teams={view.teams} />
-          {view.phase === "countdown" && (
-            <div class="countdown-overlay">
-              <div class="countdown-label">Answer questions on your phone. Every {CORRECT_PER_DECISION} correct answers: attack or rebuild!</div>
-              <div class="countdown-num" key={secs}>
-                {Math.max(1, secs)}
-              </div>
-            </div>
-          )}
           {view.phase === "collapse" && destroyed !== null && (
             <div class="fight-banner" key="collapse">
               🏚 Team {view.teams[destroyed]!.name}'s tower has fallen!
             </div>
           )}
-        </main>
-      )}
-    </div>
+        </>
+      }
+    />
   );
 }
 

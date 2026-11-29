@@ -400,3 +400,42 @@ describe("Coding standards: view time fields", () => {
     expect(misnamed).toEqual([]);
   });
 });
+
+const HOST_DIR = join(ROOT, "src/client/host");
+const FULLSCREEN_OWNER = "src/client/host/common.tsx";
+const FULLSCREEN_CALL = /\b(?:requestFullscreen|exitFullscreen)\b|\.key\s*[!=]==?\s*["'][fF]["']/;
+const STREAMED_FRAME = /\bplay\(\s*["'](?:start|fanfare)["']|countdown-overlay|class=["']topbar["']|\bEnd game\b|addEventListener\(\s*["']keydown["']/;
+const STAGE_FILE = "src/client/host/streamed-stage.tsx";
+
+describe("Coding standards: projector frame", () => {
+  test("finds frame pieces and fullscreen calls", () => {
+    expect(STREAMED_FRAME.test('    if (next === "podium") play("fanfare");')).toBe(true);
+    expect(STREAMED_FRAME.test('<div class="countdown-overlay">')).toBe(true);
+    expect(STREAMED_FRAME.test('play("splash");')).toBe(false);
+    expect(FULLSCREEN_CALL.test('if (event.key === "f") toggle();')).toBe(true);
+    expect(FULLSCREEN_CALL.test("document.documentElement.requestFullscreen()")).toBe(true);
+  });
+
+  test("only the host common module handles the fullscreen key; other screens call useFullscreenKey", () => {
+    const files = codeFiles(join(ROOT, "src/client"))
+      .filter((p) => relative(ROOT, p) !== FULLSCREEN_OWNER)
+      .map(read);
+    expect(offending(FULLSCREEN_CALL, files)).toEqual([]);
+  });
+
+  test("a mode on the Streamed stage leaves its topbar, End game, countdown overlay, keys and start/fanfare sounds to the stage", () => {
+    const files = codeFiles(HOST_DIR)
+      .filter((p) => relative(ROOT, p) !== STAGE_FILE)
+      .map(read)
+      .filter(({ lines }) => lines.some((l) => l.includes("StreamedStage")));
+    expect(files.length).toBeGreaterThanOrEqual(8);
+    expect(offending(STREAMED_FRAME, files)).toEqual([]);
+  });
+
+  test("only the Streamed stage draws the countdown overlay", () => {
+    const files = codeFiles(HOST_DIR)
+      .filter((p) => relative(ROOT, p) !== STAGE_FILE && /\.tsx?$/.test(p))
+      .map(read);
+    expect(offending(/countdown-overlay/, files)).toEqual([]);
+  });
+});

@@ -3,6 +3,7 @@
   background: #102b22;
 }
 .gift-host-main {
+  position: relative;
   min-height: calc(100dvh - 60px);
   display: flex;
   flex-direction: column;

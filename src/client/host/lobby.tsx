@@ -7,7 +7,7 @@ import type { HostView } from "../../shared/protocol.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import { teamVars } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ScreenControls, useFullscreenKey } from "./common.tsx";
 import { HOST_MODES, lobbyEntryOf } from "./modes.tsx";
 
 type LobbyView = Extract<HostView, { kind: "lobby" }>;
@@ -15,14 +15,13 @@ type LobbyView = Extract<HostView, { kind: "lobby" }>;
 const MENU = keysOf(HOST_MODES);
 
 export function LobbyStage({ view, send }: { view: LobbyView; send: Send }) {
+  useFullscreenKey();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
       if (e.key === " " || e.key === "ArrowRight") {
         e.preventDefault();
         if (view.players.length > 0) send({ type: "host.start", pacing: view.pacing });
-      } else if (e.key === "f" || e.key === "F") {
-        toggleFullscreen();
       }
     };
     window.addEventListener("keydown", onKey);

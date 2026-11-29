@@ -11,12 +11,11 @@ import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import { ordinal, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import { useDelayedCues } from "./delayed-cues.ts";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { StreamedStage } from "./streamed-stage.tsx";
 import { Award } from "./tower.tsx";
-
-const TICK_SECONDS = 3;
 
 type CupView = Extract<HostView, { kind: "cup" }>;
 
@@ -43,7 +42,6 @@ function CupStageContent({ view, send }: { view: CupView; send: Send }) {
       if (view.phase === "quiz") play("diceLand");
       if (view.phase === "drink") play("timeUp");
       if (view.phase === "reveal" && view.reveal?.drinks.length === 0) play("survive");
-      if (view.phase === "podium") play("fanfare");
     }
     if (view.phase === "roll" && p.phase !== "roll" && view.round === 1) later(() => play("diceRoll"), 400);
     const safeBefore = new Set(p.players.filter((x) => x.safe).map((x) => x.id));
@@ -59,19 +57,6 @@ function CupStageContent({ view, send }: { view: CupView; send: Send }) {
     }
   }, [view]);
 
-  useEffect(() => {
-    const isLastSeconds = (view.phase === "quiz" || view.phase === "drink") && secs > 0 && secs <= TICK_SECONDS;
-    if (isLastSeconds) play("tick");
-  }, [secs, view.phase]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   const alive = view.players.filter((p) => !p.out);
   const r = view.phase === "reveal" ? view.reveal : null;
   // why: newly eliminated players need to remain seated for their fall animation.
@@ -79,56 +64,50 @@ function CupStageContent({ view, send }: { view: CupView; send: Send }) {
   const seated = view.players.filter((p) => !p.out || dying.has(p.id));
   const mode: SaloonMode = view.phase === "countdown" || view.phase === "podium" ? "idle" : view.phase;
 
+  const timed = view.phase === "quiz" || view.phase === "drink";
   return (
-    <div class={`stage cup-stage ${christmas ? "cup-christmas" : ""}`}>
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="pill">{themedLabel("cup", view.theme)}</div>
-        {view.round > 0 && <div class="pill">Round {view.round}</div>}
-        <div class="spacer" />
+    <StreamedStage
+      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      send={send}
+      stageClass={`cup-stage ${christmas ? "cup-christmas" : ""}`}
+      pill={themedLabel("cup", view.theme)}
+      headerExtras={view.round > 0 && <div class="pill">Round {view.round}</div>}
+      players={
         <div class="pill">
           {christmas ? "🎄" : "🤠"} {alive.length} / {view.playerCount}
         </div>
-        <ScreenControls join={view.join} />
-        {view.phase !== "podium" && (
-          <button class="btn ghost small" onClick={() => confirm("End the game now? Everyone still alive shares the win.") && send({ type: "host.end" })}>
-            End game
-          </button>
-        )}
-      </header>
-      {view.phase === "podium" ? (
-        <CupPodium view={view} send={send} />
-      ) : (
+      }
+      confirmText="End the game now? Everyone still alive shares the win."
+      countdownKey={`${view.phase}-${view.round}`}
+      clockMs={timed ? view.phaseRemainingMs : undefined}
+      boardClass="cup-main"
+      countdownText={
+        <>
+          Each round, roll the die and answer that many questions right before time runs out.
+          <br />
+          {christmas
+            ? `Fall short, and sip one of your ${view.startCups} ${view.startCups === 1 ? "cup" : "cups"} of cocoa. One is supercharged!`
+            : view.startCups === 1
+              ? "Fall short, and you drink your one cup. It is poisoned."
+              : `Fall short, and you drink one of your ${view.startCups} cups. One of them is poisoned.`}
+          <br />
+          {christmas
+            ? "Supercharged cocoa makes you shake, sparkle and blast off! Last one in the workshop wins."
+            : "Every cup you survive is one fewer to choose from. Last one standing wins!"}
+        </>
+      }
+      podium={<CupPodium view={view} send={send} />}
+      board={
         <>
           <TimerBar view={view} secs={secs} />
-          <main class="cup-wrap">
+          <div class="cup-wrap">
             <SaloonScene players={seated} mode={mode} drinks={r?.drinks ?? []} current={r?.current ?? -1} startCups={view.startCups} rollKey={`r${view.round}`}>
               <TableText view={view} secs={secs} />
             </SaloonScene>
-            {view.phase === "countdown" && (
-              <div class="countdown-overlay cup-countdown">
-                <div class="countdown-label">
-                  Each round, roll the die and answer that many questions right before time runs out.
-                  <br />
-                  {christmas
-                    ? `Fall short, and sip one of your ${view.startCups} ${view.startCups === 1 ? "cup" : "cups"} of cocoa. One is supercharged!`
-                    : view.startCups === 1
-                      ? "Fall short, and you drink your one cup. It is poisoned."
-                      : `Fall short, and you drink one of your ${view.startCups} cups. One of them is poisoned.`}
-                  <br />
-                  {christmas
-                    ? "Supercharged cocoa makes you shake, sparkle and blast off! Last one in the workshop wins."
-                    : "Every cup you survive is one fewer to choose from. Last one standing wins!"}
-                </div>
-                <div class="countdown-num" key={secs}>
-                  {Math.max(1, secs)}
-                </div>
-              </div>
-            )}
-          </main>
+          </div>
         </>
-      )}
-    </div>
+      }
+    />
   );
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { captureThreat } from "../../shared/land-board.ts";
 import type { HostLandTeam, LandBoard } from "../../shared/modes/land.ts";
 import { LAND_GUARD_COST, LAND_MIN_TEAMS, LAND_MINUTES, LAND_STEAL_COST, landShared } from "../../shared/modes/land.ts";
@@ -13,8 +13,9 @@ import { play } from "../shared/sounds.ts";
 import { useEventFlash } from "../shared/tower-art.tsx";
 import { formatClock, ordinal, teamInk, teamVars, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { StreamedStage } from "./streamed-stage.tsx";
 import { Award } from "./tower.tsx";
 
 type LandView = Extract<HostView, { kind: "land" }>;
@@ -32,33 +33,10 @@ export function LandStage({ view, send }: { view: LandView; send: Send }) {
 function LandStageContent({ view, send }: { view: LandView; send: Send }) {
   const christmas = useNorthPole();
   const secs = useCountdown(view.remainingMs, view.phase);
-  const prevPhase = useRef(view.phase);
-  useEffect(() => {
-    if (view.phase === prevPhase.current) return;
-    prevPhase.current = view.phase;
-    if (view.phase === "playing") play("start");
-    if (view.phase === "podium") play("fanfare");
-  }, [view.phase]);
-
   const placed = useEventFlash(view.lastPlace, view.lastPlace?.seq, 600);
   const capture = useEventFlash(view.lastCapture, view.lastCapture?.seq, 4000);
   useEffect(() => void (placed && play("plant")), [placed?.seq]);
   useEffect(() => void (capture && play(capture.knockedOut.length ? "conquer" : "capture")), [capture?.seq]);
-
-  const lastTick = useRef(-1);
-  useEffect(() => {
-    if (view.phase !== "playing" || secs === lastTick.current) return;
-    lastTick.current = secs;
-    if (secs > 0 && secs <= 10) play(secs <= 3 ? "tickHigh" : "tick");
-  }, [secs, view.phase]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   const teamName = (i: number) => `Team ${view.teams[i]?.name ?? "?"}`;
   const alive = view.teams.filter((t) => !t.out);
@@ -73,25 +51,19 @@ function LandStageContent({ view, send }: { view: LandView; send: Send }) {
     banner = { text: `🚩 ${capture.nickname} closed the ring: ${teamName(capture.team)} takes ${plural(capture.tiles.length, "tile")}`, color: BANNER_CAPTURE };
 
   return (
-    <div class={`stage ${christmas ? "land-christmas" : ""}`}>
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="pill">{christmas ? "🎄 North Pole" : "🚩 Land Grab"}</div>
-        <div class="spacer" />
-        {view.phase === "playing" && <div class={`tower-clock ${secs <= 30 ? "urgent" : ""}`}>{formatClock(secs)}</div>}
-        <div class="spacer" />
-        <div class="pill">👥 {view.playerCount}</div>
-        <ScreenControls join={view.join} />
-        {view.phase !== "podium" && (
-          <button class="btn ghost small" onClick={() => confirm("End the game now and show the final results?") && send({ type: "host.end" })}>
-            End game
-          </button>
-        )}
-      </header>
-      {view.phase === "podium" ? (
-        <LandPodium view={view} send={send} />
-      ) : (
-        <main class="land-wrap" style={{ backgroundImage: `url(${christmas ? northPoleArt().table : landArt("background")})` }}>
+    <StreamedStage
+      view={view}
+      send={send}
+      stageClass={christmas ? "land-christmas" : ""}
+      pill={christmas ? "🎄 North Pole" : "🚩 Land Grab"}
+      headerExtras={view.phase === "playing" && <div class={`tower-clock ${secs <= 30 ? "urgent" : ""}`}>{formatClock(secs)}</div>}
+      clockMs={view.phase === "playing" ? view.remainingMs : undefined}
+      countdownText="Answer questions on your phone to earn tiles. Surround land to capture it!"
+      boardClass="land-wrap"
+      boardStyle={{ backgroundImage: `url(${christmas ? northPoleArt().table : landArt("background")})` }}
+      podium={<LandPodium view={view} send={send} />}
+      board={
+        <>
           <div class="land-board">
             {!christmas && <img class="land-compass" src={landArt("compass-rose")} alt="" draggable={false} />}
             <HexBoard board={view.board} placed={placed} capture={capture} />
@@ -102,17 +74,9 @@ function LandStageContent({ view, send }: { view: LandView; send: Send }) {
             ))}
           </aside>
           {banner && <LandBanner key={banner.text} text={banner.text} color={banner.color} />}
-          {view.phase === "countdown" && (
-            <div class="countdown-overlay">
-              <div class="countdown-label">Answer questions on your phone to earn tiles. Surround land to capture it!</div>
-              <div class="countdown-num" key={secs}>
-                {Math.max(1, secs)}
-              </div>
-            </div>
-          )}
-        </main>
-      )}
-    </div>
+        </>
+      }
+    />
   );
 }
 

@@ -11,9 +11,10 @@ import { play } from "../shared/sounds.ts";
 import { ordinal, useCountdown } from "../shared/ui.tsx";
 import { preloadVoice, say } from "../shared/voice.ts";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import { useDelayedCues } from "./delayed-cues.ts";
 import type { LobbyModeEntry } from "./lobby-modes.tsx";
+import { StreamedStage } from "./streamed-stage.tsx";
 import { Award } from "./tower.tsx";
 
 type RobotView = Extract<HostView, { kind: "robot" }>;
@@ -35,7 +36,6 @@ export function RobotStage({ view, send }: { view: RobotView; send: Send }) {
     prev.current = view;
     if (!p) return;
     if (view.phase !== p.phase) {
-      if (view.phase === "quiz" && view.round === 1) play("start");
       if (view.phase === "move") play("tickHigh");
       if (view.phase === "attack") {
         if (ROBOT_SKIN === "snowman") later(() => play("whoosh"), SNOWMAN_CLAW_CONTACT_MS);
@@ -43,7 +43,6 @@ export function RobotStage({ view, send }: { view: RobotView; send: Send }) {
         const line = attackVoiceLine(view.lastAttack, ROBOT_SKIN);
         if (line) later(() => void say(line), ATTACK_VERDICT_DELAY_MS);
       }
-      if (view.phase === "podium") play("fanfare");
     }
     if (view.marked.length > 0 && p.marked.length === 0 && view.phase === "quiz") {
       play("alarm");
@@ -55,43 +54,42 @@ export function RobotStage({ view, send }: { view: RobotView; send: Send }) {
     if (view.phase === "move" && secs > 0 && secs <= 3) play("tick");
   }, [secs, view.phase]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   const alive = view.players.filter((p) => !p.out);
   const attack = view.phase === "attack" && view.lastAttack ? view.lastAttack : null;
 
   return (
-    <div class="stage robot-stage">
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="pill">{SKIN_TEXT.emoji} Robot Attack</div>
-        {view.round > 0 && <div class="pill">Round {view.round}</div>}
-        <div class="spacer" />
-        <div class="pill">
-          ❤️ {alive.length} / {view.playerCount}
-        </div>
-        <ScreenControls voice join={view.join} />
-        {view.phase !== "podium" && (
-          <button
-            class="btn ghost small"
-            onClick={() => confirm("End the game now? Players still standing are ranked by lives left.") && send({ type: "host.end" })}
-          >
-            End game
-          </button>
-        )}
-      </header>
-      {view.phase === "podium" ? (
-        <RobotPodium view={view} send={send} />
-      ) : (
+    <StreamedStage
+      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      send={send}
+      stageClass="robot-stage"
+      pill={`${SKIN_TEXT.emoji} Robot Attack`}
+      voice
+      countdownKey={`${view.phase}-${view.round}`}
+      start={(_prev, next) => next === "quiz" && view.round === 1}
+      confirmText="End the game now? Players still standing are ranked by lives left."
+      headerExtras={
+        <>
+          {view.round > 0 && <div class="pill">Round {view.round}</div>}
+          <div class="pill">
+            ❤️ {alive.length} / {view.playerCount}
+          </div>
+        </>
+      }
+      countdownText={
+        <>
+          Answer questions on your phone to earn moves.
+          <br />
+          When the targets appear, get ready to run!
+          <br />
+          Every {ROBOT_SHRINK_EVERY} rounds, the outer ring of the board is destroyed.
+        </>
+      }
+      boardClass="robot-main"
+      podium={<RobotPodium view={view} send={send} />}
+      board={
         <>
           <PhaseBar view={view} secs={secs} />
-          <main class={`robot-wrap ${attack ? "shake" : ""}`}>
+          <div class={`robot-wrap ${attack ? "shake" : ""}`}>
             <Arena players={alive} marked={view.marked} inset={view.inset} collapsing={view.collapsing} attack={attack} />
             <PlayerList view={view} />
             {attack && (
@@ -102,24 +100,10 @@ export function RobotStage({ view, send }: { view: RobotView; send: Send }) {
                 names={view.players.filter((p) => attack.eliminated.includes(p.id)).map((p) => p.nickname)}
               />
             )}
-            {view.phase === "countdown" && (
-              <div class="countdown-overlay">
-                <div class="countdown-label">
-                  Answer questions on your phone to earn moves.
-                  <br />
-                  When the targets appear, get ready to run!
-                  <br />
-                  Every {ROBOT_SHRINK_EVERY} rounds, the outer ring of the board is destroyed.
-                </div>
-                <div class="countdown-num" key={secs}>
-                  {Math.max(1, secs)}
-                </div>
-              </div>
-            )}
-          </main>
+          </div>
         </>
-      )}
-    </div>
+      }
+    />
   );
 }
 

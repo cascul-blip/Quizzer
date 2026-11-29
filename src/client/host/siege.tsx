@@ -21,11 +21,11 @@ import {
 } from "../shared/siege-art.tsx";
 import { SiegeThemeProvider, useChristmasSiege } from "../shared/siege-skin.tsx";
 import { play } from "../shared/sounds.ts";
-import { useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import { useDelayedCues } from "./delayed-cues.ts";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { StreamedStage } from "./streamed-stage.tsx";
 import { Award } from "./tower.tsx";
 
 type SiegeView = Extract<HostView, { kind: "siege" }>;
@@ -50,38 +50,43 @@ export function SiegeStage({ view, send }: { view: SiegeView; send: Send }) {
 function SiegeStageContent({ view, send }: { view: SiegeView; send: Send }) {
   const christmas = useChristmasSiege();
   useSiegeSounds(view);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   const battle = view.phase !== "podium";
   return (
-    <div class={`stage siege-stage ${christmas ? "siege-christmas" : ""}`}>
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="pill">
+    <StreamedStage
+      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      send={send}
+      stageClass={`siege-stage ${christmas ? "siege-christmas" : ""}`}
+      pill={
+        <>
           {christmas ? "🎄" : "🛡️"} {themedName("siege", view.settings.theme)}
-        </div>
-        {view.wave > 0 && battle && <div class="pill">{waveLabel(view.wave, view.settings.waves)}</div>}
-        <div class="spacer" />
-        {battle && <Treasury gold={view.gold} hearts={view.hearts} />}
-        <div class="spacer" />
+        </>
+      }
+      headerExtras={
+        <>
+          {view.wave > 0 && battle && <div class="pill">{waveLabel(view.wave, view.settings.waves)}</div>}
+          {battle && <Treasury gold={view.gold} hearts={view.hearts} />}
+        </>
+      }
+      players={
         <div class="pill">
           👥 {view.connectedCount}
           {view.connectedCount < view.playerCount && <span class="dim"> / {view.playerCount}</span>}
         </div>
-        <ScreenControls join={view.join} />
-        {view.phase !== "podium" && (
-          <button class="btn ghost small" onClick={() => confirm("End the game now and show the final results?") && send({ type: "host.end" })}>
-            End game
-          </button>
-        )}
-      </header>
-      {view.phase === "podium" ? <SiegePodium view={view} send={send} /> : <Battlefield view={view} />}
-    </div>
+      }
+      start={(prev, next) => next === "wave" || (next === "build" && prev === "countdown")}
+      fanfare={(prev, next) => next === "podium" && prev !== "stands" && prev !== "fallen"}
+      countdownText={
+        <>
+          Defend the {siegeWords(view.settings.theme).home} together!
+          <br />
+          Every right answer adds 25 gold to your own purse. Spend it on{" "}
+          {view.settings.theme === "christmas" ? "elf archers, nutcrackers and present barricades" : "archers, knights and stone walls"}.
+        </>
+      }
+      boardClass={`siege-wrap phase-${view.phase}`}
+      podium={<SiegePodium view={view} send={send} />}
+      board={<Battlefield view={view} />}
+    />
   );
 }
 
@@ -115,11 +120,8 @@ function useSiegeSounds(view: SiegeView) {
     prev.current = view;
     if (!p) return;
     if (view.phase !== p.phase) {
-      if (view.phase === "build" && p.phase === "countdown") play("start");
-      if (view.phase === "wave") play("start");
       if (view.phase === "stands") play("victoryBells");
       if (view.phase === "fallen") play("castleCrumble");
-      if (view.phase === "podium" && p.phase !== "stands" && p.phase !== "fallen") play("fanfare");
     }
     if (isDrumRollMoment(view, p)) play("drumRoll");
     if (view.giantSeq > p.giantSeq) play("giantHorn");
@@ -230,7 +232,7 @@ function Battlefield({ view }: { view: SiegeView }) {
   const castle = view.phase === "fallen" ? "crumble" : "auto";
   const flashLanes = new Set(view.danger);
   return (
-    <main class={`siege-wrap phase-${view.phase}`}>
+    <>
       <SiegeBoard hearts={view.hearts} castle={castle}>
         {[...flashLanes].map((lane) => (
           <LaneFlash key={`d${lane}`} lane={lane} kind="danger" />
@@ -267,7 +269,6 @@ function Battlefield({ view }: { view: SiegeView }) {
         ))}
       </SiegeBoard>
       <SiegeEvents view={view} />
-      {view.phase === "countdown" && <Countdown view={view} />}
       {view.phase === "build" && <BuildBreak view={view} />}
       {view.giant && (
         <div class="siege-banner giant" role="alert">
@@ -276,7 +277,7 @@ function Battlefield({ view }: { view: SiegeView }) {
       )}
       {view.phase === "stands" && <Stands view={view} />}
       {view.phase === "fallen" && <Fallen view={view} />}
-    </main>
+    </>
   );
 }
 
@@ -289,23 +290,6 @@ function SiegeEvents({ view }: { view: SiegeView }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function Countdown({ view }: { view: SiegeView }) {
-  const n = useCountdown(view.phaseRemainingMs, "siege-countdown");
-  return (
-    <div class="countdown-overlay siege-countdown">
-      <div class="countdown-label">
-        Defend the {siegeWords(view.settings.theme).home} together!
-        <br />
-        Every right answer adds 25 gold to your own purse. Spend it on{" "}
-        {view.settings.theme === "christmas" ? "elf archers, nutcrackers and present barricades" : "archers, knights and stone walls"}.
-      </div>
-      <div class="countdown-num" key={n}>
-        {Math.max(1, n)}
-      </div>
-    </div>
   );
 }
 

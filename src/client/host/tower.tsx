@@ -28,8 +28,9 @@ import {
 import { ChristmasBackdrop, TowerThemeProvider, useChristmasTower } from "../shared/tower-skin.tsx";
 import { formatClock, ordinal, teamVars, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { StreamedStage } from "./streamed-stage.tsx";
 
 type TowerView = Extract<HostView, { kind: "tower" }>;
 
@@ -52,11 +53,7 @@ function TowerStageContent({ view, send }: { view: TowerView; send: Send }) {
     const p = prev.current;
     prev.current = view;
     if (!p) return;
-    if (view.phase !== p.phase) {
-      if (view.phase === "playing") play("start");
-      if (view.phase === "podium") play("fanfare");
-      return;
-    }
+    if (view.phase !== p.phase) return;
     const pFloors = p.teams.reduce((n, t) => n + t.floors, 0);
     if (totalFloors > pFloors) play("floor");
     else if (view.dropCount > p.dropCount) play("thud");
@@ -73,70 +70,48 @@ function TowerStageContent({ view, send }: { view: TowerView; send: Send }) {
   else if (eggNews)
     banner = `${words.itemIcon} ${christmas ? "Bells" : "Monster eggs"} appeared, ${EGG_LEVELS_ABOVE} levels above each tower! First team to land a block on its ${words.item} ${christmas ? "summons the yeti" : "hatches the monster"}`;
 
-  const lastTick = useRef(-1);
-  useEffect(() => {
-    if (view.phase !== "playing" || secs === lastTick.current) return;
-    lastTick.current = secs;
-    if (secs > 0 && secs <= 10) play(secs <= 3 ? "tickHigh" : "tick");
-  }, [secs, view.phase]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   return (
-    <div class={`stage tower-stage ${christmas ? "tower-christmas" : ""}`}>
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="pill">
+    <StreamedStage
+      view={view}
+      send={send}
+      stageClass={`tower-stage ${christmas ? "tower-christmas" : ""}`}
+      pill={
+        <>
           {words.icon} {words.name}
-        </div>
-        <div class="spacer" />
-        {view.phase === "playing" && <div class={`tower-clock ${secs <= 30 ? "urgent" : ""}`}>{formatClock(secs)}</div>}
-        {view.phase === "playing" && view.egg && (
-          <div class="pill monster-pill">
-            {words.itemIcon} {christmas ? "Bell" : "Egg"} is out!
-          </div>
-        )}
-        {view.phase === "playing" && !view.egg && view.nextMonsterRemainingMs !== null && (
-          <div class="pill monster-pill" title={`Next ${words.item}`}>
-            {words.creatureIcon} {formatClock(monsterSecs)}
-          </div>
-        )}
-        <div class="spacer" />
-        <div class="pill">👥 {view.playerCount}</div>
-        <ScreenControls join={view.join} />
-        {view.phase !== "podium" && (
-          <button class="btn ghost small" onClick={() => confirm("End the game now and show the final results?") && send({ type: "host.end" })}>
-            End game
-          </button>
-        )}
-      </header>
-      {view.phase === "podium" ? (
-        <TowerPodium view={view} send={send} />
-      ) : (
-        <main class={`towers-wrap scene scene-drop ${attack ? "shake" : ""}`}>
+        </>
+      }
+      headerExtras={
+        view.phase === "playing" && (
+          <>
+            <div class={`tower-clock ${secs <= 30 ? "urgent" : ""}`}>{formatClock(secs)}</div>
+            {view.egg && (
+              <div class="pill monster-pill">
+                {words.itemIcon} {christmas ? "Bell" : "Egg"} is out!
+              </div>
+            )}
+            {!view.egg && view.nextMonsterRemainingMs !== null && (
+              <div class="pill monster-pill" title={`Next ${words.item}`}>
+                {words.creatureIcon} {formatClock(monsterSecs)}
+              </div>
+            )}
+          </>
+        )
+      }
+      clockMs={view.phase === "playing" ? view.remainingMs : undefined}
+      countdownText="Answer questions on your phone to earn blocks!"
+      boardClass={`towers-wrap scene scene-drop ${attack ? "shake" : ""}`}
+      podium={<TowerPodium view={view} send={send} />}
+      board={
+        <>
           <Scene teams={view.teams} phase={view.phase} egg={view.egg} attack={attack} />
           {banner && (
             <div class={`monster-banner ${attack ? "attack" : ""}`} key={banner}>
               {banner}
             </div>
           )}
-          {view.phase === "countdown" && (
-            <div class="countdown-overlay">
-              <div class="countdown-label">Answer questions on your phone to earn blocks!</div>
-              <div class="countdown-num" key={secs}>
-                {Math.max(1, secs)}
-              </div>
-            </div>
-          )}
-        </main>
-      )}
-    </div>
+        </>
+      }
+    />
   );
 }
 

@@ -7,12 +7,12 @@ import { Avatar } from "../shared/avatar-art.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import { useEventFlash } from "../shared/tower-art.tsx";
-import { useCountdown } from "../shared/ui.tsx";
 import type { SledRider } from "../shared/winter-art.tsx";
 import { ChristmasGoblin, DogSled, WinterBackdrop, winterGradient } from "../shared/winter-art.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry } from "./lobby-modes.tsx";
+import { StreamedStage } from "./streamed-stage.tsx";
 
 type SubView = Extract<HostView, { kind: "submarine" }>;
 
@@ -107,7 +107,6 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
     ? GOBLIN_CONTACT_LEFT_PCT + GOBLIN_LUNGE_OFFSET_PCT * easeOut(catchMs / LUNGE_MS)
     : GOBLIN_CONTACT_LEFT_PCT - (gap / view.maxGap) * (GOBLIN_CONTACT_LEFT_PCT - GOBLIN_MAX_GAP_LEFT_PCT);
   const grabbed = caught && catchMs >= GRAB_AT_MS;
-  const secs = useCountdown(view.phaseRemainingMs, `${view.phase}:${view.level}`);
 
   const boost = useEventFlash(view.lastBoost, view.lastBoost?.seq, 700);
   const [pops, setPops] = useState<NonNullable<SubView["lastBoost"]>[]>([]);
@@ -134,15 +133,12 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
   const sledMoving = view.phase === "chase" || view.phase === "escaped";
   const backdrop = useMemo(() => <WinterBackdrop paceRef={paceRef} />, []);
   const sled = useMemo(() => <DogSled riders={faces} moving={sledMoving} boosting={!!boost} />, [faces, sledMoving, !!boost]);
-  const seaRef = useRef<HTMLElement>(null);
   const craftRef = useRef<HTMLDivElement>(null);
   const prevPhase = useRef(view.phase);
   useEffect(() => {
     const p = prevPhase.current;
     prevPhase.current = view.phase;
     if (p === view.phase) return;
-    if (view.phase === "chase") play("start");
-    if (view.phase === "escaped") play("fanfare");
     if (view.phase === "dive") play("reveal");
     if (view.phase === "caught") play("chomp");
   }, [view.phase]);
@@ -154,36 +150,26 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
     return () => clearInterval(id);
   }, [danger]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   return (
-    <div class="stage winter-game">
-      <header class="topbar">
-        <div class="title">{view.quiz.title}</div>
-        <div class="pill">🛷 Sled Squad</div>
-        <div class="spacer" />
+    <StreamedStage
+      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      send={send}
+      stageClass="winter-game"
+      pill="🛷 Sled Squad"
+      headerExtras={
         <div class="depth-badge">
           Level {view.level} · <b>{view.depthMeters} m</b>
         </div>
-        <div class="spacer" />
-        <div class="pill">👥 {view.playerCount}</div>
-        <ScreenControls join={view.join} />
-        {view.phase !== "podium" && (
-          <button class="btn ghost small" onClick={() => confirm("End the game now and show the final results?") && send({ type: "host.end" })}>
-            End game
-          </button>
-        )}
-      </header>
-      {view.phase === "podium" ? (
-        <SubPodium view={view} send={send} />
-      ) : (
-        <main ref={seaRef} class={`sea winter-stage ${danger ? "danger" : ""}`} style={{ background: winterGradient() }}>
+      }
+      start={(_prev, next) => next === "chase"}
+      fanfare={(_prev, next) => next === "escaped"}
+      countdownKey={`${view.phase}:${view.level}`}
+      countdownText="Answer questions to earn boosts. Keep the sled away from the Christmas goblin!"
+      boardClass={`sea winter-stage ${danger ? "danger" : ""}`}
+      boardStyle={{ background: winterGradient() }}
+      podium={<SubPodium view={view} send={send} />}
+      board={
+        <>
           {backdrop}
           {view.phase === "dive" ? (
             <Dive view={view} faces={faces} craftRef={craftRef} />
@@ -217,21 +203,13 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
                 </div>
                 {sled}
               </div>
-              {view.phase === "countdown" && (
-                <div class="countdown-overlay">
-                  <div class="countdown-label">Answer questions to earn boosts. Keep the sled away from the Christmas goblin!</div>
-                  <div class="countdown-num" key={secs}>
-                    {Math.max(1, secs)}
-                  </div>
-                </div>
-              )}
               {view.phase === "escaped" && <div class="sea-banner good">🎉 Level {view.level} cleared! Get ready for the trail challenge!</div>}
               {view.phase === "caught" && <div class="sea-banner bad">SNATCH! The Christmas goblin caught the sled at {view.depthMeters} m</div>}
             </>
           )}
-        </main>
-      )}
-    </div>
+        </>
+      }
+    />
   );
 }
 

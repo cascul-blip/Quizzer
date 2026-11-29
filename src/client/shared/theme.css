@@ -2359,16 +2359,16 @@ a.btn {
     opacity: 0;
   }
 }
-.fight-stage[data-theme="christmas"],
+.fight-stage.fight-christmas,
 .fight-game[data-theme="christmas"] {
   background-color: #39273e;
   color: #fff4e5;
 }
-.fight-stage[data-theme="christmas"] .topbar {
+.fight-stage.fight-christmas .topbar {
   background: #352238;
   border-bottom-color: #b78657;
 }
-.fight-stage[data-theme="christmas"] .fight-team {
+.fight-stage.fight-christmas .fight-team {
   background: rgba(49, 29, 47, 0.85);
   border-color: #ddbd8b;
 }
@@ -2383,7 +2383,7 @@ a.btn {
   background-color: #6d3b23;
 }
 .fight-game[data-theme="christmas"] .health i,
-.fight-stage[data-theme="christmas"] .health i {
+.fight-stage.fight-christmas .health i {
   border-radius: 50%;
 }
 @media (prefers-reduced-motion: reduce) {
