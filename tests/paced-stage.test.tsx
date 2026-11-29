@@ -172,3 +172,23 @@ test("Paced stage adds the mode's own class to its root element", () => {
   show("open", { className: "duel-stage christmas" });
   expect(dom.root.firstElementChild?.className.split(/\s+/).filter(Boolean)).toEqual(["stage", "duel-stage", "christmas"]);
 });
+
+test("Paced stage toggles pacing in both directions", () => {
+  reset();
+  show("open");
+  const pacing = dom.root.querySelector<HTMLInputElement>(".pacing-toggle input")!;
+  expect(pacing.checked).toBe(false);
+  act(() => pacing.click());
+  expect(send.mock.calls.map(([m]) => m)).toEqual([{ type: "host.setPacing", pacing: "auto" }]);
+});
+
+test("Paced stage ignores its shortcuts while a form field has focus", () => {
+  reset();
+  const request = mock(() => Promise.resolve());
+  Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: request });
+  show("open");
+  const field = dom.root.querySelector(".pacing-toggle input")!;
+  for (const k of [" ", "ArrowRight", "s", "f"]) act(() => void field.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })));
+  expect(send).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});
