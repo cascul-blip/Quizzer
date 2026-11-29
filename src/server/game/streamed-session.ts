@@ -53,11 +53,12 @@ interface StreamedSessionOptions<P, Ph extends string, T> {
 }
 
 /** why: what a mode still supplies once the session adopts the lobby: its rules, its lobby-player state, its awards and its podium builder. */
-type LobbyAdoptionOptions<P extends BasePlayer, Ph extends string, E extends object, K extends string> = Omit<
+type LobbyAdoptionOptions<P extends BasePlayer & AnswerTotals, Ph extends string, E extends object, K extends string> = Omit<
   StreamedSessionOptions<P, Ph, Podium<E, P, K>>,
   "questions" | "shuffleAnswers" | "protect" | "clock" | "rng" | "minutes" | "podium" | "hub"
 > & {
-  lobbyPlayer: NewPlayerState<P>;
+  /** why: lobby players are adopted while the session is being built, before the game holds it, so the hook receives the session. */
+  lobbyPlayer: (base: BasePlayer, session: StreamedSession<P, Ph, Podium<E, P, K>>) => ReturnType<NewPlayerState<P>>;
   awards: Readonly<Record<K, string>>;
   podium: { build: () => Podium<E, P, K> };
 };
@@ -139,7 +140,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
       podium: { build: podium.build, empty: () => emptyPodium<E, P, K>(awards) },
       hub: { onChange: ctx.onChange, onActivity: ctx.onActivity, onFinish: () => ctx.onFinish(game) },
     });
-    session.adoptLobby(lobby, lobbyPlayer);
+    session.adoptLobby(lobby, (base) => lobbyPlayer(base, session));
     return session;
   }
 

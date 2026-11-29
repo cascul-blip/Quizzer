@@ -15,14 +15,13 @@ import {
   robotRing,
   robotShared,
 } from "../../shared/modes/robot.ts";
-import type { Question, Quiz } from "../../shared/quiz-schema.ts";
-import type { Clock } from "./common.ts";
+import type { Question } from "../../shared/quiz-schema.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, streamedModeEntry } from "./mode-entry.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
 import type { BasePlayer } from "./roster.ts";
@@ -45,19 +44,6 @@ export interface RobotPlayer extends BasePlayer, AnswerTotals {
   points: number;
   moves: number;
   hits: number;
-}
-
-interface RobotOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: RobotGame) => void;
-}
-
-interface RobotGameSettings {
-  shuffleAnswers: boolean;
-  protect?: boolean;
 }
 
 const tileOf = (x: number, y: number) => y * ROBOT_BOARD + x;
@@ -99,22 +85,19 @@ export class RobotGame {
 
   readonly session: StreamedSession<RobotPlayer, RobotPhase, Podium<RobotPlayer, RobotPlayer, RobotAwardKey>>;
 
-  constructor(quiz: Quiz, settings: RobotGameSettings, opts: RobotOptions = {}) {
+  constructor(lobby: LobbyFacts<"robot">, ctx: StartContext) {
+    const { quiz } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.questions = quiz.questions;
-    this.session = new StreamedSession({
-      questions: quiz.questions,
-      shuffleAnswers: settings.shuffleAnswers,
-      protect: settings.protect,
-      clock: opts.clock,
-      rng: opts.rng,
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase !== "countdown",
       // why: only in the quiz phase, so a wrong-answer wait never covers the arrows in the move phase.
       canAnswer: () => this.phase === "quiz",
-      newJoiner: (base) => this.newPlayer(base),
+      lobbyPlayer: (base, session) => this.newPlayer(base, session),
+      newJoiner: (base) => this.newPlayer(base, this.session),
       onAnswer: (p, correct) => {
         if (correct && p.outRound === null) p.points++;
         return "activity";
@@ -123,19 +106,13 @@ export class RobotGame {
         this.marked = new Set();
         this.collapsing = new Set();
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(robotShared.awards) },
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
+      awards: robotShared.awards,
+      podium: { build: () => this.buildPodium() },
     });
   }
 
   get choices(): LobbyChoices {
     return this.session.choices;
-  }
-
-  static fromLobby(lobby: LobbyFacts<"robot">, opts: RobotOptions = {}): RobotGame {
-    const game = new RobotGame(lobby.quiz, { shuffleAnswers: lobby.shuffle.answers, protect: lobby.protect }, opts);
-    game.session.adoptLobby(lobby, (base) => game.newPlayer(base));
-    return game;
   }
 
   get phase(): RobotPhase {
@@ -154,16 +131,16 @@ export class RobotGame {
     return this.session.players;
   }
 
-  private alive(): RobotPlayer[] {
-    return [...this.players.values()].filter((p) => p.outRound === null);
+  private alive(session: RobotGame["session"]): RobotPlayer[] {
+    return [...session.players.values()].filter((p) => p.outRound === null);
   }
 
-  private newPlayer(base: BasePlayer): Omit<RobotPlayer, keyof AnswerTotals> {
+  private newPlayer(base: BasePlayer, session: RobotGame["session"]): Omit<RobotPlayer, keyof AnswerTotals> {
     // why: late joiners can't earn a way off the red Xs any more, and must never start on a collapsing tile.
-    const lateInDanger = this.phase === "move" || this.phase === "attack";
-    const tile = spreadTile(this.alive(), this.shuffledTiles(), (i) => !this.collapsing.has(i) && !(lateInDanger && this.marked.has(i)));
+    const lateInDanger = session.phase === "move" || session.phase === "attack";
+    const tile = spreadTile(this.alive(session), this.shuffledTiles(session.rng), (i) => !this.collapsing.has(i) && !(lateInDanger && this.marked.has(i)));
     const { x, y } = tileXY(tile);
-    if (this.phase === "quiz" && this.marked.size > 0) this.marked.add(tile);
+    if (session.phase === "quiz" && this.marked.size > 0) this.marked.add(tile);
     return { ...base, x, y, lives: ROBOT_LIVES, outRound: null, points: 0, moves: 0, hits: 0 };
   }
 
@@ -171,8 +148,8 @@ export class RobotGame {
     return Array.from({ length: TILES }, (_, i) => i).filter((i) => robotRing(i) >= this.inset);
   }
 
-  private shuffledTiles(): number[] {
-    return shuffle(this.playableTiles(), this.session.rng);
+  private shuffledTiles(rng = this.session.rng): number[] {
+    return shuffle(this.playableTiles(), rng);
   }
 
   start(): void {
@@ -197,7 +174,7 @@ export class RobotGame {
     if (this.phase !== "quiz") return;
     const shrink = this.round % ROBOT_SHRINK_EVERY === 0 && ROBOT_BOARD - 2 * this.inset > ROBOT_MIN_BOARD;
     this.collapsing = new Set(shrink ? this.playableTiles().filter((i) => robotRing(i) === this.inset) : []);
-    const occupied = new Set(this.alive().map((p) => tileOf(p.x, p.y)));
+    const occupied = new Set(this.alive(this.session).map((p) => tileOf(p.x, p.y)));
     const staying = this.shuffledTiles().filter((i) => !this.collapsing.has(i));
     const count = Math.round(staying.length * ROBOT_HAZARD_FRACTION);
     const free = staying.filter((i) => !occupied.has(i));
@@ -230,7 +207,7 @@ export class RobotGame {
     }
     if (this.collapsing.size > 0) {
       this.inset++;
-      for (const p of this.alive()) if (!robotInBounds(p.x, p.y, this.inset)) this.relocate(p);
+      for (const p of this.alive(this.session)) if (!robotInBounds(p.x, p.y, this.inset)) this.relocate(p);
     }
     this.lastAttack = { seq: this.attacks, round: this.round, hit, eliminated };
     this.session.phases.set("attack", ROBOT_ATTACK_MS, () => (this.isOver() ? this.session.end() : this.beginRound()));
@@ -238,7 +215,7 @@ export class RobotGame {
   }
 
   private relocate(p: RobotPlayer): void {
-    const others = this.alive().filter((o) => o !== p);
+    const others = this.alive(this.session).filter((o) => o !== p);
     let best = -1;
     let bestCrowd = Infinity;
     let bestDist = Infinity;
@@ -259,7 +236,7 @@ export class RobotGame {
 
   /** why: a solo game runs until its player is out. */
   private isOver(): boolean {
-    const alive = this.alive().length;
+    const alive = this.alive(this.session).length;
     return this.players.size <= 1 ? alive === 0 : alive <= 1;
   }
 
@@ -275,7 +252,7 @@ export class RobotGame {
     const y = p.y + dy;
     if (!robotInBounds(x, y, this.inset)) return false;
     // why: one player per tile, so others can block the way to a safe spot.
-    if (this.alive().some((o) => o !== p && o.x === x && o.y === y)) return false;
+    if (this.alive(this.session).some((o) => o !== p && o.x === x && o.y === y)) return false;
     p.x = x;
     p.y = y;
     p.points--;
@@ -366,7 +343,7 @@ export class RobotGame {
             marked: [...this.marked].sort((x, y) => x - y),
             inset: this.inset,
             collapsing: [...this.collapsing].sort((x, y) => x - y),
-            others: this.alive()
+            others: this.alive(this.session)
               .filter((o) => o.id !== p.id)
               .map((o) => ({ x: o.x, y: o.y })),
           }
@@ -403,12 +380,8 @@ export const robotMode: ModeEntry<"robot"> = streamedModeEntry<"robot">({
   ...robotShared,
   defaultSettings: {},
   readSettings: () => ({}),
-  start(lobby, ctx) {
-    const game = RobotGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s)` };
-  },
-  session: (game) => game.session,
-  teams: () => null,
+  create: (lobby, ctx) => new RobotGame(lobby, ctx),
+  startLog: (game) => `${robotShared.name} started with ${game.players.size} player(s)`,
   results: buildRobotResults,
   /** why: robot.move is the only message Robot Attack handles itself. */
   handle(game, playerId, msg) {
