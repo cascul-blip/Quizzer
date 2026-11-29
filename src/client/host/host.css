@@ -4363,7 +4363,7 @@ select {
   }
 }
 
-.siege-countdown {
+.siege-wrap .countdown-overlay {
   background: rgba(16, 26, 10, 0.72);
 }
 
