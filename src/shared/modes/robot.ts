@@ -1,5 +1,5 @@
 import type { AvatarChoice } from "../avatars.ts";
-import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
+import type { QuestionError, StreamedAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol, NoSettings } from "../shared-mode-entry.ts";
 import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 
@@ -103,12 +103,12 @@ export interface PlayerRobotView {
   result: { rank: number; playerCount: number; won: boolean; outRound: number | null; awards: string[] } | null;
 }
 
-export type RobotMsg = StreamAnswerMsg<"robot"> | { type: "robot.move"; dir: RobotDir };
+export type RobotMsg = StreamedAnswerMsg | { type: "robot.move"; dir: RobotDir };
 
 export const robotShared = sharedModeEntry<ModeProtocol<RobotMsg, NoSettings, HostRobotState, PlayerRobotView>>()({
   name: "Robot Attack",
   flags: { paced: false, protect: true },
   lobbyBanner: false,
-  msgTypes: ["robot.answer", "robot.move"],
+  msgTypes: ["streamed.answer", "robot.move"],
   awards: ROBOT_AWARDS,
 });

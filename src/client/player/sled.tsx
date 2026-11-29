@@ -65,7 +65,7 @@ export function SledPlayer({ view, send }: { view: PlayerSledView; send: Send })
   } else if (view.state === "boost" || afterBoost) {
     body = <BoostButton onBoost={onBoost} />;
   } else if (view.question) {
-    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "sled.answer", seq, option, text })} />;
+    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />;
   } else {
     body = (
       <main class="center">

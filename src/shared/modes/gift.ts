@@ -1,6 +1,6 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { GiftItem, GiftPower } from "../gift-rules.ts";
-import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
+import type { QuestionError, StreamedAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
 import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 
@@ -63,12 +63,12 @@ export interface PlayerGiftView {
   } | null;
 }
 
-export type GiftMsg = StreamAnswerMsg<"gift"> | { type: "gift.tap"; round: number; item: number };
+export type GiftMsg = StreamedAnswerMsg | { type: "gift.tap"; round: number; item: number };
 
 export const giftShared = sharedModeEntry<ModeProtocol<GiftMsg, GiftSettings, HostGiftState, PlayerGiftView>>()({
   name: "Gift Grab",
   flags: { paced: false, protect: true },
   lobbyBanner: false,
-  msgTypes: ["gift.answer", "gift.tap"],
+  msgTypes: ["streamed.answer", "gift.tap"],
   awards: GIFT_AWARDS,
 });

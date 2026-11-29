@@ -299,7 +299,7 @@ describe("Game mode: Sled Squad", () => {
     for (let i = 0; i < 4; i++) {
       const st = await sam.playerState((v) => v.kind === "sled" && !!v.question && !v.feedback);
       const q = st.view.kind === "sled" ? st.view.question! : null;
-      sam.sendMsg({ type: "sled.answer", seq: q!.seq, option: 0 });
+      sam.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       answered = await sam.playerState((v) => v.kind === "sled" && v.question?.seq !== q!.seq);
       clock.advance(FEEDBACK_MS);
       hub.broadcast();
@@ -433,7 +433,7 @@ describe("Game mode: Robot Attack", () => {
       const st = await ann.playerState((v) => v.kind === "robot" && v.phase === "quiz" && !!v.question && !v.feedback);
       const q = st.view.kind === "robot" ? st.view.question! : null;
       expect(st.view.kind === "robot" && st.view.board).toBeNull();
-      ann.sendMsg({ type: "robot.answer", seq: q!.seq, option: 0 });
+      ann.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       await ann.playerState((v) => v.kind === "robot" && v.question?.seq !== q!.seq);
       clock.advance(FEEDBACK_MS);
       hub.broadcast();
@@ -1159,7 +1159,7 @@ describe("Game mode: Gift Grab", () => {
       for (let i = 1; i <= 5; i++) {
         const state = await player.playerState((v) => v.kind === "gift" && v.question?.seq === i);
         if (state.view.kind !== "gift") throw new Error("Expected Gift Grab view");
-        player.sendMsg({ type: "gift.answer", seq: state.view.question!.seq, option: 0 });
+        player.sendMsg({ type: "streamed.answer", seq: state.view.question!.seq, option: 0 });
         answered = await player.playerState((v) => v.kind === "gift" && v.question?.seq !== i);
         clock.advance(FEEDBACK_MS);
         hub.broadcast();

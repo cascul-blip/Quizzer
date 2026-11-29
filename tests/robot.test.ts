@@ -54,7 +54,7 @@ const tile = (p: { x: number; y: number }) => p.y * ROBOT_BOARD + p.x;
 function answer(game: RobotGame, clock: FakeClock, p: RobotPlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
   const option = right ? cur.options.indexOf("yes") : cur.options.findIndex((option) => option !== "yes");
-  expect(game.answer(p.id, cur.seq, option)).toBe(true);
+  expect(game.session.answer(p.id, cur.seq, option)).not.toBeNull();
   clock.advance(FEEDBACK_MS);
 }
 
@@ -114,7 +114,7 @@ describe("Robot Attack", () => {
     const a = byName(game, "A");
     const nextQuestion = game.playerView(a.id)!.question!;
     toMove(game, clock);
-    expect(game.answer(a.id, nextQuestion.seq, 0)).toBe(false);
+    expect(game.session.answer(a.id, nextQuestion.seq, 0)).toBeNull();
     expect(game.playerView(a.id)!.question).toBeNull();
   });
 
@@ -179,7 +179,7 @@ describe("Robot Attack", () => {
     answer(game, clock, a, false);
     clock.advance(game.phaseEndsAt - clock.now() - 1);
     const question = game.playerView(a.id)!.question!;
-    expect(game.answer(a.id, question.seq, 1)).toBe(true);
+    expect(game.session.answer(a.id, question.seq, 1)).not.toBeNull();
     expect(game.playerView(a.id)!.feedback).toMatchObject({ remainingMs: 4000, penaltyDurationMs: 3000 });
     toMove(game, clock);
     expect(game.playerView(a.id)!.feedback).toBeNull();

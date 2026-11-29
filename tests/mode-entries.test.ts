@@ -7,7 +7,8 @@ describe("Shared mode entries", () => {
   test("no two modes list the same phone message type", () => {
     const listed = keysOf(SHARED_MODES).flatMap((mode) => SHARED_MODES[mode].msgTypes.map((type) => `${type} (${mode})`));
     const types = listed.map((entry) => entry.split(" ")[0]);
-    expect(listed.filter((_, i) => types.indexOf(types[i]) !== i)).toEqual([]);
+    // why: the Streamed answer is the one message every Streamed mode shares (spec #459).
+    expect(listed.filter((_, i) => types[i] !== "streamed.answer" && types.indexOf(types[i]) !== i)).toEqual([]);
   });
 
   test("routes each phone message to the mode that lists it", () => {

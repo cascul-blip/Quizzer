@@ -42,7 +42,7 @@ const byName = (game: SledGame, name: string) => [...game.players.values()].find
 
 function answerRight(game: SledGame, clock: FakeClock, p: SledPlayer) {
   const cur = game.playerView(p.id)!.question!;
-  expect(game.answer(p.id, cur.seq, sampleQuiz().questions.find((q) => q.text === cur.text)!.correct[0]!)).toBe(true);
+  expect(game.session.answer(p.id, cur.seq, sampleQuiz().questions.find((q) => q.text === cur.text)!.correct[0]!)).not.toBeNull();
   clock.advance(FEEDBACK_MS);
 }
 
@@ -101,7 +101,7 @@ describe("chase", () => {
     const answeredAt = clock.now();
     // why: the fourth answer rolls over the two-question deck, which is when dealing is slow.
     dealDelay = 3;
-    expect(game.answer(player.id, question.seq, option)).toBe(true);
+    expect(game.session.answer(player.id, question.seq, option)).not.toBeNull();
     expect(clock.now()).toBe(answeredAt + 3);
     clock.advance(answeredAt + 1000 + BOOST_MIN_HOLD_MS - clock.now() - 1);
     expect(game.boost(player.id)).toBe(false);
