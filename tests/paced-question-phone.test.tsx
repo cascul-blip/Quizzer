@@ -6,6 +6,7 @@ import { PhoneModeScreen } from "../src/client/player/modes.tsx";
 import { PacedQuestionAnswering, PacedQuestionAnswerReveal, PacedQuestionFeedback, PacedQuestionIntro } from "../src/client/player/paced-question.tsx";
 import type { QuestionView } from "../src/shared/mode-views.ts";
 import type { ClassicView } from "../src/shared/modes/classic.ts";
+import type { PlayerRacerView, RacerTurn } from "../src/shared/modes/racer.ts";
 import type { ClientMsg } from "../src/shared/protocol.ts";
 import { usePhoneDom } from "./phone-dom.ts";
 
@@ -308,4 +309,297 @@ test("Classic sends its paced answer message and shows its score and streak thro
   expect(dom.root.querySelector(".points")?.textContent).toBe("+1,000");
   expect(dom.root.querySelector(".standing")?.textContent).toBe("3,000 points · 1st of 4");
   expect(dom.root.querySelector(".streak-note")?.textContent).toContain("5 in a row!");
+});
+
+const racerBaseView: PlayerRacerView = {
+  kind: "racer",
+  phase: "open",
+  title: "Physics Quiz",
+  me: {
+    id: "sam",
+    avatar: { avatar: "bear", accessory: "none" },
+    nickname: "Sam",
+    correct: 2,
+    wrong: 0,
+    turnsDriven: 1,
+    mphGained: 20,
+    failsAsDriver: 0,
+  },
+  playerCount: 4,
+  question,
+  phaseRemainingMs: 15_000,
+  phaseDurationMs: 15_000,
+  isDriver: false,
+  driver: { id: "alex", avatar: { avatar: "fox", accessory: "none" }, nickname: "Alex" },
+  lever: "mid",
+  confidence: "mid",
+  myChoice: null,
+  myText: null,
+  reveal: null,
+  car: { speedMph: 30, crashed: false, distanceMiles: 5, topSpeedMph: 50, crashes: 0 },
+  lastTurn: null,
+  result: null,
+};
+
+describe("Racer phone Paced question", () => {
+  test("applies the long class above 140 visible characters, shows the Confidence or repair banner, and sends racer.answer for choice, text and Pin questions", () => {
+    const send = mock((_message: ClientMsg) => {});
+    show(<PhoneModeScreen view={{ ...racerBaseView, question: { ...question, text: "a".repeat(140) } }} send={send} resumeVersion={0} />);
+    expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(false);
+    expect(dom.root.querySelector(".racer-chip")?.textContent).toContain("Alex: Confident");
+    expect(dom.root.querySelector(".racer-chip")?.textContent).toContain("+20 mph if at least 2 in 3 answer right.");
+
+    show(
+      <PhoneModeScreen
+        view={{
+          ...racerBaseView,
+          question: { ...question, text: "a".repeat(141) },
+          driver: null,
+          confidence: null,
+          lever: null,
+          car: { ...racerBaseView.car, speedMph: 0, crashed: true },
+        }}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(true);
+    expect(dom.root.querySelector(".racer-chip")?.textContent).toContain("Repair the car: at least half must be right");
+
+    show(<PhoneModeScreen view={racerBaseView} send={send} resumeVersion={0} />);
+    click(".answer:last-child");
+    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 2, option: 1 }]]);
+    expect(dom.vibrate.mock.calls).toEqual([[30]]);
+    expect(dom.root.querySelector("h1")?.textContent).toBe("Answer locked in");
+    expect(dom.root.textContent).toContain("Waiting for the others…");
+
+    send.mockClear();
+    dom.vibrate.mockClear();
+    const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: [] };
+    show(<PhoneModeScreen view={{ ...racerBaseView, question: textQuestion }} send={send} resumeVersion={0} />);
+    const input = dom.root.querySelector("input")!;
+    act(() => {
+      input.value = "  holly  ";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 3, option: 0, text: "holly" }]]);
+    expect(dom.root.querySelector(".locked-text")?.textContent).toBe("holly");
+    expect(dom.root.querySelector("h1")?.textContent).toBe("Answer locked in");
+    expect(dom.root.textContent).toContain("Waiting for the others…");
+
+    send.mockClear();
+    dom.vibrate.mockClear();
+    show(<PhoneModeScreen view={{ ...racerBaseView, question: { ...pinQuestion, index: 4 } }} send={send} resumeVersion={0} />);
+    click('[aria-label="Spot Two"]');
+    click(".pin-submit");
+    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 4, option: 1 }]]);
+    expect(dom.vibrate.mock.calls).toEqual([[30]]);
+    expect(dom.root.querySelector("h1")?.textContent).toBe("Answer locked in");
+    expect(dom.root.textContent).toContain("Waiting for the others…");
+  });
+
+  test("keeps the driver tap-guard disabled for 600 ms on choice, text and Pin questions while non-drivers answer immediately", () => {
+    const send = mock((_message: ClientMsg) => {});
+    show(<PhoneModeScreen view={{ ...racerBaseView, isDriver: false }} send={send} resumeVersion={0} />);
+    click(".answer:first-child");
+    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 2, option: 0 }]]);
+
+    send.mockClear();
+    show(<PhoneModeScreen view={{ ...racerBaseView, isDriver: true, question: { ...question, index: 3 } }} send={send} resumeVersion={0} />);
+    click(".answer:first-child");
+    expect(send).not.toHaveBeenCalled();
+    dom.advance(599);
+    click(".answer:first-child");
+    expect(send).not.toHaveBeenCalled();
+    dom.advance(1);
+    click(".answer:first-child");
+    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 3, option: 0 }]]);
+
+    send.mockClear();
+    const textQuestion: QuestionView = { ...question, index: 4, type: "text", options: [] };
+    show(<PhoneModeScreen view={{ ...racerBaseView, isDriver: true, question: textQuestion }} send={send} resumeVersion={0} />);
+    expect(dom.root.querySelector("input")!.disabled).toBe(true);
+    dom.advance(599);
+    expect(dom.root.querySelector("input")!.disabled).toBe(true);
+    dom.advance(1);
+    const input = dom.root.querySelector("input")!;
+    expect(input.disabled).toBe(false);
+    act(() => {
+      input.value = "two";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 4, option: 0, text: "two" }]]);
+
+    send.mockClear();
+    show(<PhoneModeScreen view={{ ...racerBaseView, isDriver: true, question: { ...pinQuestion, index: 5 } }} send={send} resumeVersion={0} />);
+    click('[aria-label="Spot Two"]');
+    expect(dom.root.querySelector<HTMLButtonElement>(".pin-submit")!.disabled).toBe(true);
+    dom.advance(599);
+    click('[aria-label="Spot Two"]');
+    expect(dom.root.querySelector<HTMLButtonElement>(".pin-submit")!.disabled).toBe(true);
+    dom.advance(1);
+    click('[aria-label="Spot Two"]');
+    expect(dom.root.querySelector<HTMLButtonElement>(".pin-submit")!.disabled).toBe(false);
+    click(".pin-submit");
+    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 5, option: 1 }]]);
+  });
+
+  test("shows verdict, correct options, turn summary card and car strip on reveal", () => {
+    const send = mock((_message: ClientMsg) => {});
+    const lastTurn: RacerTurn = {
+      index: 2,
+      driver: { id: "alex", avatar: { avatar: "fox", accessory: "none" }, nickname: "Alex" },
+      confidence: "mid",
+      correct: 3,
+      total: 4,
+      gainMph: 20,
+      fails: 0,
+      speedBefore: 30,
+      speedAfter: 50,
+      crashed: false,
+      repaired: false,
+      distanceAdded: 8.33,
+    };
+    show(
+      <PhoneModeScreen
+        view={{
+          ...racerBaseView,
+          phase: "reveal",
+          car: { ...racerBaseView.car, speedMph: 50 },
+          reveal: { choice: 1, correct: [1], wasCorrect: true },
+          lastTurn,
+        }}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector(".verdict h1")?.textContent).toBe("Correct!");
+    const items = Array.from(dom.root.querySelectorAll(".reveal-list .reveal-item"));
+    expect(items).toHaveLength(1);
+    expect(items[0]?.textContent).toContain("Two");
+    expect(items[0]?.textContent).toContain("✓ Answer");
+    const cardText = dom.root.querySelector(".racer-card")?.textContent ?? "";
+    expect(cardText).toContain("3 of 4 correct (75%)");
+    expect(cardText).toContain("Alex said: Confident");
+    expect(cardText).toContain("+20 mph");
+    expect(cardText).toContain("30 → 50 mph");
+    expect(dom.root.querySelector(".racer-strip")).not.toBeNull();
+
+    show(
+      <PhoneModeScreen
+        view={{
+          ...racerBaseView,
+          phase: "reveal",
+          reveal: { choice: 0, correct: [1], wasCorrect: false },
+          lastTurn,
+        }}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector(".verdict h1")?.textContent).toBe("Wrong");
+
+    show(
+      <PhoneModeScreen
+        view={{
+          ...racerBaseView,
+          phase: "reveal",
+          reveal: { choice: null, correct: [1], wasCorrect: false },
+          lastTurn,
+        }}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector(".verdict h1")?.textContent).toBe("No answer");
+  });
+
+  test("vibrates 30 ms when submitting a typed text answer", () => {
+    const send = mock((_message: ClientMsg) => {});
+    const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: [] };
+    show(<PhoneModeScreen view={{ ...racerBaseView, question: textQuestion }} send={send} resumeVersion={0} />);
+    const input = dom.root.querySelector("input")!;
+    act(() => {
+      input.value = "holly";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => {
+      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(dom.vibrate.mock.calls).toEqual([[30]]);
+  });
+
+  test("shows the Pin question picture and typed text on both right and wrong reveals", () => {
+    const send = mock((_message: ClientMsg) => {});
+    show(
+      <PhoneModeScreen
+        view={{
+          ...racerBaseView,
+          phase: "reveal",
+          question: pinQuestion,
+          reveal: { choice: 0, correct: [1], wasCorrect: false },
+        }}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector(".pin-result .pin-board")).not.toBeNull();
+    expect(dom.root.querySelector(".has-pin.is-wrong")?.getAttribute("aria-label")).toBe("Spot One");
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot Two");
+
+    show(
+      <PhoneModeScreen
+        view={{
+          ...racerBaseView,
+          phase: "reveal",
+          question: pinQuestion,
+          reveal: { choice: 1, correct: [1], wasCorrect: true },
+        }}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector(".pin-result .pin-board")).not.toBeNull();
+    expect(dom.root.querySelector(".has-pin.is-wrong")).toBeNull();
+    expect(dom.root.querySelector(".has-pin.is-correct")?.getAttribute("aria-label")).toBe("Spot Two");
+
+    const textQuestion: QuestionView = { ...question, type: "text", options: ["Two"] };
+    show(
+      <PhoneModeScreen
+        view={{
+          ...racerBaseView,
+          phase: "reveal",
+          question: textQuestion,
+          myText: "three",
+          reveal: { choice: null, correct: [0], wasCorrect: false },
+        }}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector("p.muted")?.textContent).toBe("You typed: three");
+    expect(dom.root.querySelector(".reveal-item")?.textContent).toContain("Two");
+
+    show(
+      <PhoneModeScreen
+        view={{
+          ...racerBaseView,
+          phase: "reveal",
+          question: textQuestion,
+          myText: "two",
+          reveal: { choice: null, correct: [0], wasCorrect: true },
+        }}
+        send={send}
+        resumeVersion={0}
+      />,
+    );
+    expect(dom.root.querySelector("p.muted")?.textContent).toBe("You typed: two");
+    expect(dom.root.querySelector(".reveal-item")?.textContent).toContain("Two");
+  });
 });

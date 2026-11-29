@@ -1929,10 +1929,6 @@ h1 {
   max-height: 18vh;
 }
 
-.racer-unarmed {
-  pointer-events: none;
-}
-
 .racer-chip {
   padding: 6px 10px;
   border-left: 4px solid #ff8a1f;
