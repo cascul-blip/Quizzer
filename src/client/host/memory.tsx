@@ -60,7 +60,7 @@ export function MemoryStage({ view, send }: { view: MemoryView; send: Send }) {
       <link rel="preload" as="image" href={art.faces.image} />
       <PacedStageHeader
         title={view.quiz.title}
-        questionLabel={question ? `Question ${(question.index % MEMORY_QUESTIONS_PER_PHASE) + 1} / ${MEMORY_QUESTIONS_PER_PHASE} this phase` : undefined}
+        progressLabel={question ? `Question ${(question.index % MEMORY_QUESTIONS_PER_PHASE) + 1} / ${MEMORY_QUESTIONS_PER_PHASE} this phase` : undefined}
         connectedCount={view.players.filter((p) => p.connected).length}
         join={view.join}
         gameControls={phase !== "podium" ? { pacing: view.pacing, autoAdvanceTitle: "Auto-advance after the answer reveal" } : undefined}

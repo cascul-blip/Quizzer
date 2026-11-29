@@ -152,47 +152,119 @@ describe("Paced question on the projector", () => {
     expect(dom.root.querySelector(".bars")).toBeNull();
   });
 
-  test("offers pacing and confirms End only while game controls are present", () => {
+  test("places mode content around the spacer and shows a total only when some players are disconnected", () => {
     const send = mock((_message: HostMsg) => {});
-    const confirmEnd = spyOn(globalThis, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     show(
       <PacedStageHeader
         title="Christmas Quiz"
-        questionLabel="Question 1 / 3"
-        connectedCount={1}
-        totalPlayerCount={2}
+        modeLabel="🎄 Neon Noel Racer"
+        progressLabel="Question 1 / 3"
+        beforePacing={<div class="pill">1 / 2 answered</div>}
+        connectedCount={2}
+        totalPlayerCount={3}
         join={join}
         gameControls={{ pacing: "manual", autoAdvanceTitle: "Advance after reveal" }}
         send={send}
       />,
     );
-    expect(dom.root.querySelector(".title")?.textContent).toBe("Christmas Quiz");
-    expect(dom.root.querySelector(".dim")?.textContent).toContain("/ 2");
-    const pacing = dom.root.querySelector<HTMLInputElement>(".pacing-toggle input")!;
+    expect(topbarItems()).toEqual([
+      "Christmas Quiz",
+      "🎄 Neon Noel Racer",
+      "Question 1 / 3",
+      "spacer",
+      "1 / 2 answered",
+      "Auto-advance",
+      "👥 2 / 3",
+      "🎵",
+      "Show join QR code",
+      "Mute sounds",
+      "Toggle fullscreen",
+      "End game",
+    ]);
+    const header = dom.root.querySelector("header")!;
+    expect(header.querySelector(".dim")?.textContent).toBe(" / 3");
+
+    show(<PacedStageHeader title="Christmas Quiz" connectedCount={2} totalPlayerCount={2} join={join} send={send} />);
+    expect(topbarPills()).toEqual(["👥 2"]);
+    expect(header.querySelector(".dim")).toBeNull();
+
+    show(<PacedStageHeader title="Christmas Quiz" connectedCount={1} join={join} send={send} />);
+    expect(topbarPills()).toEqual(["👥 1"]);
+    expect(header.querySelector(".dim")).toBeNull();
+  });
+
+  test("offers pacing in both directions and confirms End only while game controls are present", () => {
+    const send = mock((_message: HostMsg) => {});
+    const confirmEnd = spyOn(globalThis, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    function showHeader(pacing: "manual" | "auto") {
+      show(
+        <PacedStageHeader
+          title="Christmas Quiz"
+          connectedCount={1}
+          join={join}
+          gameControls={{ pacing, autoAdvanceTitle: "Advance after reveal" }}
+          send={send}
+        />,
+      );
+    }
+    showHeader("manual");
+    const label = dom.root.querySelector<HTMLElement>(".pacing-toggle")!;
+    expect(label.title).toBe("Advance after reveal");
+    const pacing = label.querySelector<HTMLInputElement>("input")!;
     expect(pacing.checked).toBe(false);
     act(() => pacing.click());
-    const end = dom.root.querySelector<HTMLButtonElement>("button.btn.small")!;
-    act(() => end.click());
     expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }]]);
+
+    showHeader("auto");
+    expect(pacing.checked).toBe(true);
+    act(() => pacing.click());
+    const end = headerButton("End game")!;
     act(() => end.click());
-    expect(confirmEnd).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }], [{ type: "host.end" }]]);
+    expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }], [{ type: "host.setPacing", pacing: "manual" }]]);
+    act(() => end.click());
+    expect(confirmEnd.mock.calls).toEqual([["End the game now and show the final results?"], ["End the game now and show the final results?"]]);
+    expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }], [{ type: "host.setPacing", pacing: "manual" }], [{ type: "host.end" }]]);
     show(<PacedStageHeader title="Christmas Quiz" connectedCount={1} join={join} send={send} />);
     expect(dom.root.querySelector(".pacing-toggle")).toBeNull();
-    expect(dom.root.querySelector("button.btn.small")).toBeNull();
-    expect(dom.root.querySelector('[aria-label="Show join QR code"]')).not.toBeNull();
+    expect(headerButton("End game")).toBeUndefined();
+  });
+
+  test("keeps fullscreen and Join information available when game controls are hidden", () => {
+    const send = mock((_message: HostMsg) => {});
+    const fullscreen = spyOn(document.documentElement, "requestFullscreen").mockResolvedValue();
+    show(<PacedStageHeader title="Christmas Quiz" connectedCount={1} join={join} send={send} />);
+    expectScreenControls();
+    act(() => headerButton("Toggle fullscreen")!.click());
+    expect(fullscreen).toHaveBeenCalledTimes(1);
+    act(() => headerButton("Show join QR code")!.click());
+    expect(dom.root.querySelector("[role=img]")?.getAttribute("aria-label")).toBe("QR code for http://localhost:4321");
+    key("Escape");
+    expect(dom.root.querySelector(".join-qr-overlay")).toBeNull();
+    expect(send).not.toHaveBeenCalled();
   });
 
   test("dispatches advance, skip and fullscreen independently and removes its handler", () => {
     const send = mock((_message: HostMsg) => {});
     const fullscreen = spyOn(document.documentElement, "requestFullscreen").mockResolvedValue();
     function Shortcuts() {
-      usePacedShortcuts({ advance: "send", canSkip: true }, send);
-      return <input />;
+      usePacedShortcuts({ advance: "send", canSkip: true, ignoreButtons: false }, send);
+      return (
+        <>
+          <input />
+          <select>
+            <option>Manual</option>
+          </select>
+          <textarea />
+        </>
+      );
     }
     show(<Shortcuts />);
-    expect(key(" ", dom.root.querySelector("input")!)).toBe(false);
-    expect(key("s", dom.root.querySelector("input")!)).toBe(false);
+    for (const field of dom.root.querySelectorAll("input, select, textarea")) {
+      expect(key(" ", field)).toBe(false);
+      expect(key("ArrowRight", field)).toBe(false);
+      expect(key("s", field)).toBe(false);
+    }
+    expect(send).not.toHaveBeenCalled();
     expect(key(" ")).toBe(true);
     expect(key("ArrowRight")).toBe(true);
     key("S");
@@ -200,8 +272,10 @@ describe("Paced question on the projector", () => {
     expect(fullscreen).not.toHaveBeenCalled();
     key("F");
     expect(fullscreen).toHaveBeenCalledTimes(1);
-    act(() => render(null, dom.root));
+    show(null);
     expect(key("ArrowRight")).toBe(false);
+    key("f");
+    expect(fullscreen).toHaveBeenCalledTimes(1);
     expect(send.mock.calls).toEqual([[{ type: "host.next" }], [{ type: "host.next" }], [{ type: "host.skip" }]]);
   });
 
@@ -209,25 +283,39 @@ describe("Paced question on the projector", () => {
     const send = mock((_message: HostMsg) => {});
     function Shortcuts(settings: Parameters<typeof usePacedShortcuts>[0]) {
       usePacedShortcuts(settings, send);
-      return <button type="button">A control</button>;
+      return (
+        <button type="button">
+          <span>A control</span>
+        </button>
+      );
     }
 
-    show(<Shortcuts advance="prevent-default" canSkip={false} />);
+    show(<Shortcuts advance="prevent-default" canSkip={false} ignoreButtons={false} />);
     expect(key(" ")).toBe(true);
+    expect(key("ArrowRight")).toBe(true);
+    key("s");
     expect(send).not.toHaveBeenCalled();
 
-    show(<Shortcuts advance="ignore" canSkip={true} />);
+    show(<Shortcuts advance="ignore" canSkip={true} ignoreButtons={false} />);
     expect(key(" ")).toBe(false);
     key("s");
     expect(send.mock.calls).toEqual([[{ type: "host.skip" }]]);
 
+    show(<Shortcuts advance="send" canSkip={true} ignoreButtons={false} />);
+    const buttonLabel = dom.root.querySelector("button span")!;
+    expect(key(" ", buttonLabel)).toBe(true);
+    expect(key("ArrowRight", buttonLabel)).toBe(true);
+    key("s", buttonLabel);
+    expect(send.mock.calls).toEqual([[{ type: "host.skip" }], [{ type: "host.next" }], [{ type: "host.next" }], [{ type: "host.skip" }]]);
+
+    send.mockClear();
     show(<Shortcuts advance="send" canSkip={true} ignoreButtons />);
-    const button = dom.root.querySelector("button")!;
-    expect(key(" ", button)).toBe(false);
-    key("s", button);
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(key(" ", buttonLabel)).toBe(false);
+    expect(key("ArrowRight", buttonLabel)).toBe(false);
+    key("s", buttonLabel);
+    expect(send).not.toHaveBeenCalled();
     expect(key("ArrowRight")).toBe(true);
-    expect(send.mock.calls).toEqual([[{ type: "host.skip" }], [{ type: "host.next" }]]);
+    expect(send.mock.calls).toEqual([[{ type: "host.next" }]]);
   });
 });
 
