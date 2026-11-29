@@ -9,7 +9,7 @@ const { ctx, running, finish, answerRight } = podiumHub();
 describe("Robot Attack podium", () => {
   test("the podium screen, the phone and the results sheet agree on each place and award, and stay unchanged after the game finishes", async () => {
     let game!: RobotGame;
-    const player = (id: string) => game.players.get(id)!;
+    const player = (id: string) => game.session.players.get(id)!;
     const { view, phone, sheet } = await finish(
       "robot",
       (id) => {

@@ -127,7 +127,7 @@ async function finish(mode: GameMode, play: (phones: Map<string, HubSocket>, ids
 
 function phoneAwards(nickname: string): string[] | undefined {
   const game = running();
-  const p = [...game.players.values()].find((q) => q.nickname === nickname)!;
+  const p = [...game.session.players.values()].find((q) => q.nickname === nickname)!;
   const v = game.playerView(p.id);
   return v && (v.kind === "tower" || v.kind === "land") ? v.result?.awards : undefined;
 }
@@ -149,7 +149,7 @@ describe("Podium in team modes", () => {
       },
       { teams: 3, minutes: 2, theme: "classic" },
     );
-    const holly = [...game.players.values()].find((p) => p.nickname === "Holly")!;
+    const holly = [...game.session.players.values()].find((p) => p.nickname === "Holly")!;
     holly.placed = 9;
     game.teams[holly.team]!.columns = [5, 5, 5];
     expect(places).toEqual({
@@ -190,7 +190,7 @@ describe("Podium in team modes", () => {
       (phones, ids) => {
         clock.advance(LAND_COUNTDOWN_MS);
         const game = running() as LandGame;
-        const noel = game.players.get(ids.get("Noel")!)!;
+        const noel = game.session.players.get(ids.get("Noel")!)!;
         noel.claims = 99;
         noel.state = "claim";
         const ring = (team: number) => game.owners.map((_, t) => t).filter((t) => hexDistance(game.size, game.teams[team]!.start, t) === 2);
@@ -221,7 +221,7 @@ describe("Podium in team modes", () => {
       (phones, ids) => {
         clock.advance(LAND_COUNTDOWN_MS);
         game = running() as LandGame;
-        const noel = game.players.get(ids.get("Noel")!)!;
+        const noel = game.session.players.get(ids.get("Noel")!)!;
         noel.claims = 99;
         noel.state = "claim";
         const ring = (team: number) => game.owners.map((_, t) => t).filter((t) => hexDistance(game.size, game.teams[team]!.start, t) === 2);
@@ -229,7 +229,7 @@ describe("Podium in team modes", () => {
       },
       { teams: 3, minutes: 5 },
     );
-    const holly = [...game.players.values()].find((p) => p.nickname === "Holly")!;
+    const holly = [...game.session.players.values()].find((p) => p.nickname === "Holly")!;
     expect(holly.team).toBe(0);
     holly.captured = 99;
     expect(places).toEqual({

@@ -91,7 +91,7 @@ export function departureHub() {
   function reconnect(token: string): HubSocket {
     const socket = new HubSocket(ctx.hub);
     socket.sendMsg({ type: "resume", token });
-    const seat = [...ctx.seats.entries()].find(([, s]) => running().players.get(s.id)?.token === token);
+    const seat = [...ctx.seats.entries()].find(([, s]) => running().session.players.get(s.id)?.token === token);
     if (seat) seat[1].phone = socket;
     return socket;
   }

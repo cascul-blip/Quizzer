@@ -12,7 +12,7 @@ describe("Podium", () => {
         mode,
         () => {},
         (id) => {
-          const players = running().players as Map<string, { id: string; nickname: string }>;
+          const players = running().session.players as Map<string, { id: string; nickname: string }>;
           players.set("late", { ...players.get(id("Noel"))!, id: "late", nickname: "Late" });
         },
       );
@@ -25,7 +25,7 @@ describe("Podium", () => {
       "duel",
       () => {},
       (id) => {
-        running().players.delete(id("Ivy"));
+        running().session.players.delete(id("Ivy"));
       },
     );
     const noel = phone("Noel");

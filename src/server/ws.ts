@@ -12,7 +12,7 @@ import { entryOf, MODES } from "./game/modes.ts";
 import { dispatchPhoneMessage } from "./game/phone-message-dispatch.ts";
 import { saveResults } from "./game/results.ts";
 import type { HandoffAction, HostCommandContext } from "./host-commands.ts";
-import { applyHostCommand, lifecycleOf } from "./host-commands.ts";
+import { applyHostCommand, lifecycleOf, stateOf } from "./host-commands.ts";
 import { JoinInformation } from "./join-info.ts";
 import type { LanAddress } from "./network.ts";
 import { PhoneAttachments } from "./phone-attachments.ts";
@@ -96,7 +96,7 @@ export class GameHub {
 
   playerView(ws: WS): PlayerView {
     if (!this.game) return { kind: "none", game: null };
-    const none: PlayerView = { kind: "none", game: { title: this.game.title, phase: this.game.phase } };
+    const none: PlayerView = { kind: "none", game: { title: this.game.title, phase: stateOf(this.game).phase } };
     const playerId = this.phoneAttachments.playerId(ws);
     return playerId ? (this.game.playerView(playerId) ?? none) : none;
   }
@@ -153,8 +153,9 @@ export class GameHub {
       case "join": {
         if (!this.game) throw new GameError("No game is open yet. Wait for the host.");
         const playerId = this.phoneAttachments.playerId(ws);
-        if (playerId && this.game.players.has(playerId)) return this.views.refresh(ws);
-        if (this.phoneAttachments.joinLimitReached(ws, this.game.players)) throw new GameError("Too many players from this device");
+        const { players } = stateOf(this.game);
+        if (playerId && players.has(playerId)) return this.views.refresh(ws);
+        if (this.phoneAttachments.joinLimitReached(ws, players)) throw new GameError("Too many players from this device");
         const p = this.game.join(msg.nickname, cleanAvatar(msg.avatar, msg.accessory));
         this.phoneAttachments.attach(ws, p.id);
         this.views.send(ws, { type: "joined", token: p.token, playerId: p.id, images: this.imagesToPreload });
@@ -241,7 +242,7 @@ export class GameHub {
   closeGame(): void {
     this.views.cancelPending();
     if (!this.game) return;
-    this.previousLobbyChoices = this.game.choices;
+    this.previousLobbyChoices = stateOf(this.game).choices;
     lifecycleOf(this.game).dispose();
     this.game = null;
     this.phoneAttachments.detachAll();

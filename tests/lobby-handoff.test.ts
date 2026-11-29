@@ -6,7 +6,7 @@ import { Lobby } from "../src/server/game/lobby.ts";
 import { MODES } from "../src/server/game/modes.ts";
 import { PacedSession } from "../src/server/game/paced-session.ts";
 import { RacerGame } from "../src/server/game/racer.ts";
-import { lifecycleOf } from "../src/server/host-commands.ts";
+import { lifecycleOf, stateOf } from "../src/server/host-commands.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub } from "../src/server/ws.ts";
 import type { GameMode } from "../src/shared/mode-entries.ts";
@@ -110,7 +110,7 @@ describe("Lobby handoff", () => {
     host.sendMsg({ type: "host.start", pacing: "manual" });
     const game = hub.game;
     expect(game).toBeInstanceOf(GiftGame);
-    expect([...game!.players.keys()].sort()).toEqual(joined.map((p) => p.id).sort());
+    expect([...stateOf(game!).players.keys()].sort()).toEqual(joined.map((p) => p.id).sort());
   });
 
   test.each(["no view", "projector view", "phone view"])("team assignments survive shrinking and growing with %s read between edits", async (read) => {
@@ -194,7 +194,7 @@ describe("Lobby handoff", () => {
       host.sendMsg({ type: "host.start", pacing: "manual" });
       expect(installedBeforeActivation).toBe(true);
       const game = hub.game;
-      expect(game?.phase).toBe("intro");
+      expect(game && stateOf(game).phase).toBe("intro");
       expect(game && lifecycleOf(game).byToken(joined[0]!.token)?.id).toBe(joined[0]!.id);
     } finally {
       observedStart.mockRestore();

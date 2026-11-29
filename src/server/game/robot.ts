@@ -17,7 +17,7 @@ import {
 } from "../../shared/modes/robot.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { GameError, shuffle } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry, StartContext } from "./mode-entry.ts";
 import { streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
@@ -95,7 +95,7 @@ export class RobotGame {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase !== "countdown",
       // why: only in the quiz phase, so a wrong-answer wait never covers the arrows in the move phase.
-      canAnswer: () => this.phase === "quiz",
+      canAnswer: () => this.session.phase === "quiz",
       lobbyPlayer: (base, session) => this.newPlayer(base, session),
       newJoiner: (base) => this.newPlayer(base, this.session),
       onAnswer: (p, correct) => {
@@ -111,24 +111,12 @@ export class RobotGame {
     });
   }
 
-  get choices(): LobbyChoices {
-    return this.session.choices;
-  }
-
-  get phase(): RobotPhase {
-    return this.session.phase;
-  }
-
   get phaseEndsAt(): number {
     return this.session.phases.endsAt;
   }
 
   get phaseDurationMs(): number {
     return this.session.phases.durationMs;
-  }
-
-  get players(): Map<string, RobotPlayer> {
-    return this.session.players;
   }
 
   private alive(session: RobotGame["session"]): RobotPlayer[] {
@@ -162,7 +150,7 @@ export class RobotGame {
     this.collapsing = new Set();
     const ms = robotQuizMs(this.round);
     this.session.phases.set("quiz", ms, () => this.beginMove());
-    for (const p of this.players.values()) this.session.stream.open(p);
+    for (const p of this.session.players.values()) this.session.stream.open(p);
     if (ms <= ROBOT_WARN_MS) this.markTargets();
     else this.session.phases.after("warn", ms - ROBOT_WARN_MS, () => this.markTargets());
     this.session.changed();
@@ -171,7 +159,7 @@ export class RobotGame {
   /** why: occupied tiles count toward the hazard budget to leave safe ground after each shrink. */
   private markTargets(): void {
     this.session.phases.cancel("warn");
-    if (this.phase !== "quiz") return;
+    if (this.session.phase !== "quiz") return;
     const shrink = this.round % ROBOT_SHRINK_EVERY === 0 && ROBOT_BOARD - 2 * this.inset > ROBOT_MIN_BOARD;
     this.collapsing = new Set(shrink ? this.playableTiles().filter((i) => robotRing(i) === this.inset) : []);
     const occupied = new Set(this.alive(this.session).map((p) => tileOf(p.x, p.y)));
@@ -193,7 +181,7 @@ export class RobotGame {
     this.attacks++;
     const hit: string[] = [];
     const eliminated: string[] = [];
-    for (const p of this.players.values()) {
+    for (const p of this.session.players.values()) {
       p.points = 0;
       if (p.outRound !== null || !this.marked.has(tileOf(p.x, p.y))) continue;
       p.lives--;
@@ -237,7 +225,7 @@ export class RobotGame {
   /** why: a solo game runs until its player is out. */
   private isOver(): boolean {
     const alive = this.alive(this.session).length;
-    return this.players.size <= 1 ? alive === 0 : alive <= 1;
+    return this.session.players.size <= 1 ? alive === 0 : alive <= 1;
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): RobotPlayer {
@@ -245,8 +233,8 @@ export class RobotGame {
   }
 
   move(playerId: string, dir: RobotDir): boolean {
-    const p = this.players.get(playerId);
-    if (!p || this.phase !== "move" || p.outRound !== null || p.points <= 0 || !ROBOT_DIRS.includes(dir)) return false;
+    const p = this.session.players.get(playerId);
+    if (!p || this.session.phase !== "move" || p.outRound !== null || p.points <= 0 || !ROBOT_DIRS.includes(dir)) return false;
     const [dx, dy] = STEP[dir];
     const x = p.x + dx;
     const y = p.y + dy;
@@ -262,7 +250,7 @@ export class RobotGame {
   }
 
   private buildPodium(): Podium<RobotPlayer, RobotPlayer, RobotAwardKey> {
-    const players = [...this.players.values()];
+    const players = [...this.session.players.values()];
     return buildPodium({
       entries: players,
       order: [most((p) => p.outRound ?? Infinity), most((p) => p.lives)],
@@ -290,10 +278,10 @@ export class RobotGame {
   }
 
   hostView(): HostRobotState {
-    const podium = this.phase === "podium";
+    const podium = this.session.phase === "podium";
     return {
       kind: "robot",
-      phase: this.phase,
+      phase: this.session.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       round: this.round,
       phaseRemainingMs: this.session.phases.remainingMs(),
@@ -301,7 +289,7 @@ export class RobotGame {
       marked: [...this.marked].sort((a, b) => a - b),
       inset: this.inset,
       collapsing: [...this.collapsing].sort((a, b) => a - b),
-      players: [...this.players.values()].map((p) => ({
+      players: [...this.session.players.values()].map((p) => ({
         id: p.id,
         nickname: p.nickname,
         avatar: p.avatar,
@@ -313,7 +301,7 @@ export class RobotGame {
         points: p.points,
       })),
       lastAttack: this.lastAttack,
-      playerCount: this.players.size,
+      playerCount: this.session.players.size,
       standings: podium ? this.standings() : null,
       awards: podium ? this.podium.awards : null,
       errors: this.session.stream.errorsWhen(podium),
@@ -321,18 +309,18 @@ export class RobotGame {
   }
 
   playerView(playerId: string): PlayerRobotView | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return null;
-    const onBoard = this.phase === "move" || this.phase === "attack";
+    const onBoard = this.session.phase === "move" || this.session.phase === "attack";
     const a = this.lastAttack;
     let result: PlayerRobotView["result"] = null;
-    if (this.phase === "podium") {
+    if (this.session.phase === "podium") {
       const mine = this.podium.result(p.id);
       result = mine && { rank: mine.place, playerCount: mine.playerCount, won: mine.place === 1, outRound: p.outRound, awards: mine.awards };
     }
     return {
       kind: "robot",
-      phase: this.phase,
+      phase: this.session.phase,
       title: this.title,
       round: this.round,
       phaseRemainingMs: this.session.phases.remainingMs(),
@@ -381,7 +369,7 @@ export const robotMode: ModeEntry<"robot"> = streamedModeEntry<"robot">({
   defaultSettings: {},
   readSettings: () => ({}),
   create: (lobby, ctx) => new RobotGame(lobby, ctx),
-  startLog: (game) => `${robotShared.name} started with ${game.players.size} player(s)`,
+  startLog: (game) => `${robotShared.name} started with ${game.session.players.size} player(s)`,
   results: buildRobotResults,
   /** why: robot.move is the only message Robot Attack handles itself. */
   handle(game, playerId, msg) {

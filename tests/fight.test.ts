@@ -32,11 +32,11 @@ function setup(names: string[], hill: "low" | "medium" | "high" | "random" = "me
   const game = fightMode.start(lobby.handoffFacts("fight"), startContext({ clock, onFinish: () => finished++ })).game;
   game.start();
   clock.advance(COUNTDOWN_MS);
-  expect(game.phase).toBe("playing");
+  expect(game.session.phase).toBe("playing");
   return { clock, game, lobby, finished: () => finished };
 }
 
-const byName = (game: FightGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
+const byName = (game: FightGame, name: string) => [...game.session.players.values()].find((p) => p.nickname === name)!;
 
 function answer(game: FightGame, clock: FakeClock, p: FightPlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
@@ -85,7 +85,7 @@ describe("lobby → fight", () => {
     ]);
     const game = fightMode.start(lobby.handoffFacts("fight"), startContext({ clock })).game;
     expect(game.teams.map((t) => t.name)).toEqual(["Red", "Blue"]);
-    expect([...game.players.values()].map((p) => p.team)).toEqual([0, 1, 0]);
+    expect([...game.session.players.values()].map((p) => p.team)).toEqual([0, 1, 0]);
   });
 
   test("late joiners go to the smaller team", () => {
@@ -175,7 +175,7 @@ describe("decisions", () => {
     expect(durationMs).toBeLessThan(REPAIR_MS);
     game.fire(b.id, dx, dy);
     clock.advance(durationMs);
-    expect(game.phase).toBe("collapse");
+    expect(game.session.phase).toBe("collapse");
     clock.advance(REPAIR_MS);
     expect(game.teams[0]!.damage).toBe(FIGHT_MAX_DAMAGE);
     expect(a.rebuilds).toBe(0);
@@ -305,16 +305,16 @@ describe("end of game", () => {
     const { game, clock, finished } = setup(["A", "B"]);
     const a = byName(game, "A");
     for (let i = 0; i < FIGHT_MAX_DAMAGE - 1; i++) shoot(game, clock, a, 1);
-    expect(game.phase).toBe("playing");
+    expect(game.session.phase).toBe("playing");
     earnDecision(game, clock, a);
     const { dx, dy, durationMs } = pullFor(game, 0, 1);
     game.fire(a.id, dx, dy);
     clock.advance(durationMs);
-    expect(game.phase).toBe("collapse");
+    expect(game.session.phase).toBe("collapse");
     expect(game.hostView().outcome).toEqual({ winner: 0, reason: "destroyed" });
     expect(finished()).toBe(0);
     clock.advance(COLLAPSE_MS);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.playerView(a.id)!.result).toEqual({ outcome: { winner: 0, reason: "destroyed" }, awards: ["Top gunner", "Most correct answers"] });
     expect(game.hostView().awards!.topGunner).toEqual({ value: 5, nicknames: ["A"] });
@@ -335,7 +335,7 @@ describe("end of game", () => {
     expect(game.session.answer(b.id, question.seq, question.options.indexOf("yes"))).not.toBeNull();
     expect(game.playerView(b.id)!.feedback).not.toBeNull();
     clock.advance(500);
-    expect(game.phase).toBe("collapse");
+    expect(game.session.phase).toBe("collapse");
     expect(game.playerView(b.id)).toMatchObject({ question: null, feedback: null });
   });
 
@@ -343,7 +343,7 @@ describe("end of game", () => {
     const { game, clock } = setup(["A", "B"]);
     const a = byName(game, "A");
     for (let i = 0; i < FIGHT_MAX_DAMAGE; i++) shoot(game, clock, a, 1);
-    expect(game.phase).toBe("collapse");
+    expect(game.session.phase).toBe("collapse");
     const late = game.join("C");
     expect(game.playerView(late.id)!.question).toBeNull();
   });
@@ -352,7 +352,7 @@ describe("end of game", () => {
     const { game, clock } = setup(["A", "B"]);
     shoot(game, clock, byName(game, "B"), 0);
     game.session.end();
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(game.outcome).toEqual({ winner: 1, reason: "damage" });
   });
 
@@ -380,7 +380,7 @@ describe("end of game", () => {
     // why: a slower lob from C stays in flight when A's shot lands.
     game.fire(c.id, pa.dx * 0.99, pa.dy * 1.02);
     clock.advance(pa.durationMs);
-    expect(game.phase).toBe("collapse");
+    expect(game.session.phase).toBe("collapse");
     clock.advance(5000);
     expect(game.teams[1]!.damage).toBe(FIGHT_MAX_DAMAGE);
     expect(c.hits).toBe(0);

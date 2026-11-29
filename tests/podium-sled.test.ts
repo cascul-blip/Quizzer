@@ -6,7 +6,7 @@ const { ctx, running, finish, answerRight } = podiumHub();
 
 describe("Sled Squad podium", () => {
   test("the podium screen, the phone and the results sheet agree on the awards and order, and stay unchanged after the game finishes", async () => {
-    const player = (id: string) => (running() as SledGame).players.get(id)!;
+    const player = (id: string) => (running() as SledGame).session.players.get(id)!;
     const { view, phone, sheet } = await finish(
       "sled",
       (id) => {

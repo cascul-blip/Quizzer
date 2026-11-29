@@ -112,7 +112,7 @@ describe("the Streamed answer in every Streamed mode", () => {
       const joined = phone.raw.find((m) => m.type === "joined");
       if (joined?.type !== "joined") throw new Error("Rudolph did not join");
       expect(d.broadcasts).toBe(1);
-      expect(h.running().players.get(joined.playerId)?.nickname).toBe("Rudolph");
+      expect(h.running().session.players.get(joined.playerId)?.nickname).toBe("Rudolph");
       expect(h.running().playerView(joined.playerId)).toMatchObject({ question: { seq: expect.any(Number) } });
     });
   }

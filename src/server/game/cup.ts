@@ -18,7 +18,7 @@ import type { Question } from "../../shared/quiz-schema.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, shuffle } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry, StartContext } from "./mode-entry.ts";
 import { pickTheme, streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
@@ -92,12 +92,12 @@ export class CupGame {
       canAnswer: (p) => this.answering(p),
       // why: lobby players arrive before the first roll, so (as with any pre-roll joiner) they are not yet safe or rolling.
       lobbyPlayer: (base) => this.newPlayer(base, false),
-      newJoiner: (base) => this.newPlayer(base, this.phase === "roll" || this.phase === "quiz"),
+      newJoiner: (base) => this.newPlayer(base, this.session.phase === "roll" || this.session.phase === "quiz"),
       onAnswer: (p, correct) => this.scoreAnswer(p, correct),
       cleanup: () => {
         // why: ending mid-reveal, the drinks already poured still count.
         const r = this.reveal;
-        if (this.phase === "reveal" && r) while (r.step < r.drinks.length * 2 - 1) this.forceStep(r);
+        if (this.session.phase === "reveal" && r) while (r.step < r.drinks.length * 2 - 1) this.forceStep(r);
         this.drinkers = [];
         this.reveal = null;
       },
@@ -105,14 +105,6 @@ export class CupGame {
       podium: { build: () => this.buildPodium() },
       onDeparted: (player, reason) => this.departed(player, reason),
     });
-  }
-
-  get choices(): LobbyChoices {
-    return this.session.choices;
-  }
-
-  get phase(): CupPhase {
-    return this.session.phase;
   }
 
   get phaseEndsAt(): number {
@@ -123,12 +115,8 @@ export class CupGame {
     return this.session.phases.durationMs;
   }
 
-  get players(): Map<string, CupPlayer> {
-    return this.session.players;
-  }
-
   private alive(): CupPlayer[] {
-    return [...this.players.values()].filter((p) => p.outRound === null);
+    return [...this.session.players.values()].filter((p) => p.outRound === null);
   }
 
   private rollDie(): number {
@@ -159,7 +147,7 @@ export class CupGame {
     this.round++;
     this.drinkers = [];
     this.reveal = null;
-    for (const p of this.players.values()) {
+    for (const p of this.session.players.values()) {
       p.pick = null;
       p.progress = 0;
       p.safe = false;
@@ -171,18 +159,18 @@ export class CupGame {
 
   private beginQuiz(): void {
     this.session.phases.set("quiz", cupQuizMs(this.round), () => this.endQuiz());
-    for (const p of this.players.values()) this.session.stream.open(p);
+    for (const p of this.session.players.values()) this.session.stream.open(p);
     this.session.changed();
   }
 
   private maybeEndQuizEarly(): void {
-    if (this.phase !== "quiz") return;
+    if (this.session.phase !== "quiz") return;
     const alive = this.alive();
     if (alive.some((p) => p.connected) && alive.every((p) => p.safe || !p.connected)) this.endQuiz();
   }
 
   private endQuiz(): void {
-    if (this.phase !== "quiz") return;
+    if (this.session.phase !== "quiz") return;
     for (const p of this.alive()) if (p.safe && p.target > 0) p.safeRounds++;
     const drinkers = this.alive().filter((p) => !p.safe);
     this.drinkers = shuffle(
@@ -202,16 +190,16 @@ export class CupGame {
   }
 
   private maybeEndDrinkEarly(): void {
-    if (this.phase !== "drink") return;
-    const waiting = this.drinkers.map((id) => this.players.get(id)).filter((p) => p && p.connected && p.pick === null);
+    if (this.session.phase !== "drink") return;
+    const waiting = this.drinkers.map((id) => this.session.players.get(id)).filter((p) => p && p.connected && p.pick === null);
     if (waiting.length === 0) this.pour();
   }
 
   private pour(): void {
-    if (this.phase !== "drink") return;
+    if (this.session.phase !== "drink") return;
     const drinks: Drink[] = [];
     for (const id of this.drinkers) {
-      const p = this.players.get(id);
+      const p = this.session.players.get(id);
       if (!p || p.outRound !== null) continue;
       const auto = p.pick === null || p.cups <= 1;
       const cup = p.pick ?? Math.floor(this.session.rng() * p.cups);
@@ -225,7 +213,7 @@ export class CupGame {
 
   private nextStep(): void {
     const r = this.reveal;
-    if (!r || this.phase !== "reveal") return;
+    if (!r || this.session.phase !== "reveal") return;
     r.step++;
     if (r.step % 2 === 1) this.applyVerdict(r.drinks[(r.step - 1) / 2]!);
     if (r.step < r.drinks.length * 2 - 1) this.session.phases.after("step", r.step % 2 === 0 ? CUP_SIP_MS : CUP_VERDICT_MS, () => this.nextStep());
@@ -233,7 +221,7 @@ export class CupGame {
   }
 
   private applyVerdict(d: Drink): void {
-    const p = this.players.get(d.id);
+    const p = this.session.players.get(d.id);
     if (!p || p.outRound !== null) return;
     if (d.poisoned) {
       p.outRound = this.round;
@@ -260,7 +248,7 @@ export class CupGame {
   /** why: everyone poisoned in the same round shares the win; a solo game runs until its player is out. */
   private isOver(): boolean {
     const alive = this.alive().length;
-    return this.players.size <= 1 ? alive === 0 : alive <= 1;
+    return this.session.players.size <= 1 ? alive === 0 : alive <= 1;
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): CupPlayer {
@@ -274,8 +262,8 @@ export class CupGame {
   }
 
   private quizzing(p: CupPlayer): boolean {
-    if (p.outRound !== null) return this.phase !== "countdown" && this.phase !== "podium";
-    return this.phase === "quiz";
+    if (p.outRound !== null) return this.session.phase !== "countdown" && this.session.phase !== "podium";
+    return this.session.phase === "quiz";
   }
 
   private answering(p: CupPlayer): boolean {
@@ -292,8 +280,8 @@ export class CupGame {
   }
 
   pick(playerId: string, cup: number): boolean {
-    const p = this.players.get(playerId);
-    if (!p || this.phase !== "drink" || !this.drinkers.includes(p.id) || p.pick !== null) return false;
+    const p = this.session.players.get(playerId);
+    if (!p || this.session.phase !== "drink" || !this.drinkers.includes(p.id) || p.pick !== null) return false;
     if (!Number.isInteger(cup) || cup < 0 || cup >= p.cups) return false;
     p.pick = cup;
     this.session.activity(p.id);
@@ -302,7 +290,7 @@ export class CupGame {
   }
 
   private buildPodium(): Podium<CupPlayer, CupPlayer, CupAwardKey> {
-    const players = [...this.players.values()];
+    const players = [...this.session.players.values()];
     return buildPodium({
       entries: players,
       order: [most((p) => p.outRound ?? Infinity)],
@@ -354,7 +342,7 @@ export class CupGame {
 
   private revealView(): CupRevealView | null {
     const r = this.reveal;
-    if (!r || this.phase !== "reveal") return null;
+    if (!r || this.session.phase !== "reveal") return null;
     const current = r.step >= 0 && r.step < r.drinks.length * 2 ? Math.floor(r.step / 2) : -1;
     return {
       seq: r.seq,
@@ -371,17 +359,17 @@ export class CupGame {
   }
 
   hostView(): HostCupState {
-    const podium = this.phase === "podium";
-    const drinking = this.phase === "drink";
+    const podium = this.session.phase === "podium";
+    const drinking = this.session.phase === "drink";
     return {
       kind: "cup",
       theme: this.theme,
-      phase: this.phase,
+      phase: this.session.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       round: this.round,
       phaseRemainingMs: this.session.phases.remainingMs(),
       phaseDurationMs: this.phaseDurationMs,
-      players: [...this.players.values()].map((p) => ({
+      players: [...this.session.players.values()].map((p) => ({
         id: p.id,
         nickname: p.nickname,
         avatar: p.avatar,
@@ -396,7 +384,7 @@ export class CupGame {
       })),
       startCups: this.startCups,
       reveal: this.revealView(),
-      playerCount: this.players.size,
+      playerCount: this.session.players.size,
       standings: podium ? this.standings() : null,
       awards: podium ? this.awards() : null,
       errors: this.session.stream.errorsWhen(podium),
@@ -404,10 +392,10 @@ export class CupGame {
   }
 
   playerView(playerId: string): PlayerCupView | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return null;
     let result: PlayerCupView["result"] = null;
-    if (this.phase === "podium") {
+    if (this.session.phase === "podium") {
       const mine = this.podium.result(p.id);
       result = mine && {
         rank: mine.place,
@@ -422,7 +410,7 @@ export class CupGame {
     return {
       kind: "cup",
       theme: this.theme,
-      phase: this.phase,
+      phase: this.session.phase,
       title: this.title,
       round: this.round,
       phaseRemainingMs: this.session.phases.remainingMs(),
@@ -440,7 +428,7 @@ export class CupGame {
       },
       startCups: this.startCups,
       ...this.session.stream.fragment(p),
-      drink: this.phase === "drink" && this.drinkers.includes(p.id) ? { picked: p.pick } : null,
+      drink: this.session.phase === "drink" && this.drinkers.includes(p.id) ? { picked: p.pick } : null,
       myDrink: reveal && mineAt >= 0 ? { ...reveal.drinks[mineAt]!, seq: reveal.seq, turn: reveal.current === mineAt, waiting: reveal.current < mineAt } : null,
       alive: this.alive().length,
       result,
@@ -481,7 +469,7 @@ export const cupMode: ModeEntry<"cup"> = streamedModeEntry<"cup">({
     return { cups, theme: pickTheme(raw.theme, modeTheme("cup", current.theme), "cup") };
   },
   create: (lobby, ctx) => new CupGame(lobby, ctx),
-  startLog: (game) => `${cupShared.name} started with ${game.players.size} player(s)`,
+  startLog: (game) => `${cupShared.name} started with ${game.session.players.size} player(s)`,
   results: buildCupResults,
   /** why: cup.pick is the only message Cup of Death handles itself. */
   handle(game, playerId, msg) {

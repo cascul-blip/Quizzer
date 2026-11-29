@@ -11,7 +11,7 @@ import { departureHub } from "./departure-harness.ts";
 
 const h = departureHub();
 
-const roster = () => [...h.running().players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);
+const roster = () => [...h.running().session.players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);
 const left = (reason: Reason) => (reason === "kicked" ? ["Noel", "Holly"] : ["Noel", "Holly", "Ivy (away)"]);
 
 const answerQuestionOne: Record<"classic" | "duel" | "memory", (option: number) => ClientMsg> = {

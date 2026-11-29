@@ -438,7 +438,7 @@ describe("Streamed modes' visible output", () => {
         const { game } = streamedGame(mode);
         game.start();
         game.session.end();
-        expect(game.phase).toBe("podium");
+        expect(game.session.phase).toBe("podium");
         expect(() => game.join("Ivy")).toThrow(PODIUM_JOIN_ERROR[mode]);
         game.session.dispose();
       });
@@ -450,7 +450,7 @@ describe("Streamed modes' visible output", () => {
         game.session.kick(early.id);
         expect(broadcasts.count).toBe(1);
         game.start();
-        expect(game.phase).toBe("countdown");
+        expect(game.session.phase).toBe("countdown");
         const late = game.join("Rudy");
         broadcasts.count = 0;
         game.session.kick(late.id);

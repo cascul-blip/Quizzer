@@ -38,7 +38,7 @@ function setup(names: string[], rng?: () => number) {
   return { clock, game, finished: () => finished };
 }
 
-const byName = (game: SledGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
+const byName = (game: SledGame, name: string) => [...game.session.players.values()].find((p) => p.nickname === name)!;
 
 function answerRight(game: SledGame, clock: FakeClock, p: SledPlayer) {
   const cur = game.playerView(p.id)!.question!;
@@ -57,7 +57,7 @@ function boostOnce(game: SledGame, clock: FakeClock, p: SledPlayer): number {
 describe("chase", () => {
   test("4 correct answers earn a boost; boosting pushes the sled away from the goblin", () => {
     const { game, clock } = setup(["A", "B"]);
-    expect(game.phase).toBe("chase");
+    expect(game.session.phase).toBe("chase");
     expect(game.required).toBe(BOOSTS_BASE + 2);
     const a = byName(game, "A");
     for (let i = 0; i < 3; i++) answerRight(game, clock, a);
@@ -125,11 +125,11 @@ describe("chase", () => {
     clock.advance(10_000);
     expect(game.gap()).toBeCloseTo(GAP_START - 10);
     clock.advance((GAP_START - 10) * 1000 - 1);
-    expect(game.phase).toBe("chase");
+    expect(game.session.phase).toBe("chase");
     clock.advance(1);
-    expect(game.phase).toBe("caught");
+    expect(game.session.phase).toBe("caught");
     clock.advance(CAUGHT_MS);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
   });
 
@@ -139,22 +139,22 @@ describe("chase", () => {
     const gapTenMs = (GAP_START - 10) * 1000;
     clock.advance(gapTenMs);
     boostOnce(game, clock, a);
-    expect(game.phase).toBe("chase");
+    expect(game.session.phase).toBe("chase");
     const gap = game.gap();
     clock.advance(gap * 1000 - 1);
-    expect(game.phase).toBe("chase");
+    expect(game.session.phase).toBe("chase");
     clock.advance(1);
-    expect(game.phase).toBe("caught");
+    expect(game.session.phase).toBe("caught");
   });
 
   test("enough boosts clear the level; later levels have a faster goblin", () => {
     const { game, clock } = setup(["A"]);
     const a = byName(game, "A");
     for (let i = 0; i < game.required; i++) boostOnce(game, clock, a);
-    expect(game.phase).toBe("escaped");
+    expect(game.session.phase).toBe("escaped");
     expect(game.distance).toBe(LEVEL_METERS);
     clock.advance(ESCAPED_MS);
-    expect(game.phase).toBe("trail");
+    expect(game.session.phase).toBe("trail");
     expect(speedFor(1)).toBe(1);
     expect(speedFor(3)).toBe(1.5);
   });
@@ -162,12 +162,12 @@ describe("chase", () => {
 
 function toTrail(names: string[], rng?: () => number) {
   const s = setup(names, rng);
-  const p = [...s.game.players.values()][0]!;
+  const p = [...s.game.session.players.values()][0]!;
   const squadBoostsBeforeLast = s.game.required - 1;
   s.game.boosts = squadBoostsBeforeLast;
   boostOnce(s.game, s.clock, p);
   s.clock.advance(ESCAPED_MS);
-  expect(s.game.phase).toBe("trail");
+  expect(s.game.session.phase).toBe("trail");
   return s;
 }
 
@@ -236,7 +236,7 @@ describe("trail", () => {
     const distance0 = game.distance;
     const [d1, d2] = ins.group;
     const target = ins.symbols[0]!;
-    const wrong = game.players.get(d1!)!.grid.find((s) => s !== target)!;
+    const wrong = game.session.players.get(d1!)!.grid.find((s) => s !== target)!;
     expect(game.tap(d1!, wrong)).toBe(false);
     expect(game.tap(d1!, target)).toBeNull();
     clock.advance(TRAIL_WRONG_LOCK_MS);
@@ -275,7 +275,7 @@ describe("trail", () => {
     const ins = game.instructors[0]!;
     game.session.setConnected(ins.playerId, false);
     clock.advance(TRAIL_SYMBOL_TIMEOUT_MS);
-    expect(game.phase).toBe("chase");
+    expect(game.session.phase).toBe("chase");
     expect(game.level).toBe(2);
   });
 
@@ -283,7 +283,7 @@ describe("trail", () => {
     const { game, clock } = toTrail(["A", "B"]);
     expect(TRAIL_SYMBOL_TIMEOUT_MS).toBe(8000);
     const timers = () =>
-      [...game.players.values()].map((p) => {
+      [...game.session.players.values()].map((p) => {
         const d = game.playerView(p.id)!.trail!;
         return d.role === "waiting" ? null : [d.role, d.index, d.symbolRemainingMs, d.symbolDurationMs];
       });
@@ -301,10 +301,10 @@ describe("trail", () => {
     clock.advance(TRAIL_SYMBOL_TIMEOUT_MS);
     for (let i = 2; i < TRAIL_SYMBOLS - 1; i++) {
       clock.advance(TRAIL_SYMBOL_TIMEOUT_MS);
-      expect(game.phase).toBe("trail");
+      expect(game.session.phase).toBe("trail");
     }
     clock.advance(TRAIL_SYMBOL_TIMEOUT_MS);
-    expect(game.phase).toBe("chase");
+    expect(game.session.phase).toBe("chase");
     expect(game.level).toBe(2);
     expect(game.speed).toBe(speedFor(2));
     expect(game.gap()).toBe(GAP_MAX);
@@ -327,7 +327,7 @@ describe("trail", () => {
     const late = game.join("Late");
     expect(game.playerView(late.id)!.trail).toEqual({ role: "waiting" });
     clock.advance(TRAIL_SYMBOL_TIMEOUT_MS * TRAIL_SYMBOLS);
-    expect(game.phase).toBe("chase");
+    expect(game.session.phase).toBe("chase");
     expect(game.playerView(late.id)!.question).not.toBeNull();
   });
 });
@@ -337,7 +337,7 @@ test("awards and results sheet", () => {
   boostOnce(game, clock, byName(game, "Ann"));
   answerRight(game, clock, byName(game, "Bob"));
   game.session.end();
-  expect(game.phase).toBe("podium");
+  expect(game.session.phase).toBe("podium");
   expect(game.hostView().awards).toMatchObject({
     topBooster: { value: 1, nicknames: ["Ann"] },
     mostCorrect: { value: 4, nicknames: ["Ann"] },

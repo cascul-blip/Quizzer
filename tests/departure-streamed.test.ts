@@ -15,7 +15,7 @@ const h = departureHub();
 
 /** why: modes moved onto the shared Streamed answer (spec #459) send streamed.answer; the rest keep their own until their ticket. */
 
-const roster = () => [...h.running().players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);
+const roster = () => [...h.running().session.players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);
 
 const RIGHT: Record<string, string> = { One: "True", Two: "False", Three: "True" };
 
@@ -307,7 +307,7 @@ describe("Departure in Kingdom Siege", () => {
     expect(h.host<HostSiegeState>().connectedCount).toBe(2);
     // checked: no view shows the kicked list.
     expect(game().kicked).toEqual([]);
-    const back = h.reconnect(h.running().players.get(h.id("Noel"))!.token);
+    const back = h.reconnect(h.running().session.players.get(h.id("Noel"))!.token);
     expect(back.view).toMatchObject({ kind: "siege", map: null });
   });
 });

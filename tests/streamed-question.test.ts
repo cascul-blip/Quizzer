@@ -16,12 +16,15 @@ function answerIn(game: { session: { answer(id: string, seq: number, option: num
 }
 
 interface StreamedGame {
-  readonly phase: string;
-  readonly players: ReadonlyMap<string, unknown>;
   readonly phaseEndsAt?: number;
   playerView(id: string): { question: { seq: number } | null; feedback: unknown } | null;
   start(): void;
-  readonly session: { end(): void; answer(id: string, seq: number, option: number): object | null };
+  readonly session: {
+    readonly phase: string;
+    readonly players: ReadonlyMap<string, unknown>;
+    end(): void;
+    answer(id: string, seq: number, option: number): object | null;
+  };
 }
 
 interface Scenario {
@@ -55,15 +58,15 @@ function answerUntilPhaseChangesWithFlashVisible(scenario: Scenario, answering: 
   let answeredAt = -Infinity;
   // why: off the whole seconds, so no phase ends at the very instant a flash does.
   clock.advance(37);
-  for (let i = 0; i < 100_000 && answering.includes(game.phase); i++) {
+  for (let i = 0; i < 100_000 && answering.includes(game.session.phase); i++) {
     const question = game.playerView(id)!.question;
     if (question && answerIn(game, id, question.seq, WRONG)) answeredAt = clock.now();
     // why: steps miss the flash's end, so the check below sees a flash still showing.
     for (const ms of [130, 130, 130, 130, 130, 130, 130, 89, 1]) {
-      if (answering.includes(game.phase)) clock.advance(ms);
+      if (answering.includes(game.session.phase)) clock.advance(ms);
     }
   }
-  expect(game.phase).not.toBeOneOf(answering);
+  expect(game.session.phase).not.toBeOneOf(answering);
   expect(clock.now() - answeredAt).toBeLessThan(FEEDBACK_MS);
 }
 
@@ -127,7 +130,7 @@ function started(mode: StreamedMode): Scenario {
   const clock = new FakeClock();
   const game = mode.game(clock);
   game.start();
-  return { clock, game, id: [...game.players.keys()][0]! };
+  return { clock, game, id: [...game.session.players.keys()][0]! };
 }
 
 function answerOnce({ game, id }: Scenario, option = RIGHT) {
@@ -139,7 +142,7 @@ describe("Streamed question feedback", () => {
   for (const [name, mode] of Object.entries(MODES)) {
     test(`${name} shows no question or feedback during the countdown`, () => {
       const { game, id } = started(mode);
-      expect(game.phase).toBe("countdown");
+      expect(game.session.phase).toBe("countdown");
       expect(game.playerView(id)).toMatchObject({ question: null, feedback: null });
     });
 
@@ -150,7 +153,7 @@ describe("Streamed question feedback", () => {
       answerOnce(scenario, WRONG);
       expect(scenario.game.playerView(scenario.id)!.feedback).not.toBeNull();
       scenario.game.session.end();
-      expect(scenario.game.phase).toBe("podium");
+      expect(scenario.game.session.phase).toBe("podium");
       expect(scenario.game.playerView(scenario.id)!.feedback).toBeNull();
       expect(scenario.game.playerView(scenario.id)!.question).toBeNull();
     });
@@ -160,7 +163,7 @@ describe("Streamed question feedback", () => {
         const scenario = started(mode);
         mode.advanceToAnswering(scenario.clock, scenario.game);
         mode.advanceToBetweenRounds!(scenario);
-        expect(scenario.game.phase).not.toBe("podium");
+        expect(scenario.game.session.phase).not.toBe("podium");
         expect(scenario.game.playerView(scenario.id)).toMatchObject({ question: null, feedback: null });
       });
     }
@@ -171,12 +174,12 @@ describe("Streamed question feedback", () => {
     const game = cupMode.start(lobbyFor("cup").handoffFacts("cup"), startContext({ clock })).game;
     game.start();
     MODES["Cup of Death"]!.advanceToAnswering(clock, game);
-    const ana = [...game.players.values()][0]!;
+    const ana = [...game.session.players.values()][0]!;
     while (!ana.safe) {
       answerOnce({ clock, game, id: ana.id });
       if (!ana.safe) clock.advance(FEEDBACK_MS);
     }
-    expect(game.phase).toBe("quiz");
+    expect(game.session.phase).toBe("quiz");
     expect(game.playerView(ana.id)).toMatchObject({ question: null, feedback: null });
     expect(answerIn(game, ana.id, 1, RIGHT)).toBe(false);
   });
@@ -186,7 +189,7 @@ describe("Streamed question feedback", () => {
     const game = giftMode.start(lobbyFor("gift").handoffFacts("gift"), startContext({ clock })).game;
     game.start();
     clock.advance(3_000);
-    const id = [...game.players.keys()][0]!;
+    const id = [...game.session.players.keys()][0]!;
     for (let i = 0; i < 5; i++) {
       const question = game.playerView(id)!.question!;
       expect(answerIn(game, id, question.seq, RIGHT)).toBe(true);
@@ -203,7 +206,7 @@ describe("Streamed question feedback", () => {
     const game = giftMode.start(lobbyFor("gift").handoffFacts("gift"), startContext({ clock })).game;
     game.start();
     clock.advance(3_000);
-    const id = [...game.players.keys()][0]!;
+    const id = [...game.session.players.keys()][0]!;
     clock.advance(game.hostView().remainingMs - 1);
     expect(answerIn(game, id, game.playerView(id)!.question!.seq, WRONG)).toBe(true);
     const seq = game.playerView(id)!.question!.seq;

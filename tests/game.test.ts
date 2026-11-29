@@ -480,11 +480,11 @@ describe("lobby teams", () => {
   test("the team games start with the host's arrangement", () => {
     const { game, clock, ids } = teamLobby(["A", "B", "C"], 2);
     game.setTeam(ids[2]!, 1);
-    expect([...towerMode.start(game.handoffFacts("tower"), startContext({ clock })).game.players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
+    expect([...towerMode.start(game.handoffFacts("tower"), startContext({ clock })).game.session.players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
     game.setMode("fight");
-    expect([...fightMode.start(game.handoffFacts("fight"), startContext({ clock })).game.players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
+    expect([...fightMode.start(game.handoffFacts("fight"), startContext({ clock })).game.session.players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
     game.setMode("land");
-    expect([...landMode.start(game.handoffFacts("land"), startContext({ clock })).game.players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
+    expect([...landMode.start(game.handoffFacts("land"), startContext({ clock })).game.session.players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
   });
 });
 

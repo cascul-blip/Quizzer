@@ -21,7 +21,7 @@ const PLAYING: { [M in GameMode]: string } = {
   memory: "open",
 };
 
-const roster = () => [...h.running().players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);
+const roster = () => [...h.running().session.players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);
 
 describe("Departure in play, every mode", () => {
   for (const mode of keysOf(SHARED_MODES)) {

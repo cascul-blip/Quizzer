@@ -17,6 +17,8 @@ function stubbed(accept: boolean) {
   const answers: unknown[][] = [];
   const entry = streamedModeEntry<"tower">({
     ...towerMode,
+    create: (lobby, ctx) => towerMode.start(lobby, ctx).game,
+    startLog: () => "",
     handle(_game, playerId, msg) {
       handled.push([playerId, msg]);
       return "resend";

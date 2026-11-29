@@ -93,7 +93,7 @@ describe("in the lobby", () => {
       const p = lobby.join("A");
       lobby.setAvatar(p.id, A3, X3);
       const game = make(lobby);
-      expect(game.players.get(p.id)!.avatar).toEqual({ avatar: A3, accessory: X3 });
+      expect(game.session.players.get(p.id)!.avatar).toEqual({ avatar: A3, accessory: X3 });
       const view = game.playerView(p.id);
       expect(view && "me" in view && view.me.avatar).toEqual({ avatar: A3, accessory: X3 });
       game.session.dispose();

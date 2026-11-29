@@ -7,7 +7,7 @@ const { running, finish } = podiumHub();
 describe("Tower Fight podium", () => {
   test("the podium screen, the phone and the results sheet agree on the winning team and awards, and stay unchanged after the game finishes", async () => {
     const game = () => running() as FightGame;
-    const player = (id: string) => game().players.get(id)!;
+    const player = (id: string) => game().session.players.get(id)!;
     const { view, phone, sheet } = await finish(
       "fight",
       (id) => {

@@ -138,7 +138,7 @@ describe("own-pace modes", () => {
       clock.advance(countdown);
 
       const expected = [0, 0];
-      for (const p of game.players.values()) {
+      for (const p of game.session.players.values()) {
         for (const right of [false, true]) {
           const cur = game.playerView(p.id)!.question!;
           const qIndex = fixture.questions.findIndex((q) => q.text === cur.text);
@@ -150,7 +150,7 @@ describe("own-pace modes", () => {
       }
       expect(game.hostView().errors).toBeNull();
       game.session.end();
-      expect(game.phase).toBe("podium");
+      expect(game.session.phase).toBe("podium");
       const want: QuestionError[] = [
         { wrong: expected[0]!, text: "Question 0", answers: ["yes 0"] },
         { wrong: expected[1]!, text: "Question 1", answers: ["yes 1", "also 1"] },

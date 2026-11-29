@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { INTRO_MS } from "../src/server/game/classic.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
+import type { LiveGame } from "../src/server/game/mode-entry.ts";
+import { MODES } from "../src/server/game/modes.ts";
 import type { HostCommandContext } from "../src/server/host-commands.ts";
-import { applyHostCommand } from "../src/server/host-commands.ts";
+import { applyHostCommand, lifecycleOf, stateOf } from "../src/server/host-commands.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub } from "../src/server/ws.ts";
+import type { GameMode } from "../src/shared/mode-entries.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz, tempDir } from "./helpers.ts";
+import { FakeClock, lobbyFacts, sampleQuiz, startContext, tempDir } from "./helpers.ts";
 import { fakeHub, HubSocket } from "./hub-harness.ts";
 
 const QUIZ = {
@@ -173,5 +176,29 @@ describe("Host command through the hub", () => {
     phone.sendMsg({ type: "host.close" });
     expect(await phone.waitFor((m) => m.type === "error")).toMatchObject({ message: expect.stringContaining("only available on the host computer") });
     expect(hub.game).not.toBeNull();
+  });
+});
+
+describe("stateOf", () => {
+  test("reads the lobby's own phase, players and choices", () => {
+    const lobby = new Lobby(sampleQuiz());
+    lobby.join("Ana");
+    const state = stateOf(lobby);
+    expect(state.phase).toBe("lobby");
+    expect([...state.players.values()].map((p) => p.nickname)).toEqual(["Ana"]);
+    expect(state.choices).toEqual(lobby.choices);
+  });
+
+  test("reads a paced game's own state and a Streamed game's state from its session", () => {
+    const check = (game: LiveGame, mode: GameMode) => {
+      const state = stateOf(game);
+      expect([...state.players.values()].map((p) => p.nickname).sort()).toEqual(["Ana", "Ben"]);
+      expect(state.choices.mode).toBe(mode);
+      expect(typeof state.phase).toBe("string");
+      lifecycleOf(game).dispose();
+    };
+    const ctx = () => startContext({ clock: new FakeClock() });
+    check(MODES.classic.start(lobbyFacts("classic", { players: ["Ana", "Ben"] }), ctx()).game, "classic");
+    check(MODES.tower.start(lobbyFacts("tower", { players: ["Ana", "Ben"] }), ctx()).game, "tower");
   });
 });

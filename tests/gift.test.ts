@@ -17,7 +17,7 @@ function setup(count: number) {
   const lobby = new Lobby(sampleQuiz(), { settings: { gift: { minutes: 3 } }, protect: false });
   for (let i = 0; i < count; i++) lobby.join(`Player ${i + 1}`);
   const game = giftMode.start(lobby.handoffFacts("gift"), startContext({ clock, rng: () => 0.4 })).game;
-  const players = [...game.players.values()];
+  const players = [...game.session.players.values()];
   game.start();
   clock.advance(3_000);
 
@@ -184,13 +184,13 @@ describe("Gift Grab", () => {
     expect(bonus.multiplier).toBe(3);
     const nextQuestion = game.playerView(two!.id)?.question;
     clock.advance(1);
-    expect(game.phase).toBe("finishing");
+    expect(game.session.phase).toBe("finishing");
     expect(game.session.answer(two!.id, nextQuestion!.seq, 1)).toBeNull();
     const item = bonus.items.find((item) => good(item.kind))!;
     clock.advance(FEEDBACK_MS + GIFT_READY_MS + item.from - 1);
     expect(game.tap(one!.id, bonus.round, item.id)).toBe(true);
     clock.advance(GIFT_ROUND_MS - item.from);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(game.hostView().mostCorrect).toEqual({ value: 10, nicknames: ["Player 1"] });
     expect(records(buildGiftResults(game))).toContainEqual({
       Rank: 1,

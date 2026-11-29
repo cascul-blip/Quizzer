@@ -19,7 +19,7 @@ import type { Question } from "../../shared/quiz-schema.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, teamInfo } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry, StartContext } from "./mode-entry.ts";
 import { pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
@@ -106,7 +106,7 @@ export class FightGame {
       },
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
-      canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      canAnswer: (p) => this.session.phase === "playing" && p.state === "question",
       lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),
       newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
       onAnswer: (p, correct) => {
@@ -135,18 +135,6 @@ export class FightGame {
     this.terrain = this.theme === "christmas" ? gingerbreadTerrain(this.hill) : makeTerrain(this.hill, this.session.rng);
   }
 
-  get choices(): LobbyChoices {
-    return this.session.choices;
-  }
-
-  get phase(): FightPhase {
-    return this.session.phase;
-  }
-
-  get players(): Map<string, FightPlayer> {
-    return this.session.players;
-  }
-
   private newPlayer(base: BasePlayer, team: number): Omit<FightPlayer, keyof AnswerTotals> {
     return {
       ...base,
@@ -169,15 +157,15 @@ export class FightGame {
   }
 
   private beginPlaying(): void {
-    if (this.phase !== "countdown") return;
+    if (this.session.phase !== "countdown") return;
     this.session.phases.enter("playing");
-    for (const p of this.players.values()) this.session.stream.open(p);
+    for (const p of this.session.players.values()) this.session.stream.open(p);
     this.session.changed();
   }
 
   private collapse(destroyed: number): void {
     this.outcome = { winner: this.teams.find((t) => t.index !== destroyed)!.index, reason: "destroyed" };
-    for (const p of this.players.values()) this.clearPlayerTimer(p);
+    for (const p of this.session.players.values()) this.clearPlayerTimer(p);
     this.session.phases.set("collapse", COLLAPSE_MS, () => this.session.end());
     this.session.changed();
   }
@@ -195,7 +183,7 @@ export class FightGame {
 
   teamCorrect(team: number): number {
     let n = 0;
-    for (const p of this.players.values()) if (p.team === team) n += p.correct;
+    for (const p of this.session.players.values()) if (p.team === team) n += p.correct;
     return n;
   }
 
@@ -205,7 +193,7 @@ export class FightGame {
 
   private smallestTeam(): number {
     const sizes = this.teams.map(() => 0);
-    for (const p of this.players.values()) sizes[p.team]!++;
+    for (const p of this.session.players.values()) sizes[p.team]!++;
     return sizes.indexOf(Math.min(...sizes));
   }
 
@@ -229,15 +217,15 @@ export class FightGame {
   }
 
   private forfeit(playerId: string): void {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p || p.state !== "decide") return;
     this.backToQuestions(p);
     this.session.activity(p.id);
   }
 
   choose(playerId: string, action: "attack" | "rebuild"): boolean | null {
-    const p = this.players.get(playerId);
-    if (!p || p.state !== "decide" || this.phase !== "playing" || this.session.clock.now() > p.deadline + DECISION_GRACE_MS) return null;
+    const p = this.session.players.get(playerId);
+    if (!p || p.state !== "decide" || this.session.phase !== "playing" || this.session.clock.now() > p.deadline + DECISION_GRACE_MS) return null;
     if (action === "attack") {
       this.clearPlayerTimer(p);
       p.state = "aim";
@@ -258,8 +246,8 @@ export class FightGame {
 
   /** why: fixes one damage, unless teammates already fixed the tower. */
   private finishRepair(playerId: string): void {
-    const p = this.players.get(playerId);
-    if (!p || this.phase !== "playing" || p.state !== "repair") return;
+    const p = this.session.players.get(playerId);
+    if (!p || this.session.phase !== "playing" || p.state !== "repair") return;
     const team = this.teams[p.team]!;
     const repaired = team.damage > 0;
     if (repaired) {
@@ -273,8 +261,8 @@ export class FightGame {
   }
 
   fire(playerId: string, dx: number, dy: number): FightShot | null {
-    const p = this.players.get(playerId);
-    if (!p || p.state !== "aim" || this.phase !== "playing") return null;
+    const p = this.session.players.get(playerId);
+    if (!p || p.state !== "aim" || this.session.phase !== "playing") return null;
     const v = launchVector(dx, dy);
     if (!v) return null;
     const flight = simulate(this.terrain, p.team, v.vx, v.vy);
@@ -304,8 +292,8 @@ export class FightGame {
 
   /** why: damage or a crater lands now, so the screens and the score stay in step. */
   private land(shot: Shot): void {
-    if (this.phase !== "playing") return;
-    const p = this.players.get(shot.playerId);
+    if (this.session.phase !== "playing") return;
+    const p = this.session.players.get(shot.playerId);
     const impact: ShotImpact = shot.impact;
     let destroyed: number | null = null;
     if (impact.kind === "tower") {
@@ -339,7 +327,7 @@ export class FightGame {
   }
 
   private buildPodium(outcome: FightOutcome): Podium<FightTeam, FightPlayer, FightAwardKey> {
-    const players = [...this.players.values()].sort((a, b) => b.hits - a.hits || b.correct - a.correct);
+    const players = [...this.session.players.values()].sort((a, b) => b.hits - a.hits || b.correct - a.correct);
     return buildPodium({
       entries: this.teams,
       order: [most((t) => Number(t.index === outcome.winner))],
@@ -361,12 +349,12 @@ export class FightGame {
 
   hostView(): HostFightState {
     const now = this.session.clock.now();
-    const players = [...this.players.values()];
-    const playing = this.phase === "playing";
+    const players = [...this.session.players.values()];
+    const playing = this.session.phase === "playing";
     return {
       kind: "fight",
       theme: this.theme,
-      phase: this.phase,
+      phase: this.session.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       phaseRemainingMs: this.session.phases.remainingMs(),
       hill: this.hill,
@@ -392,28 +380,28 @@ export class FightGame {
       })),
       shots: this.shots.filter((s) => now - s.firedAt < s.durationMs + SHOT_LINGER_MS).map((s) => this.shotView(s, now)),
       events: [...this.events],
-      outcome: this.phase === "collapse" || this.phase === "podium" ? this.outcome : null,
+      outcome: this.session.phase === "collapse" || this.session.phase === "podium" ? this.outcome : null,
       playerCount: players.length,
-      awards: this.phase === "podium" ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(this.phase === "podium"),
+      awards: this.session.phase === "podium" ? this.podium.awards : null,
+      errors: this.session.stream.errorsWhen(this.session.phase === "podium"),
     };
   }
 
   playerView(playerId: string): PlayerFightView | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return null;
     const now = this.session.clock.now();
-    const playing = this.phase === "playing";
+    const playing = this.session.phase === "playing";
     const state: FightState = playing ? p.state : "question";
     const shot = state === "watch" ? this.shots.find((s) => s.id === p.shotId) : undefined;
     let result: PlayerFightView["result"] = null;
-    if (this.phase === "podium" && this.outcome) {
+    if (this.session.phase === "podium" && this.outcome) {
       result = { outcome: this.outcome, awards: this.podium.result(p.id)?.awards ?? [] };
     }
     return {
       kind: "fight",
       theme: this.theme,
-      phase: this.phase,
+      phase: this.session.phase,
       title: this.title,
       hill: this.hill,
       phaseRemainingMs: this.session.phases.remainingMs(),
@@ -472,7 +460,7 @@ export const fightMode: ModeEntry<"fight"> = streamedModeEntry<"fight">({
     return { ...current, hill: hill ?? current.hill, theme };
   },
   create: (lobby, ctx) => new FightGame(lobby, ctx),
-  startLog: (game) => `${fightShared.name} started with ${game.players.size} player(s), ${game.hill} hill`,
+  startLog: (game) => `${fightShared.name} started with ${game.session.players.size} player(s), ${game.hill} hill`,
   teams: () => 2,
   results: buildFightResults,
   handle(game, playerId, msg) {
