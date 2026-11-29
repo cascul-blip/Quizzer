@@ -1594,8 +1594,7 @@ h1 {
   line-height: 1.25;
 }
 
-.racer-q.long,
-.racer-game .q-head .q-text.long {
+.racer-q.long {
   font-size: 14px;
   line-height: 1.22;
 }
@@ -2845,8 +2844,7 @@ h1 {
   line-height: 1.25;
 }
 
-.duel-q.long,
-.duel-game .q-head .q-text.long {
+.duel-q.long {
   font-size: 14px;
   line-height: 1.22;
 }

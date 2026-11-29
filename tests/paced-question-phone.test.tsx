@@ -2,11 +2,13 @@ import { describe, expect, mock, test } from "bun:test";
 import type { VNode } from "preact";
 import { render } from "preact";
 import { act } from "preact/test-utils";
+import type { PhoneView } from "../src/client/player/common.tsx";
 import { PhoneModeScreen } from "../src/client/player/modes.tsx";
 import { PacedQuestionAnswering, PacedQuestionAnswerReveal, PacedQuestionFeedback, PacedQuestionIntro } from "../src/client/player/paced-question.tsx";
 import type { QuestionView } from "../src/shared/mode-views.ts";
 import type { ClassicView } from "../src/shared/modes/classic.ts";
 import type { DuelArenaResult, DuelistResult, DuelPlayerRef, PlayerDuelView } from "../src/shared/modes/duel.ts";
+import type { PlayerMemoryView } from "../src/shared/modes/memory.ts";
 import type { PlayerRacerView, RacerTurn } from "../src/shared/modes/racer.ts";
 import type { ClientMsg } from "../src/shared/protocol.ts";
 import { usePhoneDom } from "./phone-dom.ts";
@@ -823,4 +825,180 @@ describe("Racer phone Paced question", () => {
     expect(dom.root.querySelector("p.muted")?.textContent).toBe("You typed: two");
     expect(dom.root.querySelector(".reveal-item")?.textContent).toContain("Two");
   });
+});
+
+const classicBaseView: ClassicView = {
+  kind: "classic",
+  title: "Christmas Quiz",
+  phase: "open",
+  me: { id: "noel", avatar: { avatar: "santaclaus", accessory: "none" }, nickname: "Noel", score: 3_000, rank: 1, streak: 0 },
+  playerCount: 4,
+  question,
+  ...unanswered,
+  result: null,
+  podium: null,
+};
+
+const memoryBaseView: PlayerMemoryView = {
+  kind: "memory",
+  phase: "open",
+  title: "Memory Quiz",
+  me: { id: "holly", nickname: "Holly", avatar: { avatar: "elf", accessory: "none" }, pairs: 1, chips: 2 },
+  question,
+  ...unanswered,
+  reveal: null,
+  boardSize: 6,
+  turn: null,
+  phaseRemainingMs: 15_000,
+  result: null,
+};
+
+interface PacedPhoneRevealParams {
+  question: QuestionView;
+  choice: number | null;
+  myText: string | null;
+  correct: number[];
+  wasCorrect: boolean;
+}
+
+interface PacedPhoneModeCase {
+  mode: "classic" | "memory" | "duel" | "racer";
+  lockedHeading: string;
+  openView: (q: QuestionView) => PhoneView;
+  revealView: (params: PacedPhoneRevealParams) => PhoneView;
+  expectedMessage: (qIndex: number, option: number, text?: string) => ClientMsg;
+}
+
+const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
+  {
+    mode: "classic",
+    lockedHeading: "Answer locked in",
+    openView: (q) => ({ ...classicBaseView, phase: "open", question: q }),
+    revealView: ({ question: q, choice, myText, correct, wasCorrect }) => ({
+      ...classicBaseView,
+      phase: "reveal",
+      question: q,
+      myChoice: choice,
+      myText,
+      result: { choice, correct, wasCorrect, points: wasCorrect ? 1_000 : 0 },
+    }),
+    expectedMessage: (qIndex, option, text) => ({ type: "answer", qIndex, option, text }),
+  },
+  {
+    mode: "memory",
+    lockedHeading: "Answer locked in",
+    openView: (q) => ({ ...memoryBaseView, phase: "open", question: q }),
+    revealView: ({ question: q, choice, myText, correct, wasCorrect }) => ({
+      ...memoryBaseView,
+      phase: "reveal",
+      question: q,
+      myChoice: choice,
+      myText,
+      reveal: { choice, correct, wasCorrect },
+    }),
+    expectedMessage: (qIndex, option, text) => ({ type: "memory.answer", index: qIndex, option, text }),
+  },
+  {
+    mode: "duel",
+    lockedHeading: "Locked in",
+    openView: (q) => duelView({ phase: "open", question: q }),
+    revealView: ({ question: q, choice, myText, correct, wasCorrect }) =>
+      duelView({
+        phase: "reveal",
+        round: q.index,
+        question: q,
+        myChoice: choice,
+        myText,
+        reveal: { choice, correct, wasCorrect, answerDurationMs: 1_500 },
+        myDuel: duelResult(wasCorrect ? "win" : "lose", wasCorrect ? 1 : 3, wasCorrect ? 2 : 0),
+      }),
+    expectedMessage: (qIndex, option, text) =>
+      text === undefined ? { type: "duel.answer", index: qIndex, option } : { type: "duel.answer", index: qIndex, option, text },
+  },
+  {
+    mode: "racer",
+    lockedHeading: "Answer locked in",
+    openView: (q) => ({ ...racerBaseView, phase: "open", question: q }),
+    revealView: ({ question: q, choice, myText, correct, wasCorrect }) => ({
+      ...racerBaseView,
+      phase: "reveal",
+      question: q,
+      myChoice: choice,
+      myText,
+      reveal: { choice, correct, wasCorrect },
+    }),
+    expectedMessage: (qIndex, option, text) =>
+      text === undefined ? { type: "racer.answer", index: qIndex, option } : { type: "racer.answer", index: qIndex, option, text },
+  },
+];
+
+describe("Paced question across all paced game modes", () => {
+  for (const entry of pacedPhoneModes) {
+    test(`${entry.mode} shares long-question sizing, choice/text/Pin answering with vibration, local locking and answer reveal through PhoneModeScreen`, () => {
+      const send = mock((_message: ClientMsg) => {});
+
+      show(<PhoneModeScreen view={entry.openView({ ...question, text: "a".repeat(140) })} send={send} resumeVersion={0} />);
+      expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(false);
+
+      show(<PhoneModeScreen view={entry.openView({ ...question, text: "a".repeat(141) })} send={send} resumeVersion={0} />);
+      expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(true);
+
+      click(".answer:last-child");
+      expect(send.mock.calls).toEqual([[entry.expectedMessage(2, 1)]]);
+      expect(dom.vibrate.mock.calls).toEqual([[30]]);
+      expect(dom.root.querySelector("h1")?.textContent).toBe(entry.lockedHeading);
+      expect(dom.root.textContent).toContain("Two");
+
+      send.mockClear();
+      dom.vibrate.mockClear();
+      const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: ["Two"] };
+      show(<PhoneModeScreen view={entry.openView(textQuestion)} send={send} resumeVersion={0} />);
+      const input = dom.root.querySelector("input")!;
+      act(() => {
+        input.value = "  holly  ";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => {
+        dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      expect(send.mock.calls).toEqual([[entry.expectedMessage(3, 0, "holly")]]);
+      expect(dom.vibrate.mock.calls).toEqual([[30]]);
+      expect(dom.root.querySelector("h1")?.textContent).toBe(entry.lockedHeading);
+      expect(dom.root.querySelector(".locked-text")?.textContent).toBe("holly");
+
+      send.mockClear();
+      dom.vibrate.mockClear();
+      const modePinQuestion: QuestionView = { ...pinQuestion, index: 4 };
+      show(<PhoneModeScreen view={entry.openView(modePinQuestion)} send={send} resumeVersion={0} />);
+      click('[aria-label="Spot Two"]');
+      click(".pin-submit");
+      expect(send.mock.calls).toEqual([[entry.expectedMessage(4, 1)]]);
+      expect(dom.vibrate.mock.calls).toEqual([[30]]);
+      expect(dom.root.querySelector("h1")?.textContent).toBe(entry.lockedHeading);
+
+      show(<PhoneModeScreen view={entry.revealView({ question, choice: 0, myText: null, correct: [1], wasCorrect: false })} send={send} resumeVersion={0} />);
+      expect(dom.root.querySelector(".reveal-list .reveal-item.is-correct")?.textContent).toContain("Two");
+
+      show(
+        <PhoneModeScreen
+          view={entry.revealView({ question: textQuestion, choice: null, myText: "one", correct: [0], wasCorrect: false })}
+          send={send}
+          resumeVersion={0}
+        />,
+      );
+      expect(dom.root.querySelector("p.muted")?.textContent).toBe("You typed: one");
+      expect(dom.root.querySelector(".reveal-list .reveal-item.is-correct")?.textContent).toContain("Two");
+
+      show(
+        <PhoneModeScreen
+          view={entry.revealView({ question: modePinQuestion, choice: 0, myText: null, correct: [1], wasCorrect: false })}
+          send={send}
+          resumeVersion={0}
+        />,
+      );
+      expect(dom.root.querySelector(".pin-result .pin-board")).not.toBeNull();
+      expect(dom.root.querySelector(".has-pin.is-wrong")?.getAttribute("aria-label")).toBe("Spot One");
+      expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot Two");
+    });
+  }
 });
