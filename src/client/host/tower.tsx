@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { HostTowerTeam, MonsterAttack, MonsterEggs } from "../../shared/modes/tower.ts";
-import { EGG_LEVELS_ABOVE, MONSTER_DAMAGE, TOWER_MINUTES, towerShared, towerWords } from "../../shared/modes/tower.ts";
+import { EGG_LEVELS_ABOVE, MONSTER_DAMAGE, TOWER_MINUTES, TOWER_PODIUM_AWARDS, towerWords } from "../../shared/modes/tower.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { MAX_TEAMS } from "../../shared/protocol.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
@@ -28,8 +28,8 @@ import {
 import { ChristmasBackdrop, TowerThemeProvider, useChristmasTower } from "../shared/tower-skin.tsx";
 import { formatClock, ordinal, teamVars, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { StreamedStage } from "./streamed-stage.tsx";
 
 type TowerView = Extract<HostView, { kind: "tower" }>;
@@ -309,96 +309,56 @@ function TowerSvg({ team, rows, phase, egg, attack }: { team: HostTowerTeam; row
 }
 
 function TowerPodium({ view, send }: { view: TowerView; send: Send }) {
-  const [showErrors, setShowErrors] = useState(false);
   const ranked = [...view.teams].sort((a, b) => a.rank - b.rank || a.index - b.index);
   const places = [
     { team: ranked[1], cls: "second" },
     { team: ranked[0], cls: "first" },
     { team: ranked[2], cls: "third" },
   ];
-  const a = view.awards;
   return (
-    <main class="podium tower-podium">
-      <div class="podium-bg scene" aria-hidden="true">
-        <Scene teams={view.teams} phase="podium" />
+    <PodiumScreen
+      view={view}
+      send={send}
+      class="podium tower-podium"
+      background={
+        <div class="podium-bg scene" aria-hidden="true">
+          <Scene teams={view.teams} phase="podium" />
+        </div>
+      }
+      heading={<h1>🏆 {towerWords(view.theme).name}</h1>}
+      awards={TOWER_PODIUM_AWARDS}
+      awardValues={view.awards}
+    >
+      <div class="podium-blocks">
+        {places.map(({ team, cls }) =>
+          team ? (
+            <div key={cls} class={`place ${cls}`} style={teamVars(team.color)}>
+              <div class="place-name">Team {team.name}</div>
+              <div class="place-score">
+                {team.floors} floor{team.floors === 1 ? "" : "s"} · {team.placed} blocks
+              </div>
+              <div class="place-block team-block">{ordinal(team.rank)}</div>
+            </div>
+          ) : (
+            <div key={cls} class={`place ${cls} empty`} />
+          ),
+        )}
       </div>
-      <h1>🏆 {towerWords(view.theme).name}</h1>
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
-        <>
-          <div class="podium-blocks">
-            {places.map(({ team, cls }) =>
-              team ? (
-                <div key={cls} class={`place ${cls}`} style={teamVars(team.color)}>
-                  <div class="place-name">Team {team.name}</div>
-                  <div class="place-score">
-                    {team.floors} floor{team.floors === 1 ? "" : "s"} · {team.placed} blocks
-                  </div>
-                  <div class="place-block team-block">{ordinal(team.rank)}</div>
-                </div>
-              ) : (
-                <div key={cls} class={`place ${cls} empty`} />
-              ),
-            )}
-          </div>
-          {ranked.length > 3 && (
-            <ol class="rest">
-              {ranked.slice(3).map((t) => (
-                <li key={t.index}>
-                  <span>
-                    {ordinal(t.rank)} Team {t.name}
-                  </span>
-                  <span>
-                    {t.floors} floors · {t.placed} blocks
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-          <div class="awards">
-            <Award icon="🎯" title={towerShared.awards.mostCorrect} award={a?.mostCorrect ?? null} unit="correct" />
-            <Award icon="🧱" title={towerShared.awards.masterBuilder} award={a?.masterBuilder ?? null} unit="blocks placed" />
-          </div>
-        </>
+      {ranked.length > 3 && (
+        <ol class="rest">
+          {ranked.slice(3).map((t) => (
+            <li key={t.index}>
+              <span>
+                {ordinal(t.rank)} Team {t.name}
+              </span>
+              <span>
+                {t.floors} floors · {t.placed} blocks
+              </span>
+            </li>
+          ))}
+        </ol>
       )}
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-    </main>
-  );
-}
-
-export function Award({
-  icon,
-  title,
-  award,
-  unit,
-  valueText,
-}: {
-  icon: string;
-  title: string;
-  award: { value: number; nicknames: string[] } | null;
-  unit: string;
-  valueText?: (value: number) => string;
-}) {
-  return (
-    <div class="award">
-      <div class="award-icon" aria-hidden="true">
-        {icon}
-      </div>
-      <div>
-        <div class="award-title">{title}</div>
-        <div class="award-who">{award ? award.nicknames.join(", ") : "—"}</div>
-        {award && <div class="award-value">{valueText ? valueText(award.value) : `${award.value} ${unit}`}</div>}
-      </div>
-    </div>
+    </PodiumScreen>
   );
 }
 

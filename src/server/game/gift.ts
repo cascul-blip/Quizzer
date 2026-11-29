@@ -301,7 +301,7 @@ export class GiftGame {
       remainingMs: this.session.phases.remainingMs(),
       standings,
       mostCorrect: final ? this.podium.awards.mostCorrect : null,
-      errors: this.session.stream.errorsWhen(final) ?? [],
+      errors: this.session.stream.errorsWhen(final),
     };
   }
 

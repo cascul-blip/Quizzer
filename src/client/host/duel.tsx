@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { DuelArena, DuelArenaResult, DuelistResult } from "../../shared/modes/duel.ts";
-import { DUEL_ROUNDS, duelArenaName, duelShared } from "../../shared/modes/duel.ts";
+import { DUEL_ROUNDS, duelArenaName, duelPodiumAwards } from "../../shared/modes/duel.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import type { ScreenOf, SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, themedLabel, themedName, themedTrack } from "../../shared/themed-modes.ts";
@@ -34,10 +34,10 @@ import { play } from "../shared/sounds.ts";
 import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, ordinal, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
+import { ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { revealCue } from "./reveal-cue.ts";
-import { Award } from "./tower.tsx";
 
 type DuelView = Extract<HostView, { kind: "duel" }>;
 type Facing = "left" | "right";
@@ -669,59 +669,20 @@ function hash(s: string): number {
 }
 
 function DuelPodium({ view, send }: { view: DuelView; send: Send }) {
-  const [showErrors, setShowErrors] = useState(false);
-  const a = view.awards;
   const christmas = modeTheme("duel", view.theme) === "christmas";
   const ranked = [...view.players].sort((x, y) => x.rank - y.rank);
   const top = [ranked[1], ranked[0], ranked[2]];
   return (
-    <main class={`podium duel-podium ${christmas ? "christmas" : ""}`}>
-      {christmas ? <img class="sd-town duel-town" src={snowballBackground(1, false)} alt="" /> : <TownWide class="duel-town" />}
-      <h1>{christmas ? "❄️ The snowball champions of the North Pole" : "🤠 The fastest guns in the West"}</h1>
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
+    <PodiumScreen
+      view={view}
+      send={send}
+      class={`podium duel-podium ${christmas ? "christmas" : ""}`}
+      background={<>{christmas ? <img class="sd-town duel-town" src={snowballBackground(1, false)} alt="" /> : <TownWide class="duel-town" />}</>}
+      heading={<h1>{christmas ? "❄️ The snowball champions of the North Pole" : "🤠 The fastest guns in the West"}</h1>}
+      awards={duelPodiumAwards(view.theme)}
+      awardValues={view.awards}
+      below={
         <>
-          <div class="duel-wanted">
-            {top.map((p, i) =>
-              p ? (
-                <div key={p.id} class={`duel-wanted-slot ${p.rank === 1 ? "first" : ""}`}>
-                  {p.rank === 1 && !christmas && <SheriffStar class="duel-wanted-star" />}
-                  <WantedPoster avatar={p.avatar} winter={christmas} heading={christmas ? "CHAMPION" : "WANTED"}>
-                    <div class="duel-wanted-name">{p.nickname}</div>
-                    <div class="duel-wanted-line">
-                      {ordinal(p.rank)} · {p.points} pt{p.points === 1 ? "" : "s"}
-                    </div>
-                  </WantedPoster>
-                </div>
-              ) : (
-                <div key={`empty${i}`} class="duel-wanted-slot empty" />
-              ),
-            )}
-          </div>
-          <div class="awards">
-            <Award
-              icon="⭐"
-              title={duelShared.awards.mostArenaOneWins}
-              award={a?.mostArenaOneWins ?? null}
-              unit=""
-              valueText={(v) => `${v} round${v === 1 ? "" : "s"} at ${duelArenaName(1, view.theme)}`}
-            />
-            <Award
-              icon={christmas ? "❄️" : "🔫"}
-              title={duelShared.awards.mostWins}
-              award={a?.mostWins ?? null}
-              unit=""
-              valueText={(v) => `${v} win${v === 1 ? "" : "s"}`}
-            />
-            <Award
-              icon="⬆"
-              title={duelShared.awards.mostArenasClimbed}
-              award={a?.mostArenasClimbed ?? null}
-              unit=""
-              valueText={(v) => `${v} arena${v === 1 ? "" : "s"}`}
-            />
-          </div>
           {ranked.length > 3 && (
             <ol class="rest" start={4}>
               {ranked.slice(3).map((p) => (
@@ -737,17 +698,26 @@ function DuelPodium({ view, send }: { view: DuelView; send: Send }) {
             </ol>
           )}
         </>
-      )}
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-    </main>
+      }
+    >
+      <div class="duel-wanted">
+        {top.map((p, i) =>
+          p ? (
+            <div key={p.id} class={`duel-wanted-slot ${p.rank === 1 ? "first" : ""}`}>
+              {p.rank === 1 && !christmas && <SheriffStar class="duel-wanted-star" />}
+              <WantedPoster avatar={p.avatar} winter={christmas} heading={christmas ? "CHAMPION" : "WANTED"}>
+                <div class="duel-wanted-name">{p.nickname}</div>
+                <div class="duel-wanted-line">
+                  {ordinal(p.rank)} · {p.points} pt{p.points === 1 ? "" : "s"}
+                </div>
+              </WantedPoster>
+            </div>
+          ) : (
+            <div key={`empty${i}`} class="duel-wanted-slot empty" />
+          ),
+        )}
+      </div>
+    </PodiumScreen>
   );
 }
 

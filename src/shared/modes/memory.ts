@@ -1,7 +1,7 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { PacedAnswerMsg, Pacing, QuestionError, QuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
-import { sharedModeEntry } from "../shared-mode-entry.ts";
+import { podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 
 export const MEMORY_BOARD_SIZES = [6, 8, 10] as const;
 export const MEMORY_DEFAULT_BOARD_SIZE = 10;
@@ -22,6 +22,12 @@ export type MemoryAwards = Record<MemoryAwardKey, SubAward | null>;
 /** why: awards go to the highest value, so Fastest answers carries the reciprocal of the average in seconds. */
 export const encodeFastestAnswers = (averageDurationMs: number) => 1_000 / Math.max(averageDurationMs, 1);
 export const decodeFastestAnswers = (value: number) => 1 / value;
+
+export const MEMORY_PODIUM_AWARDS = podiumAwards(MEMORY_AWARDS, {
+  fastestAnswers: { icon: "⚡", valueText: (value) => `${decodeFastestAnswers(value).toFixed(1)} s average` },
+  mostCorrect: { icon: "✅", unit: "correct" },
+  worstFlipper: { icon: "🙃", unit: "misses" },
+});
 
 export type MemoryPhase = "intro" | "open" | "reveal" | "turn" | "feedback" | "podium";
 

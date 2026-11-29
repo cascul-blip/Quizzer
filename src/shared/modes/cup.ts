@@ -1,7 +1,7 @@
 import type { AvatarChoice } from "../avatars.ts";
 import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
-import { MOST_CORRECT_LABEL, sharedModeEntry } from "../shared-mode-entry.ts";
+import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
 import { modeTheme } from "../themed-modes.ts";
 
@@ -37,6 +37,19 @@ export function cupAwardLabels(theme?: SeasonTheme) {
     mostSafeRounds: "Never thirsty",
     earliestFirstCupOut: EARLIEST_FIRST_CUP_OUT[modeTheme("cup", theme)],
   };
+}
+
+export function cupPodiumAwards(theme?: SeasonTheme) {
+  const christmas = modeTheme("cup", theme) === "christmas";
+  return podiumAwards(cupAwardLabels(theme), {
+    mostCorrect: { icon: "✅", unit: "correct" },
+    mostDrinksSurvived: { icon: "🍀", valueText: (n) => `${n} drink${n === 1 ? "" : "s"} survived` },
+    mostSafeRounds: { icon: "🛡", valueText: (n) => `${n} round${n === 1 ? "" : "s"} safe` },
+    earliestFirstCupOut: {
+      icon: christmas ? "🚀" : "⚰️",
+      valueText: (round) => `${christmas ? "launched" : "poisoned"} by their first cup in round ${round}`,
+    },
+  });
 }
 
 export type CupAwardKey = keyof ReturnType<typeof cupAwardLabels>;

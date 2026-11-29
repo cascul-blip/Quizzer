@@ -2,9 +2,11 @@ import type { AvatarChoice } from "../avatars.ts";
 import type { GiftItem, GiftPower } from "../gift-rules.ts";
 import type { QuestionError, StreamAnswerMsg, StreamFeedbackView, StreamQuestionView, SubAward } from "../mode-views.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
-import { MOST_CORRECT_LABEL, sharedModeEntry } from "../shared-mode-entry.ts";
+import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 
 const GIFT_AWARDS = { mostCorrect: MOST_CORRECT_LABEL } as const;
+
+export const GIFT_PODIUM_AWARDS = podiumAwards(GIFT_AWARDS, { mostCorrect: { icon: "✓", unit: "correct" } });
 
 export type GiftAwardKey = keyof typeof GIFT_AWARDS;
 
@@ -32,7 +34,7 @@ export interface HostGiftState {
   remainingMs: number;
   standings: GiftStanding[];
   mostCorrect: SubAward | null;
-  errors: QuestionError[];
+  errors: QuestionError[] | null;
 }
 
 export interface GiftHit {

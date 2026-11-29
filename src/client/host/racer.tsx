@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { RacerTurn } from "../../shared/modes/racer.ts";
-import { racerShared } from "../../shared/modes/racer.ts";
+import { RACER_PODIUM_AWARDS } from "../../shared/modes/racer.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { RACER_CONFIDENCE, RACER_CONFIDENCE_LEVELS, RACER_REPAIR_MPH } from "../../shared/racer-rules.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
@@ -14,9 +14,9 @@ import { onMuteChange, play, startRev } from "../shared/sounds.ts";
 import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
+import { ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
-import { Award } from "./tower.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 
 type RacerView = Extract<HostView, { kind: "racer" }>;
 
@@ -348,60 +348,39 @@ function ResultBanner({ turn, stillCrashed }: { turn: RacerTurn; stillCrashed: b
 }
 
 function RacerPodium({ view, send }: { view: RacerView; send: Send }) {
-  const [showErrors, setShowErrors] = useState(false);
   const r = view.result;
-  const a = view.awards;
   const players = [...view.players].sort((x, y) => y.correct - x.correct || y.turnsDriven - x.turnsDriven || x.nickname.localeCompare(y.nickname));
   return (
-    <main class="podium tower-podium racer-podium">
-      <h1>🏁 {(r?.distanceMiles ?? view.car.distanceMiles).toFixed(1)} miles</h1>
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
-        <>
-          <div class="racer-stats">
-            Top speed {Math.round(r?.topSpeedMph ?? view.car.topSpeedMph)} mph · Crashes {r?.crashes ?? view.car.crashes} · Questions {r?.turns ?? 0}
-          </div>
-          <div class="awards">
-            <Award icon="✅" title={racerShared.awards.mostCorrect} award={a?.mostCorrect ?? null} unit="correct" />
-            {/* As Award, but the value reads "+40 mph". */}
-            <div class="award">
-              <div class="award-icon" aria-hidden="true">
-                🏎
-              </div>
-              <div>
-                <div class="award-title">{racerShared.awards.mostMphGained}</div>
-                <div class="award-who">{a?.mostMphGained ? a.mostMphGained.nicknames.join(", ") : "—"}</div>
-                {a?.mostMphGained && <div class="award-value">+{a.mostMphGained.value} mph</div>}
-              </div>
-            </div>
-          </div>
-          <ul class="racer-players">
-            {players.map((p) => (
-              <li key={p.id}>
-                <Avatar choice={p.avatar} />
-                <span class="n">{p.nickname}</span>
-                <span class="s">
-                  {p.correct} correct · drove {p.turnsDriven}×
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-      <div class="racer-podium-strip">
-        <RacerScene theme={view.theme} speed={0} crashed={view.car.crashed} />
+    <PodiumScreen
+      view={view}
+      send={send}
+      class="podium tower-podium racer-podium"
+      heading={<h1>🏁 {(r?.distanceMiles ?? view.car.distanceMiles).toFixed(1)} miles</h1>}
+      awards={RACER_PODIUM_AWARDS}
+      awardValues={view.awards}
+      below={
+        <ul class="racer-players">
+          {players.map((p) => (
+            <li key={p.id}>
+              <Avatar choice={p.avatar} />
+              <span class="n">{p.nickname}</span>
+              <span class="s">
+                {p.correct} correct · drove {p.turnsDriven}×
+              </span>
+            </li>
+          ))}
+        </ul>
+      }
+      after={
+        <div class="racer-podium-strip">
+          <RacerScene theme={view.theme} speed={0} crashed={view.car.crashed} />
+        </div>
+      }
+    >
+      <div class="racer-stats">
+        Top speed {Math.round(r?.topSpeedMph ?? view.car.topSpeedMph)} mph · Crashes {r?.crashes ?? view.car.crashes} · Questions {r?.turns ?? 0}
       </div>
-    </main>
+    </PodiumScreen>
   );
 }
 

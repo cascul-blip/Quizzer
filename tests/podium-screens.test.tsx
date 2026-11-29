@@ -106,7 +106,7 @@ describe("Podium screen in every mode", () => {
       act(() => button("Play again")!.click());
       act(() => button("Done")!.click());
       expect(sent).toEqual([{ type: "host.open", quizId }, { type: "host.close" }]);
-      if (mode !== "memory") expect(button("Show errors")).toBeDefined();
+      expect(button("Show errors")).toBeDefined();
     });
   }
 });

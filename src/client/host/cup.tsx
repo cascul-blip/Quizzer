@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
-import { CUP_MAX_CUPS, CUP_MIN_CUPS, cupAwardLabels } from "../../shared/modes/cup.ts";
+import { useEffect, useRef } from "preact/hooks";
+import { CUP_MAX_CUPS, CUP_MIN_CUPS, cupPodiumAwards } from "../../shared/modes/cup.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import type { ScreenOf, SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
@@ -11,11 +11,10 @@ import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import { ordinal, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import { useDelayedCues } from "./delayed-cues.ts";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { StreamedStage } from "./streamed-stage.tsx";
-import { Award } from "./tower.tsx";
 
 type CupView = Extract<HostView, { kind: "cup" }>;
 
@@ -212,11 +211,8 @@ function Cups({ count, of }: { count: number; of: number }) {
 function CupPodium({ view, send }: { view: CupView; send: Send }) {
   const christmas = useChristmasCup();
   const icon = christmas ? "🎄" : "🤠";
-  const [showErrors, setShowErrors] = useState(false);
   const standings = view.standings ?? [];
   const winners = standings.filter((s) => s.rank === 1);
-  const a = view.awards;
-  const labels = cupAwardLabels(view.theme);
   const title =
     winners.length === 0
       ? "Game over"
@@ -226,60 +222,38 @@ function CupPodium({ view, send }: { view: CupView; send: Send }) {
           ? `${icon} ${winners.map((w) => w.nickname).join(" & ")} win!`
           : `${icon} ${winners.length} ${christmas ? "players" : "gunslingers"} share the win!`;
   return (
-    <main class="podium tower-podium cup-podium">
-      <div class="podium-bg" aria-hidden="true">
-        <SaloonScene players={[]} mode="idle" />
-      </div>
-      <h1>{title}</h1>
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
-        <>
-          <ol class="robot-standings">
-            {standings.slice(0, Math.max(5, Math.min(winners.length, 6))).map((s, i) => (
-              <li key={s.id} class={s.rank === 1 ? "won" : ""} style={{ animationDelay: `${i * 80}ms` }}>
-                <span class="lb-rank">{ordinal(s.rank)}</span>
-                <Avatar choice={s.avatar} />
-                <span class="lb-name">{s.nickname}</span>
-                <span class="robot-status">
-                  {s.outRound === null ? <Cups count={s.cups} of={view.startCups} /> : `${christmas ? "🚀 Blasted off" : "☠ Poisoned"} in round ${s.outRound}`}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <div class="awards cup-awards">
-            <Award icon="✅" title={labels.mostCorrect} award={a?.mostCorrect ?? null} unit="correct" />
-            <Award
-              icon="🍀"
-              title={labels.mostDrinksSurvived}
-              award={a?.mostDrinksSurvived ?? null}
-              unit=""
-              valueText={(n) => `${n} drink${n === 1 ? "" : "s"} survived`}
-            />
-            <Award icon="🛡" title={labels.mostSafeRounds} award={a?.mostSafeRounds ?? null} unit="" valueText={(n) => `${n} round${n === 1 ? "" : "s"} safe`} />
-            <Award
-              icon={christmas ? "🚀" : "⚰️"}
-              title={labels.earliestFirstCupOut}
-              award={a?.earliestFirstCupOut ?? null}
-              unit=""
-              valueText={(round) => `${christmas ? "launched" : "poisoned"} by their first cup in round ${round}`}
-            />
-          </div>
-        </>
-      )}
-      <p class="cup-credits">
-        Idea by <b>Malachi</b> · Design by <b>Brooke</b>
-      </p>
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-    </main>
+    <PodiumScreen
+      view={view}
+      send={send}
+      class="podium tower-podium cup-podium"
+      background={
+        <div class="podium-bg" aria-hidden="true">
+          <SaloonScene players={[]} mode="idle" />
+        </div>
+      }
+      heading={<h1>{title}</h1>}
+      awards={cupPodiumAwards(view.theme)}
+      awardValues={view.awards}
+      awardsClass="cup-awards"
+      footnote={
+        <p class="cup-credits">
+          Idea by <b>Malachi</b> · Design by <b>Brooke</b>
+        </p>
+      }
+    >
+      <ol class="robot-standings">
+        {standings.slice(0, Math.max(5, Math.min(winners.length, 6))).map((s, i) => (
+          <li key={s.id} class={s.rank === 1 ? "won" : ""} style={{ animationDelay: `${i * 80}ms` }}>
+            <span class="lb-rank">{ordinal(s.rank)}</span>
+            <Avatar choice={s.avatar} />
+            <span class="lb-name">{s.nickname}</span>
+            <span class="robot-status">
+              {s.outRound === null ? <Cups count={s.cups} of={view.startCups} /> : `${christmas ? "🚀 Blasted off" : "☠ Poisoned"} in round ${s.outRound}`}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </PodiumScreen>
   );
 }
 

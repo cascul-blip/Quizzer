@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { SiegeSettings } from "../../shared/modes/siege.ts";
-import { siegeAwardLabels, siegeWords } from "../../shared/modes/siege.ts";
+import { siegePodiumAwards, siegeWords } from "../../shared/modes/siege.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { SIEGE_HEARTS, SIEGE_WAVE_CHOICES } from "../../shared/siege-rules.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
@@ -22,11 +22,10 @@ import {
 import { SiegeThemeProvider, useChristmasSiege } from "../shared/siege-skin.tsx";
 import { play } from "../shared/sounds.ts";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable } from "./common.tsx";
 import { useDelayedCues } from "./delayed-cues.ts";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
+import { PodiumScreen } from "./podium-screen.tsx";
 import { StreamedStage } from "./streamed-stage.tsx";
-import { Award } from "./tower.tsx";
 
 type SiegeView = Extract<HostView, { kind: "siege" }>;
 
@@ -339,59 +338,44 @@ export function SiegeLobbyPreview({ theme }: { theme?: SeasonTheme }) {
 }
 
 function SiegePodium({ view, send }: { view: SiegeView; send: Send }) {
-  const [showErrors, setShowErrors] = useState(false);
   const r = view.result;
-  const a = view.awards;
-  const words = siegeWords(view.settings.theme);
-  const labels = siegeAwardLabels(view.settings.theme);
   const good = r?.outcome === "stands" || (r?.outcome === "ended" && r.hearts > 0);
   return (
-    <main class="podium siege-podium">
-      <div class="podium-bg" aria-hidden="true">
-        <SiegeBoard hearts={r?.hearts ?? SIEGE_HEARTS} castle={r?.outcome === "fallen" ? "fallen" : "auto"} />
-      </div>
-      <h1>
-        {r?.outcome === "stands" ? "🏰 " : r?.outcome === "fallen" ? "🛡️ " : ""}
-        {r?.headline}
-      </h1>
-      {r && view.settings.waves === "endless" && (
-        <p class={`siege-verdict ${good ? "good" : ""}`}>
-          {r.outcome === "ended" && `${plural(r.wavesSurvived, "wave")} survived · `}
-          Average difficulty {r.avgScale}%
-          {r.record && (
-            <span class="dim">
-              {" "}
-              · Class record: {plural(r.record.waves, "wave")} at {r.record.avgScale}%
-            </span>
-          )}
-          {r.newRecord && <span class="siege-record">🏆 New record!</span>}
-        </p>
-      )}
-      {showErrors ? (
-        <ErrorsTable errors={view.errors ?? []} />
-      ) : (
-        <div class="awards siege-awards">
-          <Award
-            icon="🏹"
-            title={labels.topArcher}
-            award={a?.topArcher ?? null}
-            unit=""
-            valueText={(n) => `${plural(n, "monster")} defeated by their ${words.archers}`}
-          />
-          <Award icon="🧱" title={labels.masterMason} award={a?.masterMason ?? null} unit="" valueText={(n) => `${plural(n, words.wall)} and upgrades`} />
-          <Award icon="🎯" title={labels.mostCorrect} award={a?.mostCorrect ?? null} unit="correct" />
+    <PodiumScreen
+      view={view}
+      send={send}
+      class="podium siege-podium"
+      background={
+        <div class="podium-bg" aria-hidden="true">
+          <SiegeBoard hearts={r?.hearts ?? SIEGE_HEARTS} castle={r?.outcome === "fallen" ? "fallen" : "auto"} />
         </div>
-      )}
-      <footer class="controls">
-        <ErrorsButton shown={showErrors} onToggle={() => setShowErrors(!showErrors)} />
-        <button class="btn ghost" onClick={() => send({ type: "host.open", quizId: view.quiz.id })}>
-          ↻ Play again
-        </button>
-        <button class="btn primary" onClick={() => send({ type: "host.close" })}>
-          Done
-        </button>
-      </footer>
-    </main>
+      }
+      heading={
+        <h1>
+          {r?.outcome === "stands" ? "🏰 " : r?.outcome === "fallen" ? "🛡️ " : ""}
+          {r?.headline}
+        </h1>
+      }
+      intro={
+        r &&
+        view.settings.waves === "endless" && (
+          <p class={`siege-verdict ${good ? "good" : ""}`}>
+            {r.outcome === "ended" && `${plural(r.wavesSurvived, "wave")} survived · `}
+            Average difficulty {r.avgScale}%
+            {r.record && (
+              <span class="dim">
+                {" "}
+                · Class record: {plural(r.record.waves, "wave")} at {r.record.avgScale}%
+              </span>
+            )}
+            {r.newRecord && <span class="siege-record">🏆 New record!</span>}
+          </p>
+        )
+      }
+      awards={siegePodiumAwards(view.settings.theme)}
+      awardValues={view.awards}
+      awardsClass="siege-awards"
+    />
   );
 }
 

@@ -194,7 +194,7 @@
 .gift-offline {
   opacity: 0.65;
 }
-.gift-host-controls {
+.gift-host-main > .controls {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;

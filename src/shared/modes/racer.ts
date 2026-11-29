@@ -2,7 +2,7 @@ import type { AvatarChoice } from "../avatars.ts";
 import type { PacedAnswerMsg, Pacing, QuestionError, QuestionView, SubAward } from "../mode-views.ts";
 import type { RacerCar, RacerConfidence, RacerTurnResult } from "../racer-rules.ts";
 import type { ModeProtocol } from "../shared-mode-entry.ts";
-import { MOST_CORRECT_LABEL, sharedModeEntry } from "../shared-mode-entry.ts";
+import { MOST_CORRECT_LABEL, podiumAwards, sharedModeEntry } from "../shared-mode-entry.ts";
 import type { SeasonTheme } from "../themed-modes.ts";
 
 export interface RacerSettings {
@@ -32,6 +32,11 @@ export interface RacerResult {
 }
 
 const RACER_AWARDS = { mostCorrect: MOST_CORRECT_LABEL, mostMphGained: "Best driver" } as const;
+
+export const RACER_PODIUM_AWARDS = podiumAwards(RACER_AWARDS, {
+  mostCorrect: { icon: "✅", unit: "correct" },
+  mostMphGained: { icon: "🏎", valueText: (mph) => `+${mph} mph` },
+});
 
 export type RacerAwardKey = keyof typeof RACER_AWARDS;
 export type RacerAwards = Record<RacerAwardKey, SubAward | null>;
