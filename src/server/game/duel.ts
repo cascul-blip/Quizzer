@@ -128,7 +128,7 @@ export class DuelGame {
   private setup!: LobbyChoices;
 
   get choices(): LobbyChoices {
-    return { ...this.setup, pacing: this.pacing };
+    return { ...this.setup, pacing: this.session.pacing };
   }
 
   static fromLobby(lobby: LobbyFacts<"duel">, opts: DuelOptions = {}): DuelGame {
@@ -144,10 +144,6 @@ export class DuelGame {
 
   get qIndex(): number {
     return this.session.paced.qIndex;
-  }
-
-  get pacing(): Pacing {
-    return this.session.paced.pacing;
   }
 
   get openedAt(): number {
@@ -366,7 +362,7 @@ export class DuelGame {
       kind: "duel",
       phase: this.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.source.length },
-      pacing: this.pacing,
+      pacing: this.session.pacing,
       round: Math.max(1, this.round),
       rounds: this.rounds,
       theme: this.theme,

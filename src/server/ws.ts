@@ -224,7 +224,7 @@ export class GameHub {
         activate(game);
       } catch (error) {
         this.game = lobby;
-        entryOf(game).session(game).dispose();
+        lifecycleOf(game).dispose();
         throw error;
       }
       if (log) this.log(log);
@@ -234,7 +234,7 @@ export class GameHub {
     if (action.type === "start") {
       installAndActivate(lobby.choices.mode, (game) => game.start(action.pacing));
     } else {
-      installAndActivate("classic", (game) => (action.type === "next" ? game.next() : MODES.classic.session(game).end()));
+      installAndActivate("classic", (game) => (action.type === "next" ? game.next() : lifecycleOf(game).end()));
     }
   }
 

@@ -164,6 +164,38 @@ describe("Streamed session", () => {
     expect(calls.change).toBe(1);
   });
 
+  test("a departure before the start broadcasts once and leaves the game startable", () => {
+    const { join, start, session, calls, departures } = setup();
+    const ann = join("Ann");
+    const bob = join("Bob");
+    join("Cy");
+    calls.change = 0;
+    session.kick(ann.id);
+    session.setConnected(bob.id, false);
+    expect(departures).toEqual(["Ann kicked", "Bob away"]);
+    expect(calls.change).toBe(2);
+    expect(calls.finish).toBe(0);
+    start();
+    expect(session.phase).toBe("countdown");
+    expect(calls.change).toBe(3);
+  });
+
+  test("a departure after the end broadcasts once and stays on the podium", () => {
+    const { join, start, session, calls, departures } = setup();
+    const ann = join("Ann");
+    const bob = join("Bob");
+    start();
+    session.end();
+    calls.change = 0;
+    session.kick(ann.id);
+    session.setConnected(bob.id, false);
+    expect(session.phase).toBe("podium");
+    expect(departures).toEqual(["Ann kicked", "Bob away"]);
+    expect(calls.finish).toBe(1);
+    expect(calls.podium).toBe(1);
+    expect(calls.change).toBe(2);
+  });
+
   test("byToken resolves a joined player and nothing for an unknown token", () => {
     const { join, session } = setup();
     const ann = join("Ann");

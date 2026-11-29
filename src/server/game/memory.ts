@@ -124,15 +124,11 @@ export class MemoryGame {
   }
 
   get choices() {
-    return { ...this.lobby.choices, pacing: this.pacing };
+    return { ...this.lobby.choices, pacing: this.session.pacing };
   }
 
   get phase() {
     return this.session.paced.phase;
-  }
-
-  get pacing(): Pacing {
-    return this.session.paced.pacing;
   }
 
   start(pacing?: Pacing): void {
@@ -299,7 +295,7 @@ export class MemoryGame {
       kind: "memory",
       phase: this.phase,
       quiz: { id: quiz.id, title: quiz.title, questionCount: quiz.questions.length },
-      pacing: this.pacing,
+      pacing: this.session.pacing,
       question,
       correct: revealed ? (this.session.paced.currentQuestion?.correct ?? null) : null,
       answeredCount: answers.length,

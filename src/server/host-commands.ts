@@ -22,6 +22,8 @@ export interface HostCommandContext {
 }
 
 /** why: a running game's lifecycle commands go through its session; the Lobby answers them itself. */
+export function lifecycleOf(game: LiveGame): SessionLifecycle;
+export function lifecycleOf(game: Lobby | LiveGame): Lobby | SessionLifecycle;
 export function lifecycleOf(game: Lobby | LiveGame): Lobby | SessionLifecycle {
   return game instanceof Lobby ? game : entryOf(game).session(game);
 }
@@ -79,7 +81,7 @@ export function applyHostCommand(msg: ClientMsg, ctx: HostCommandContext): void 
       const action = msg.type === "host.next" ? "next" : "end";
       if (current instanceof Lobby) return ctx.handoff(current, { type: action });
       if (action === "next") paced(current).next();
-      else entryOf(current).session(current).end();
+      else lifecycleOf(current).end();
       return;
     }
     case "host.skip": {
