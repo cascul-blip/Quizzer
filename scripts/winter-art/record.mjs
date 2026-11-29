@@ -39,7 +39,7 @@ try {
   await page.getByRole("slider", { name: "Goblin distance" }).fill("9");
   await page.waitForTimeout(5100);
   if ((await page.locator(".fallen-ornament").count()) < 2) throw new Error("Ornaments did not fall");
-  for (const phase of ["countdown", "dive", "caught", "escaped", "podium", "chase"]) {
+  for (const phase of ["countdown", "trail", "caught", "escaped", "podium", "chase"]) {
     await page.getByRole("button", { name: phase, exact: true }).click();
     await page.waitForTimeout(800);
     console.log(`Reviewed ${phase}`);
@@ -51,7 +51,7 @@ try {
   await page.getByRole("button", { name: "chase", exact: true }).click();
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.waitForTimeout(200);
-  const sled = await page.locator(".sub-pos").boundingBox();
+  const sled = await page.locator(".sled-pos").boundingBox();
   if (!sled || sled.x + sled.width > 1024) throw new Error("Sled clips at smaller size");
   await page.close();
   await record("sled-chase", "", 10000);

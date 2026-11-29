@@ -2,8 +2,8 @@ import type { AnswerValue } from "../../shared/answer-match.ts";
 import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { CHRISTMAS_GLYPHS, glyphId, parseGlyph, variantsOf } from "../../shared/glyphs.ts";
-import type { HostSubState, PlayerSubView, SubAwardKey, SubPhase } from "../../shared/modes/submarine.ts";
-import { CORRECT_PER_BOOST, submarineShared } from "../../shared/modes/submarine.ts";
+import type { HostSledState, PlayerSledView, SledAwardKey, SledPhase } from "../../shared/modes/sled.ts";
+import { CORRECT_PER_BOOST, sledShared } from "../../shared/modes/sled.ts";
 import type { Quiz } from "../../shared/quiz-schema.ts";
 import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
@@ -20,40 +20,40 @@ import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
 
 export const COUNTDOWN_MS = 3000;
-const SUB_AWARD_VALUES: Record<SubAwardKey, (p: SubPlayer) => number> = {
+const SLED_AWARD_VALUES: Record<SledAwardKey, (p: SledPlayer) => number> = {
   topBooster: (p) => p.boosts,
-  sharpestEyes: (p) => p.diveHits,
+  sharpestEyes: (p) => p.trailHits,
   mostCorrect: (p) => p.correct,
 };
 export const ESCAPED_MS = 3500;
 export const CAUGHT_MS = 4000;
 export const GAP_START = 30;
 export const GAP_MAX = 45;
-const FISH_SPEED_INCREASE_PER_LEVEL = 0.25;
+const GOBLIN_SPEED_INCREASE_PER_LEVEL = 0.25;
 export const BOOST_POWER = 35;
 export const BOOSTS_BASE = 3;
 /** why: the server accepts a boost a little before the end of the phone's two-second hold. */
 export const BOOST_MIN_HOLD_MS = 1500;
-export const DIVE_SYMBOLS = 5;
-const DIVE_ADVANCE_FRACTION = 0.7;
-export const DIVE_SYMBOL_TIMEOUT_MS = 8000;
-const DIVE_MAX_MS = 100_000;
-export const DIVE_WRONG_LOCK_MS = 1000;
-export const DIVE_METERS_PER_HIT = 2;
+export const TRAIL_SYMBOLS = 5;
+const TRAIL_ADVANCE_FRACTION = 0.7;
+export const TRAIL_SYMBOL_TIMEOUT_MS = 8000;
+const TRAIL_MAX_MS = 100_000;
+export const TRAIL_WRONG_LOCK_MS = 1000;
+export const TRAIL_METERS_PER_HIT = 2;
 export const LEVEL_METERS = 100;
 const GRID_SIZE = 6;
 export const LOOKALIKES = 3;
 const PLAYERS_PER_INSTRUCTOR = 6;
 const MAX_INSTRUCTORS = 4;
 
-export const speedFor = (level: number) => 1 + FISH_SPEED_INCREASE_PER_LEVEL * (level - 1);
+export const speedFor = (level: number) => 1 + GOBLIN_SPEED_INCREASE_PER_LEVEL * (level - 1);
 
-export interface SubPlayer extends BasePlayer, AnswerTotals {
+export interface SledPlayer extends BasePlayer, AnswerTotals {
   state: "question" | "boost" | "waiting";
   towardBoost: number;
   boostReadyAt: number;
   boosts: number;
-  diveHits: number;
+  trailHits: number;
   instructorRounds: number;
   grid: string[];
   lockedUntil: number;
@@ -70,22 +70,22 @@ interface Instructor {
   endsAt: number;
 }
 
-interface SubOptions {
+interface SledOptions {
   clock?: Clock;
   rng?: () => number;
   onChange?: () => void;
   onActivity?: (playerId: string) => void;
-  onFinish?: (game: SubGame) => void;
+  onFinish?: (game: SledGame) => void;
 }
 
-export class SubGame {
-  readonly runningMode = "submarine" as const;
+export class SledGame {
+  readonly runningMode = "sled" as const;
   readonly quizId: string;
   readonly title: string;
   readonly questionCount: number;
   level = 1;
   levelsCleared = 0;
-  diveMeters = 0;
+  trailMeters = 0;
   boosts = 0;
   required = BOOSTS_BASE + 1;
   lastBoost: { seq: number; nickname: string; avatar: AvatarChoice } | null = null;
@@ -95,9 +95,9 @@ export class SubGame {
   private gapUpdatedAtMs = 0;
   private boostGapSeconds = BOOST_POWER;
   private boostSeq = 0;
-  private readonly session: StreamedSession<SubPlayer, SubPhase, Podium<SubPlayer, SubPlayer, SubAwardKey>>;
+  private readonly session: StreamedSession<SledPlayer, SledPhase, Podium<SledPlayer, SledPlayer, SledAwardKey>>;
 
-  constructor(quiz: Quiz, opts: SubOptions & { shuffleAnswers?: boolean; protect?: boolean } = {}) {
+  constructor(quiz: Quiz, opts: SledOptions & { shuffleAnswers?: boolean; protect?: boolean } = {}) {
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
     this.title = quiz.title;
@@ -111,13 +111,13 @@ export class SubGame {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "chase",
       canAnswer: (p) => this.phase === "chase" && p.state === "question",
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(submarineShared.awards) },
+      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(sledShared.awards) },
       hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
 
-  static fromLobby(lobby: LobbyFacts<"submarine">, opts: SubOptions = {}): SubGame {
-    const game = new SubGame(lobby.quiz, { ...opts, shuffleAnswers: lobby.shuffle.answers, protect: lobby.protect });
+  static fromLobby(lobby: LobbyFacts<"sled">, opts: SledOptions = {}): SledGame {
+    const game = new SledGame(lobby.quiz, { ...opts, shuffleAnswers: lobby.shuffle.answers, protect: lobby.protect });
     game.session.adoptLobby(lobby, (base) => game.newPlayer(base));
     return game;
   }
@@ -126,26 +126,26 @@ export class SubGame {
     return this.session.choices;
   }
 
-  get players(): Map<string, SubPlayer> {
+  get players(): Map<string, SledPlayer> {
     return this.session.players;
   }
 
-  get depth(): number {
-    return this.levelsCleared * LEVEL_METERS + this.diveMeters;
+  get distance(): number {
+    return this.levelsCleared * LEVEL_METERS + this.trailMeters;
   }
 
   get speed(): number {
     return speedFor(this.level);
   }
 
-  private newPlayer(base: BasePlayer): Omit<SubPlayer, keyof AnswerTotals> {
+  private newPlayer(base: BasePlayer): Omit<SledPlayer, keyof AnswerTotals> {
     return {
       ...base,
       state: "question",
       towardBoost: 0,
       boostReadyAt: 0,
       boosts: 0,
-      diveHits: 0,
+      trailHits: 0,
       instructorRounds: 0,
       grid: [],
       lockedUntil: 0,
@@ -172,7 +172,7 @@ export class SubGame {
     return Math.max(1, [...this.players.values()].filter((p) => p.connected).length);
   }
 
-  get phase(): SubPhase {
+  get phase(): SledPhase {
     return this.session.phase;
   }
 
@@ -248,24 +248,24 @@ export class SubGame {
     this.session.phases.cancel("catch");
     this.storedGapSeconds = this.gap();
     this.levelsCleared++;
-    this.session.phases.set("escaped", ESCAPED_MS, () => this.startDive());
+    this.session.phases.set("escaped", ESCAPED_MS, () => this.startTrail());
     this.session.changed();
   }
 
-  private startDive(): void {
-    const divers = shuffle(
+  private startTrail(): void {
+    const seekers = shuffle(
       [...this.players.values()].filter((p) => p.connected),
       this.session.rng,
     );
-    if (divers.length === 0) return this.nextLevel();
-    const count = divers.length === 1 ? 1 : Math.min(MAX_INSTRUCTORS, Math.max(1, Math.ceil(divers.length / PLAYERS_PER_INSTRUCTOR)), divers.length - 1);
-    const leads = divers.slice(0, count);
+    if (seekers.length === 0) return this.nextLevel();
+    const count = seekers.length === 1 ? 1 : Math.min(MAX_INSTRUCTORS, Math.max(1, Math.ceil(seekers.length / PLAYERS_PER_INSTRUCTOR)), seekers.length - 1);
+    const leads = seekers.slice(0, count);
     const symbols = shuffle(CHRISTMAS_GLYPHS.map(glyphId), this.session.rng);
-    const freshSymbols = () => symbols.splice(0, DIVE_SYMBOLS);
-    const rest = divers.slice(count);
+    const freshSymbols = () => symbols.splice(0, TRAIL_SYMBOLS);
+    const rest = seekers.slice(count);
     this.instructors = leads.map((lead, i) => {
       lead.instructorRounds++;
-      const solo = divers.length === 1;
+      const solo = seekers.length === 1;
       return {
         playerId: lead.id,
         symbols: freshSymbols(),
@@ -277,7 +277,7 @@ export class SubGame {
       };
     });
     for (const p of this.players.values()) p.lockedUntil = 0;
-    this.session.phases.set("dive", DIVE_MAX_MS, () => this.nextLevel());
+    this.session.phases.set("trail", TRAIL_MAX_MS, () => this.nextLevel());
     for (const ins of this.instructors) this.beginSymbol(ins);
     this.session.changed();
   }
@@ -289,23 +289,23 @@ export class SubGame {
       const p = this.players.get(id);
       if (p) p.grid = this.makeGrid(target);
     }
-    ins.endsAt = this.session.clock.now() + DIVE_SYMBOL_TIMEOUT_MS;
-    this.session.phases.after(this.symbolSlot(ins), DIVE_SYMBOL_TIMEOUT_MS, () => {
-      // why: with nobody to describe or find, skip to the last symbol so this advance ends the dive.
-      if (!this.players.get(ins.playerId)?.connected || this.liveDivers(ins) === 0) ins.index = DIVE_SYMBOLS - 1;
+    ins.endsAt = this.session.clock.now() + TRAIL_SYMBOL_TIMEOUT_MS;
+    this.session.phases.after(this.symbolSlot(ins), TRAIL_SYMBOL_TIMEOUT_MS, () => {
+      // why: with nobody to describe or find, skip to the last symbol so this advance ends the trail.
+      if (!this.players.get(ins.playerId)?.connected || this.liveSeekers(ins) === 0) ins.index = TRAIL_SYMBOLS - 1;
       this.advance(ins);
     });
   }
 
-  private liveDivers(ins: Instructor): number {
+  private liveSeekers(ins: Instructor): number {
     return ins.group.filter((id) => this.players.get(id)?.connected).length;
   }
 
   private enoughFound(ins: Instructor): boolean {
-    return ins.found.size > 0 && ins.found.size >= Math.ceil(this.liveDivers(ins) * DIVE_ADVANCE_FRACTION);
+    return ins.found.size > 0 && ins.found.size >= Math.ceil(this.liveSeekers(ins) * TRAIL_ADVANCE_FRACTION);
   }
 
-  /** why: 3 same-family look-alikes make divers listen for the details. */
+  /** why: 3 same-family look-alikes make seekers listen for the details. */
   makeGrid(target: string): string[] {
     const t = parseGlyph(target)!;
     const near = shuffle(variantsOf(t).map(glyphId), this.session.rng).slice(0, LOOKALIKES);
@@ -323,27 +323,27 @@ export class SubGame {
     const p = this.players.get(playerId);
     const ins = this.instructorOf(playerId);
     const now = this.session.clock.now();
-    if (!p || !ins || this.phase !== "dive" || ins.index >= DIVE_SYMBOLS) return null;
+    if (!p || !ins || this.phase !== "trail" || ins.index >= TRAIL_SYMBOLS) return null;
     if (ins.found.has(playerId) || now < p.lockedUntil || !p.grid.includes(symbol)) return null;
     if (symbol !== ins.symbols[ins.index]) {
-      p.lockedUntil = now + DIVE_WRONG_LOCK_MS;
+      p.lockedUntil = now + TRAIL_WRONG_LOCK_MS;
       this.session.activity(p.id);
       return false;
     }
     ins.found.add(playerId);
-    p.diveHits++;
-    this.diveMeters += DIVE_METERS_PER_HIT;
+    p.trailHits++;
+    this.trailMeters += TRAIL_METERS_PER_HIT;
     if (this.enoughFound(ins)) this.advance(ins);
     else this.session.activity(p.id);
     return true;
   }
 
   private advance(ins: Instructor): void {
-    if (this.phase !== "dive" || ins.index >= DIVE_SYMBOLS) return;
+    if (this.phase !== "trail" || ins.index >= TRAIL_SYMBOLS) return;
     this.session.phases.cancel(this.symbolSlot(ins));
     ins.index++;
-    if (ins.index < DIVE_SYMBOLS) this.beginSymbol(ins);
-    if (this.instructors.every((i) => i.index >= DIVE_SYMBOLS)) return this.nextLevel();
+    if (ins.index < TRAIL_SYMBOLS) this.beginSymbol(ins);
+    if (this.instructors.every((i) => i.index >= TRAIL_SYMBOLS)) return this.nextLevel();
     this.session.changed();
   }
 
@@ -353,39 +353,39 @@ export class SubGame {
     this.startChase(GAP_MAX);
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): SubPlayer {
-    const diving = this.phase === "dive";
-    const p = this.session.addPlayer(rawNickname, avatar, (base) => ({ ...this.newPlayer(base), state: diving ? "waiting" : "question" }));
+  join(rawNickname: unknown, avatar?: AvatarChoice | null): SledPlayer {
+    const onTrail = this.phase === "trail";
+    const p = this.session.addPlayer(rawNickname, avatar, (base) => ({ ...this.newPlayer(base), state: onTrail ? "waiting" : "question" }));
     this.session.changed();
     return p;
   }
 
-  byToken(token: unknown): SubPlayer | null {
+  byToken(token: unknown): SledPlayer | null {
     return this.session.byToken(token);
   }
 
   setConnected(playerId: string, connected: boolean): void {
     if (!this.session.roster.setConnected(playerId, connected)) return;
-    // why: a diver whose phone dropped no longer holds the group back.
-    const ins = !connected && this.phase === "dive" ? this.instructorOf(playerId) : null;
-    if (ins && ins.index < DIVE_SYMBOLS && this.enoughFound(ins)) return this.advance(ins);
+    // why: a seeker whose phone dropped no longer holds the group back.
+    const ins = !connected && this.phase === "trail" ? this.instructorOf(playerId) : null;
+    if (ins && ins.index < TRAIL_SYMBOLS && this.enoughFound(ins)) return this.advance(ins);
     this.session.changed();
   }
 
-  kick(playerId: string): SubPlayer | null {
+  kick(playerId: string): SledPlayer | null {
     const p = this.session.removePlayer(playerId);
     if (!p) return null;
     for (const ins of this.instructors) {
       ins.group = ins.group.filter((id) => id !== playerId);
       ins.found.delete(playerId);
-      if (ins.playerId === playerId || ins.group.length === 0) ins.index = DIVE_SYMBOLS;
+      if (ins.playerId === playerId || ins.group.length === 0) ins.index = TRAIL_SYMBOLS;
     }
-    if (this.phase === "dive" && this.instructors.every((i) => i.index >= DIVE_SYMBOLS)) this.nextLevel();
+    if (this.phase === "trail" && this.instructors.every((i) => i.index >= TRAIL_SYMBOLS)) this.nextLevel();
     else this.session.changed();
     return p;
   }
 
-  private buildPodium(): Podium<SubPlayer, SubPlayer, SubAwardKey> {
+  private buildPodium(): Podium<SledPlayer, SledPlayer, SledAwardKey> {
     const players = [...this.players.values()];
     return buildPodium({
       entries: players,
@@ -393,21 +393,21 @@ export class SubGame {
       then: [most((p) => p.boosts), most((p) => p.correct)],
       players,
       entryOf: (p) => p,
-      awards: { labels: submarineShared.awards, values: SUB_AWARD_VALUES },
+      awards: { labels: sledShared.awards, values: SLED_AWARD_VALUES },
     });
   }
 
-  get podium(): Podium<SubPlayer, SubPlayer, SubAwardKey> {
+  get podium(): Podium<SledPlayer, SledPlayer, SledAwardKey> {
     return this.session.podium;
   }
 
-  hostView(): HostSubState {
+  hostView(): HostSledState {
     return {
-      kind: "submarine",
+      kind: "sled",
       phase: this.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questionCount },
       level: this.level,
-      depthMeters: this.depth,
+      distanceMeters: this.distance,
       phaseRemainingMs: this.session.phases.remainingMs(),
       gapSeconds: this.gap(),
       speed: this.speed,
@@ -415,16 +415,16 @@ export class SubGame {
       boosts: this.boosts,
       required: this.required,
       lastBoost: this.lastBoost,
-      dive:
-        this.phase === "dive"
+      trail:
+        this.phase === "trail"
           ? {
               instructors: this.instructors.map((i) => ({
                 nickname: this.players.get(i.playerId)?.nickname ?? "?",
-                index: Math.min(i.index, DIVE_SYMBOLS - 1),
-                total: DIVE_SYMBOLS,
+                index: Math.min(i.index, TRAIL_SYMBOLS - 1),
+                total: TRAIL_SYMBOLS,
                 found: i.found.size,
                 groupSize: i.group.length,
-                done: i.index >= DIVE_SYMBOLS,
+                done: i.index >= TRAIL_SYMBOLS,
               })),
             }
           : null,
@@ -435,19 +435,19 @@ export class SubGame {
     };
   }
 
-  private diveView(p: SubPlayer): PlayerSubView["dive"] {
-    if (this.phase !== "dive") return null;
+  private trailView(p: SledPlayer): PlayerSledView["trail"] {
+    if (this.phase !== "trail") return null;
     const timer = (i: Instructor) => ({
-      symbolRemainingMs: i.index >= DIVE_SYMBOLS ? 0 : Math.max(0, i.endsAt - this.session.clock.now()),
-      symbolDurationMs: DIVE_SYMBOL_TIMEOUT_MS,
+      symbolRemainingMs: i.index >= TRAIL_SYMBOLS ? 0 : Math.max(0, i.endsAt - this.session.clock.now()),
+      symbolDurationMs: TRAIL_SYMBOL_TIMEOUT_MS,
     });
     const lead = this.instructors.find((i) => i.playerId === p.id && !i.solo);
     if (lead) {
       return {
         role: "instructor",
-        symbol: lead.symbols[Math.min(lead.index, DIVE_SYMBOLS - 1)]!,
+        symbol: lead.symbols[Math.min(lead.index, TRAIL_SYMBOLS - 1)]!,
         index: lead.index,
-        total: DIVE_SYMBOLS,
+        total: TRAIL_SYMBOLS,
         found: lead.found.size,
         groupSize: lead.group.length,
         ...timer(lead),
@@ -456,79 +456,79 @@ export class SubGame {
     const ins = this.instructorOf(p.id);
     if (!ins) return { role: "waiting" };
     return {
-      role: "diver",
+      role: "seeker",
       grid: p.grid,
       index: ins.index,
-      total: DIVE_SYMBOLS,
+      total: TRAIL_SYMBOLS,
       lockRemainingMs: Math.max(0, p.lockedUntil - this.session.clock.now()),
-      done: ins.index >= DIVE_SYMBOLS || ins.found.has(p.id),
+      done: ins.index >= TRAIL_SYMBOLS || ins.found.has(p.id),
       hint: ins.solo ? (ins.symbols[ins.index] ?? null) : null,
       ...timer(ins),
     };
   }
 
-  playerView(playerId: string): PlayerSubView | null {
+  playerView(playerId: string): PlayerSledView | null {
     const p = this.players.get(playerId);
     if (!p) return null;
-    let result: PlayerSubView["result"] = null;
+    let result: PlayerSledView["result"] = null;
     if (this.phase === "podium") {
-      result = { depth: this.depth, level: this.level, awards: this.podium.result(p.id)?.awards ?? [] };
+      result = { distance: this.distance, level: this.level, awards: this.podium.result(p.id)?.awards ?? [] };
     }
     return {
-      kind: "submarine",
+      kind: "sled",
       phase: this.phase,
       title: this.title,
       level: this.level,
-      depth: this.depth,
+      distance: this.distance,
       phaseRemainingMs: this.session.phases.remainingMs(),
-      me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, boosts: p.boosts, diveHits: p.diveHits },
+      me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, boosts: p.boosts, trailHits: p.trailHits },
       state: p.state,
       towardBoost: p.towardBoost,
       ...this.session.stream.fragment(p),
-      dive: this.diveView(p),
+      trail: this.trailView(p),
       result,
     };
   }
 }
 
-function subColumns(game: SubGame): Column<SubPlayer>[] {
+function sledColumns(game: SledGame): Column<SledPlayer>[] {
   return [
     { header: "Nickname", value: (p) => p.nickname },
     { header: "Correct", value: (p) => p.correct },
     { header: "Wrong", value: (p) => p.wrong },
     { header: "Boosts", value: (p) => p.boosts },
-    { header: "Dive taps (correct)", value: (p) => p.diveHits },
+    { header: "Trail taps (correct)", value: (p) => p.trailHits },
     { header: "Instructor rounds", value: (p) => p.instructorRounds },
-    { header: "Squad depth (m)", value: () => game.depth },
+    { header: "Squad distance (m)", value: () => game.distance },
     { header: "Level reached", value: () => game.level },
   ];
 }
 
-export function buildSubResults(game: SubGame): ResultsSheet {
+export function buildSledResults(game: SledGame): ResultsSheet {
   return sheet(
-    subColumns(game),
+    sledColumns(game),
     game.podium.rows.map((r) => r.player),
   );
 }
 
-export const subMode: ModeEntry<"submarine"> = {
-  ...submarineShared,
+export const sledMode: ModeEntry<"sled"> = {
+  ...sledShared,
   defaultSettings: {},
   readSettings: () => ({}),
   start(lobby, ctx) {
-    const game = SubGame.fromLobby(lobby, handoffOptions(ctx));
+    const game = SledGame.fromLobby(lobby, handoffOptions(ctx));
     return { game, log: `${this.name} started with ${game.players.size} player(s)` };
   },
   pacing: null,
   teams: () => null,
-  results: buildSubResults,
+  results: buildSledResults,
   handle(game, playerId, msg) {
     switch (msg.type) {
-      case "sub.answer":
+      case "sled.answer":
         return game.answer(playerId, Number(msg.seq), answerOf(msg)) ? undefined : "resend";
-      case "sub.boost":
+      case "sled.boost":
         return game.boost(playerId) ? undefined : "resend";
-      case "sub.tap":
+      case "sled.tap":
         return game.tap(playerId, String(msg.symbol)) === null ? "resend" : undefined;
       default:
         return unhandled(msg);

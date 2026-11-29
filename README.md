@@ -104,7 +104,7 @@ quizzer mcp [options]       Run the MCP server over stdio (for AI agents)
 - **Shuffling** is chosen in the lobby for each game; the quiz's shuffle settings in the editor are the defaults. Shuffling answer positions moves each answer to a random tile (and color), so the correct answer isn't always in the same place. The order is fixed when you press Start and is the same on the projector and every phone. True/False keeps True before False.
 - **Streaks**: after 4 correct answers in a row, a player gets 🔥x4 (x5, x6, …) next to their name on the leaderboard, the podium and their phone. A wrong or missed answer resets it.
 - **Show errors**: on the final screen of every game mode, this button swaps the results for a table of the **10 questions with the most wrong answers**, each with its correct answer, so you can go over them with the class. Press **Show results** to switch back. Classic and Racer count wrong answers only, not questions a player let time out; in the other modes a question can come up more than once, and every wrong answer counts.
-- **Protect from abuse**: a lobby checkbox, on by default, for **Tallest Tower**, **Submarine Squad**, **Tower Fight**, **Robot Attack**, **Cup of Death**, **Kingdom Siege** and **Gift Grab**. It slows down players who tap random answers instead of reading. The ✗ screen normally shows for 1 second; after **2 wrong answers in a row** it stays **3 seconds longer**, and after **3 or more in a row**, **4 seconds longer**, with a countdown on the phone. A correct answer resets it. Reloading the page doesn't skip the wait.
+- **Protect from abuse**: a lobby checkbox, on by default, for **Tallest Tower**, **Sled Squad**, **Tower Fight**, **Robot Attack**, **Cup of Death**, **Kingdom Siege** and **Gift Grab**. It slows down players who tap random answers instead of reading. The ✗ screen normally shows for 1 second; after **2 wrong answers in a row** it stays **3 seconds longer**, and after **3 or more in a row**, **4 seconds longer**, with a countdown on the phone. A correct answer resets it. Reloading the page doesn't skip the wait.
 - **Results file**: a CSV of every finished game is saved in `data/results/`. The latest one is also at `http://localhost:8080/api/results/latest.csv` on the host computer.
 - **Reconnecting**: if a phone locks, refreshes or drops Wi-Fi, it rejoins as the same player with the same score. Players can also join after the game has started.
 - Only one game runs at a time. The admin, host controls and API only work from the host computer itself (`localhost`). Phones can only reach the player page.
@@ -138,9 +138,9 @@ If nobody reaches the egg, it stays until someone does or the game ends. Phones 
 
 The projector shows only the teams' towers, side by side and at the same scale, plus the timer. Each phone shows only that player's question, or their own team's tower while they're building. The results CSV has one row per player: team, rank, floors, correct/wrong, accuracy, and blocks placed and missed.
 
-## Sled Squad mode (Submarine Squad rules)
+## Sled Squad mode
 
-A cooperative mode based on Kahoot's Submarine Squad. The whole class is one squad trying to keep a dog sled away from a sneaking **Christmas goblin**. Choose **Game mode → 🛷 Sled Squad** in the lobby. There's no timer: **the game ends when the goblin catches the sled**, and the score is how far the squad traveled.
+A cooperative mode. The whole class is one squad trying to keep a dog sled away from a sneaking **Christmas goblin**. Choose **Game mode → 🛷 Sled Squad** in the lobby. There's no timer: **the game ends when the goblin catches the sled**, and the score is how far the squad traveled.
 
 **Sled chase**
 - Everyone answers questions on their phone at their own pace, with the correct answer shown after a wrong one.
@@ -156,7 +156,7 @@ A cooperative mode based on Kahoot's Submarine Squad. The whole class is one squ
 - Every correct tap takes the sled 2 m farther. Wrong taps lock the player out for a second.
 - Players who join mid-challenge wait for the next level.
 
-Each level is worth 100 m. **Later levels have a faster goblin.** The podium shows the final distance and awards for **Top booster**, **Sharpest eyes** (most symbols found) and **Most correct answers**. The results CSV lists each player's answers, boosts, dive taps and instructor rounds.
+Each level is worth 100 m. **Later levels have a faster goblin.** The podium shows the final distance and awards for **Top booster**, **Sharpest eyes** (most symbols found) and **Most correct answers**. The results CSV lists each player's answers, boosts, trail taps and instructor rounds.
 
 The profile-view red sled carries player avatars and a Christmas tree over the back. Ornaments swing and drop into the snow every 2.4 seconds. A pair of painted animated huskies pulls through a scrolling, vintage Christmas-tin countryside with red barns, evergreens, and lit houses. The standalone art preview and recording notes are in `scripts/winter-art/README.md`.
 
@@ -350,7 +350,7 @@ Put audio files (MP3, OGG, M4A, WAV, WebM or FLAC) in the **`data/music`** folde
 | `classic-lobby` · `classic-question` · `classic-leaderboard` · `classic-results` | Classic: lobby, questions, answer reveal and leaderboard, final podium |
 | `tower-lobby` · `tower-play` · `tower-results` | Tallest Tower, classic theme |
 | `tower-christmas-lobby` · `tower-christmas-play` · `tower-christmas-results` | North Pole Tower, Christmas theme |
-| `submarine-lobby` · `submarine-chase` · `submarine-dive` · `submarine-results` | Submarine Squad |
+| `submarine-lobby` · `submarine-chase` · `submarine-dive` · `submarine-results` | Sled Squad (the file names keep the older `submarine-` prefix) |
 | `fight-lobby` · `fight-play` · `fight-results` | Tower Fight |
 | `robot-lobby` · `robot-quiz` · `robot-move` · `robot-results` | Robot Attack: lobby, quiz phase, movement and laser attack, final results |
 | `land-lobby` · `land-play` · `land-results` | Land Grab, Classic theme |

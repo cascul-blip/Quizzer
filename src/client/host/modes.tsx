@@ -15,7 +15,7 @@ import { MemoryStage, memoryCue, memoryLobby } from "./memory.tsx";
 import { RacerStage, racerCue, racerLobby } from "./racer.tsx";
 import { RobotStage, robotCue, robotLobby } from "./robot.tsx";
 import { SiegeStage, siegeCue, siegeLobby } from "./siege.tsx";
-import { SubmarineStage, submarineCue, submarineLobby } from "./submarine.tsx";
+import { SledStage, sledCue, sledLobby } from "./sled.tsx";
 import { TowerStage, towerCue, towerLobby } from "./tower.tsx";
 
 export type HostModeView<M extends GameMode> = Extract<HostView, { kind: M }>;
@@ -36,7 +36,7 @@ export const HOST_MODES: { [M in GameMode]: HostModeEntry<M> } = {
     cue: classicCue,
   },
   tower: { ...towerLobby, Stage: TowerStage, cue: towerCue },
-  submarine: { ...submarineLobby, Stage: SubmarineStage, cue: submarineCue },
+  sled: { ...sledLobby, Stage: SledStage, cue: sledCue },
   fight: { ...fightLobby, Stage: FightStage, cue: fightCue },
   robot: { ...robotLobby, Stage: RobotStage, cue: robotCue },
   land: { ...landLobby, Stage: LandStage, cue: landCue },

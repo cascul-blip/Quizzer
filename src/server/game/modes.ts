@@ -10,13 +10,13 @@ import type { LiveGame, ModeEntry } from "./mode-entry.ts";
 import { racerMode } from "./racer.ts";
 import { robotMode } from "./robot.ts";
 import { siegeMode } from "./siege.ts";
-import { subMode } from "./submarine.ts";
+import { sledMode } from "./sled.ts";
 import { towerMode } from "./tower.ts";
 
 export const MODES: { [M in GameMode]: ModeEntry<M> } = {
   classic: classicMode,
   tower: towerMode,
-  submarine: subMode,
+  sled: sledMode,
   fight: fightMode,
   robot: robotMode,
   land: landMode,

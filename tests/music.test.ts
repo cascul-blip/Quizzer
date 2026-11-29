@@ -6,7 +6,7 @@ import { ROBOT_SKIN } from "../src/client/shared/robot-skin.ts";
 import { keysOf } from "../src/shared/keys-of.ts";
 import { hexDistance, startTiles } from "../src/shared/land-board.ts";
 import type { MemoryPhase } from "../src/shared/modes/memory.ts";
-import type { SubPhase } from "../src/shared/modes/submarine.ts";
+import type { SledPhase } from "../src/shared/modes/sled.ts";
 import { MUSIC_TRACKS, musicTrackForFile } from "../src/shared/music-tracks.ts";
 import type { HostView } from "../src/shared/protocol.ts";
 
@@ -177,10 +177,10 @@ describe("Sled Squad Christmas music", () => {
 });
 
 test("Sled Squad routes the intro, chase, trail challenge, and score screen to their arrangements", () => {
-  const view = (phase: SubPhase) => ({ kind: "submarine", phase, gapSeconds: 10, maxGap: 20 }) as Extract<HostView, { kind: "submarine" }>;
+  const view = (phase: SledPhase) => ({ kind: "sled", phase, gapSeconds: 10, maxGap: 20 }) as Extract<HostView, { kind: "sled" }>;
   expect(musicFor(view("countdown")).track).toBe("submarine-lobby");
   expect(musicFor(view("chase"))).toEqual({ track: "submarine-chase", intensity: 0.5 });
-  expect(musicFor(view("dive")).track).toBe("submarine-dive");
+  expect(musicFor(view("trail")).track).toBe("submarine-dive");
   expect(musicFor(view("podium")).track).toBe("submarine-results");
 });
 

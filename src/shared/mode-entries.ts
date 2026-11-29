@@ -8,14 +8,14 @@ import { memoryShared } from "./modes/memory.ts";
 import { racerShared } from "./modes/racer.ts";
 import { robotShared } from "./modes/robot.ts";
 import { siegeShared } from "./modes/siege.ts";
-import { submarineShared } from "./modes/submarine.ts";
+import { sledShared } from "./modes/sled.ts";
 import { towerShared } from "./modes/tower.ts";
 import type { EntryProtocol, SharedModeEntry, WithModeProtocol } from "./shared-mode-entry.ts";
 
 export const SHARED_MODES = {
   classic: classicShared,
   tower: towerShared,
-  submarine: submarineShared,
+  sled: sledShared,
   fight: fightShared,
   robot: robotShared,
   land: landShared,

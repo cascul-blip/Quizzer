@@ -1,52 +1,52 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
-import { FEEDBACK_MS } from "../src/server/game/stream.ts";
-import type { SubPlayer } from "../src/server/game/submarine.ts";
+import type { SledPlayer } from "../src/server/game/sled.ts";
 import {
   BOOST_MIN_HOLD_MS,
   BOOST_POWER,
   BOOSTS_BASE,
-  buildSubResults,
+  buildSledResults,
   CAUGHT_MS,
   COUNTDOWN_MS,
-  DIVE_METERS_PER_HIT,
-  DIVE_SYMBOL_TIMEOUT_MS,
-  DIVE_SYMBOLS,
-  DIVE_WRONG_LOCK_MS,
   ESCAPED_MS,
   GAP_MAX,
   GAP_START,
   LEVEL_METERS,
   LOOKALIKES,
-  SubGame,
+  SledGame,
   speedFor,
-} from "../src/server/game/submarine.ts";
+  TRAIL_METERS_PER_HIT,
+  TRAIL_SYMBOL_TIMEOUT_MS,
+  TRAIL_SYMBOLS,
+  TRAIL_WRONG_LOCK_MS,
+} from "../src/server/game/sled.ts";
+import { FEEDBACK_MS } from "../src/server/game/stream.ts";
 import { CHRISTMAS_GLYPHS, glyphId, parseGlyph } from "../src/shared/glyphs.ts";
-import { CORRECT_PER_BOOST } from "../src/shared/modes/submarine.ts";
+import { CORRECT_PER_BOOST } from "../src/shared/modes/sled.ts";
 import { FakeClock, sampleQuiz } from "./helpers.ts";
 
 function setup(names: string[], rng?: () => number) {
   const clock = new FakeClock();
   let finished = 0;
   const lobby = new Lobby(sampleQuiz());
-  lobby.setMode("submarine");
+  lobby.setMode("sled");
   for (const n of names) lobby.join(n);
-  const game = SubGame.fromLobby(lobby.handoffFacts("submarine"), { clock, rng, onFinish: () => finished++ });
+  const game = SledGame.fromLobby(lobby.handoffFacts("sled"), { clock, rng, onFinish: () => finished++ });
   game.start();
   clock.advance(COUNTDOWN_MS);
   return { clock, game, finished: () => finished };
 }
 
-const byName = (game: SubGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
+const byName = (game: SledGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
 
-function answerRight(game: SubGame, clock: FakeClock, p: SubPlayer) {
+function answerRight(game: SledGame, clock: FakeClock, p: SledPlayer) {
   const cur = game.playerView(p.id)!.question!;
   expect(game.answer(p.id, cur.seq, sampleQuiz().questions.find((q) => q.text === cur.text)!.correct[0]!)).toBe(true);
   clock.advance(FEEDBACK_MS);
 }
 
-function boostOnce(game: SubGame, clock: FakeClock, p: SubPlayer): number {
+function boostOnce(game: SledGame, clock: FakeClock, p: SledPlayer): number {
   for (let i = 0; i < CORRECT_PER_BOOST; i++) answerRight(game, clock, p);
   expect(p.state).toBe("boost");
   clock.advance(BOOST_MIN_HOLD_MS);
@@ -55,7 +55,7 @@ function boostOnce(game: SubGame, clock: FakeClock, p: SubPlayer): number {
 }
 
 describe("chase", () => {
-  test("4 correct answers earn a boost; boosting pushes the sub away from the fish", () => {
+  test("4 correct answers earn a boost; boosting pushes the sled away from the goblin", () => {
     const { game, clock } = setup(["A", "B"]);
     expect(game.phase).toBe("chase");
     expect(game.required).toBe(BOOSTS_BASE + 2);
@@ -81,10 +81,10 @@ describe("chase", () => {
     const clock = new FakeClock();
     const fixture = sampleQuiz();
     const lobby = new Lobby(sampleQuiz({ questions: fixture.questions.slice(0, 2) }));
-    lobby.setMode("submarine");
+    lobby.setMode("sled");
     const player = lobby.join("A");
     let dealDelay = 0;
-    const game = SubGame.fromLobby(lobby.handoffFacts("submarine"), {
+    const game = SledGame.fromLobby(lobby.handoffFacts("sled"), {
       clock,
       rng: () => {
         clock.advance(dealDelay);
@@ -116,7 +116,7 @@ describe("chase", () => {
     expect(big.game.required).toBe(BOOSTS_BASE + 8);
   });
 
-  test("the fish closes in over time and catching the sub ends the game", () => {
+  test("the goblin closess in over time and catching the sled ends the game", () => {
     const { game, clock, finished } = setup(["A", "B"]);
     expect(game.gap()).toBe(GAP_START);
     clock.advance(10_000);
@@ -144,56 +144,56 @@ describe("chase", () => {
     expect(game.phase).toBe("caught");
   });
 
-  test("enough boosts clear the level; deeper levels have a faster fish", () => {
+  test("enough boosts clear the level; later levels have a faster goblin", () => {
     const { game, clock } = setup(["A"]);
     const a = byName(game, "A");
     for (let i = 0; i < game.required; i++) boostOnce(game, clock, a);
     expect(game.phase).toBe("escaped");
-    expect(game.depth).toBe(LEVEL_METERS);
+    expect(game.distance).toBe(LEVEL_METERS);
     clock.advance(ESCAPED_MS);
-    expect(game.phase).toBe("dive");
+    expect(game.phase).toBe("trail");
     expect(speedFor(1)).toBe(1);
     expect(speedFor(3)).toBe(1.5);
   });
 });
 
-function toDive(names: string[], rng?: () => number) {
+function toTrail(names: string[], rng?: () => number) {
   const s = setup(names, rng);
   const p = [...s.game.players.values()][0]!;
   const squadBoostsBeforeLast = s.game.required - 1;
   s.game.boosts = squadBoostsBeforeLast;
   boostOnce(s.game, s.clock, p);
   s.clock.advance(ESCAPED_MS);
-  expect(s.game.phase).toBe("dive");
+  expect(s.game.phase).toBe("trail");
   return s;
 }
 
-describe("dive", () => {
-  test("instructors: 1 per 6 players, at most 4, always leaving divers", () => {
-    const count = (n: number) => toDive(Array.from({ length: n }, (_, i) => `P${i}`)).game.instructors.length;
+describe("trail", () => {
+  test("instructors: 1 per 6 players, at most 4, always leaving seekers", () => {
+    const count = (n: number) => toTrail(Array.from({ length: n }, (_, i) => `P${i}`)).game.instructors.length;
     expect(count(2)).toBe(1);
     expect(count(6)).toBe(1);
     expect(count(7)).toBe(2);
     expect(count(13)).toBe(3);
     expect(count(30)).toBe(4);
-    const { game } = toDive(Array.from({ length: 13 }, (_, i) => `P${i}`));
+    const { game } = toTrail(Array.from({ length: 13 }, (_, i) => `P${i}`));
     const grouped = game.instructors.flatMap((i) => i.group);
     expect(new Set(grouped).size).toBe(13 - game.instructors.length);
     for (const i of game.instructors) expect(grouped).not.toContain(i.playerId);
   });
 
   test("grids hold the target plus look-alikes; instructors see the symbol", () => {
-    const { game } = toDive(["A", "B", "C"]);
+    const { game } = toTrail(["A", "B", "C"]);
     const ins = game.instructors[0]!;
     const target = ins.symbols[0]!;
     const t = parseGlyph(target)!;
-    expect(new Set(ins.symbols).size).toBe(DIVE_SYMBOLS);
-    const leadView = game.playerView(ins.playerId)!.dive;
-    expect(leadView).toMatchObject({ role: "instructor", symbol: target, index: 0, total: DIVE_SYMBOLS });
+    expect(new Set(ins.symbols).size).toBe(TRAIL_SYMBOLS);
+    const leadView = game.playerView(ins.playerId)!.trail;
+    expect(leadView).toMatchObject({ role: "instructor", symbol: target, index: 0, total: TRAIL_SYMBOLS });
     for (const id of ins.group) {
-      const v = game.playerView(id)!.dive!;
-      expect(v.role).toBe("diver");
-      if (v.role !== "diver") continue;
+      const v = game.playerView(id)!.trail!;
+      expect(v.role).toBe("seeker");
+      if (v.role !== "seeker") continue;
       expect(v.grid).toHaveLength(6);
       expect(v.grid).toContain(target);
       expect(new Set(v.grid).size).toBe(6);
@@ -204,7 +204,7 @@ describe("dive", () => {
   });
 
   test("all Christmas targets build unique grids, even with a constant RNG", () => {
-    const { game } = toDive(["A", "B"], () => 0);
+    const { game } = toTrail(["A", "B"], () => 0);
     for (const g of CHRISTMAS_GLYPHS) {
       const target = glyphId(g);
       const grid = game.makeGrid(target);
@@ -216,29 +216,29 @@ describe("dive", () => {
   });
 
   test("a full class gets 20 different Christmas targets", () => {
-    const { game } = toDive(
+    const { game } = toTrail(
       Array.from({ length: 30 }, (_, i) => `P${i}`),
       () => 0,
     );
     const targets = game.instructors.flatMap((i) => i.symbols);
-    expect(targets).toHaveLength(4 * DIVE_SYMBOLS);
+    expect(targets).toHaveLength(4 * TRAIL_SYMBOLS);
     expect(new Set(targets).size).toBe(targets.length);
     for (const id of targets) expect(parseGlyph(id)).not.toBeNull();
   });
 
-  test("correct taps add depth and advance at 70%; wrong taps lock out", () => {
-    const { game, clock } = toDive(["A", "B", "C", "D"]);
+  test("correct taps add distance and advance at 70%; wrong taps lock out", () => {
+    const { game, clock } = toTrail(["A", "B", "C", "D"]);
     const ins = game.instructors[0]!;
     expect(ins.group).toHaveLength(3);
-    const depth0 = game.depth;
+    const distance0 = game.distance;
     const [d1, d2] = ins.group;
     const target = ins.symbols[0]!;
     const wrong = game.players.get(d1!)!.grid.find((s) => s !== target)!;
     expect(game.tap(d1!, wrong)).toBe(false);
     expect(game.tap(d1!, target)).toBeNull();
-    clock.advance(DIVE_WRONG_LOCK_MS);
+    clock.advance(TRAIL_WRONG_LOCK_MS);
     expect(game.tap(d1!, target)).toBe(true);
-    expect(game.depth).toBe(depth0 + DIVE_METERS_PER_HIT);
+    expect(game.distance).toBe(distance0 + TRAIL_METERS_PER_HIT);
     expect(game.tap(d1!, target)).toBeNull();
     expect(ins.index).toBe(0);
     expect(game.tap(d2!, target)).toBe(true);
@@ -248,8 +248,8 @@ describe("dive", () => {
     expect(ins.index).toBe(1);
   });
 
-  test("a diver whose phone drops no longer counts toward the 70%", () => {
-    const { game } = toDive(["A", "B", "C", "D"]);
+  test("a seeker whose phone drops no longer counts toward the 70%", () => {
+    const { game } = toTrail(["A", "B", "C", "D"]);
     const ins = game.instructors[0]!;
     const [d1, d2, d3] = ins.group;
     const target = ins.symbols[0]!;
@@ -267,26 +267,26 @@ describe("dive", () => {
     expect(ins.index).toBe(2);
   });
 
-  test("a group whose instructor dropped ends its dive at the next symbol timeout", () => {
-    const { game, clock } = toDive(["A", "B", "C", "D"]);
+  test("a group whose instructor dropped ends its trail at the next symbol timeout", () => {
+    const { game, clock } = toTrail(["A", "B", "C", "D"]);
     const ins = game.instructors[0]!;
     game.setConnected(ins.playerId, false);
-    clock.advance(DIVE_SYMBOL_TIMEOUT_MS);
+    clock.advance(TRAIL_SYMBOL_TIMEOUT_MS);
     expect(game.phase).toBe("chase");
     expect(game.level).toBe(2);
   });
 
-  test("an instructor moves on after 8 s; the dive ends after 5 symbols, then the next level", () => {
-    const { game, clock } = toDive(["A", "B"]);
-    expect(DIVE_SYMBOL_TIMEOUT_MS).toBe(8000);
+  test("an instructor moves on after 8 s; the trail ends after 5 symbols, then the next level", () => {
+    const { game, clock } = toTrail(["A", "B"]);
+    expect(TRAIL_SYMBOL_TIMEOUT_MS).toBe(8000);
     const timers = () =>
       [...game.players.values()].map((p) => {
-        const d = game.playerView(p.id)!.dive!;
+        const d = game.playerView(p.id)!.trail!;
         return d.role === "waiting" ? null : [d.role, d.index, d.symbolRemainingMs, d.symbolDurationMs];
       });
     expect(timers().sort()).toEqual([
-      ["diver", 0, 8000, 8000],
       ["instructor", 0, 8000, 8000],
+      ["seeker", 0, 8000, 8000],
     ]);
     clock.advance(1500);
     expect(timers().map((t) => t![2])).toEqual([6500, 6500]);
@@ -295,12 +295,12 @@ describe("dive", () => {
       [1, 8000],
       [1, 8000],
     ]);
-    clock.advance(DIVE_SYMBOL_TIMEOUT_MS);
-    for (let i = 2; i < DIVE_SYMBOLS - 1; i++) {
-      clock.advance(DIVE_SYMBOL_TIMEOUT_MS);
-      expect(game.phase).toBe("dive");
+    clock.advance(TRAIL_SYMBOL_TIMEOUT_MS);
+    for (let i = 2; i < TRAIL_SYMBOLS - 1; i++) {
+      clock.advance(TRAIL_SYMBOL_TIMEOUT_MS);
+      expect(game.phase).toBe("trail");
     }
-    clock.advance(DIVE_SYMBOL_TIMEOUT_MS);
+    clock.advance(TRAIL_SYMBOL_TIMEOUT_MS);
     expect(game.phase).toBe("chase");
     expect(game.level).toBe(2);
     expect(game.speed).toBe(speedFor(2));
@@ -308,22 +308,22 @@ describe("dive", () => {
   });
 
   test("playing solo: you're your own instructor and see the target", () => {
-    const { game } = toDive(["Solo"]);
+    const { game } = toTrail(["Solo"]);
     const me = byName(game, "Solo");
-    const v = game.playerView(me.id)!.dive!;
-    expect(v.role).toBe("diver");
-    if (v.role === "diver") {
+    const v = game.playerView(me.id)!.trail!;
+    expect(v.role).toBe("seeker");
+    if (v.role === "seeker") {
       expect(v.hint).toBe(game.instructors[0]!.symbols[0]!);
       expect(game.tap(me.id, v.hint!)).toBe(true);
     }
     expect(game.instructors[0]!.index).toBe(1);
   });
 
-  test("players joining mid-dive wait for the next level", () => {
-    const { game, clock } = toDive(["A", "B"]);
+  test("players joining mid-trail wait for the next level", () => {
+    const { game, clock } = toTrail(["A", "B"]);
     const late = game.join("Late");
-    expect(game.playerView(late.id)!.dive).toEqual({ role: "waiting" });
-    clock.advance(DIVE_SYMBOL_TIMEOUT_MS * DIVE_SYMBOLS);
+    expect(game.playerView(late.id)!.trail).toEqual({ role: "waiting" });
+    clock.advance(TRAIL_SYMBOL_TIMEOUT_MS * TRAIL_SYMBOLS);
     expect(game.phase).toBe("chase");
     expect(game.playerView(late.id)!.question).not.toBeNull();
   });
@@ -340,15 +340,15 @@ test("awards and results sheet", () => {
     mostCorrect: { value: 4, nicknames: ["Ann"] },
     sharpestEyes: null,
   });
-  expect(game.playerView(byName(game, "Ann").id)!.result).toEqual({ depth: 0, level: 1, awards: ["Top booster", "Most correct answers"] });
-  expect(records(buildSubResults(game))[0]).toEqual({
+  expect(game.playerView(byName(game, "Ann").id)!.result).toEqual({ distance: 0, level: 1, awards: ["Top booster", "Most correct answers"] });
+  expect(records(buildSledResults(game))[0]).toEqual({
     Nickname: "Ann",
     Correct: 4,
     Wrong: 0,
     Boosts: 1,
-    "Dive taps (correct)": 0,
+    "Trail taps (correct)": 0,
     "Instructor rounds": 0,
-    "Squad depth (m)": 0,
+    "Squad distance (m)": 0,
     "Level reached": 1,
   });
 });

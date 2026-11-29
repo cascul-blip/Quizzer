@@ -1,9 +1,9 @@
 /** Interactive art review fixture: bun scripts/winter-art/serve.ts */
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { SubmarineStage } from "../../src/client/host/submarine.tsx";
+import { SledStage } from "../../src/client/host/sled.tsx";
 import { ChristmasGoblin, DogSled, WinterBackdrop } from "../../src/client/shared/winter-art.tsx";
-import type { SubPhase } from "../../src/shared/modes/submarine.ts";
+import type { SledPhase } from "../../src/shared/modes/sled.ts";
 import type { HostView } from "../../src/shared/protocol.ts";
 import "../../src/client/shared/theme.css";
 import "../../src/client/host/host.css";
@@ -44,16 +44,16 @@ function AnimationStudy({ subject }: { subject: string }) {
 }
 
 function Preview() {
-  const [phase, setPhase] = useState<SubPhase>("chase");
+  const [phase, setPhase] = useState<SledPhase>("chase");
   const [gap, setGap] = useState(9);
   const [seq, setSeq] = useState(0);
   const avatars = ["polarbear", "fox", "bunny"] as const;
-  const view: Extract<HostView, { kind: "submarine" }> = {
-    kind: "submarine",
+  const view: Extract<HostView, { kind: "sled" }> = {
+    kind: "sled",
     phase,
     quiz: { id: "art", title: "The Christmas countryside", questionCount: 10 },
     level: 1,
-    depthMeters: 240,
+    distanceMeters: 240,
     phaseRemainingMs: 10000,
     gapSeconds: gap,
     maxGap: 20,
@@ -61,7 +61,7 @@ function Preview() {
     boosts: 3,
     required: 8,
     lastBoost: seq ? { seq, nickname: "Holly", avatar: { avatar: "fox", accessory: "scarf" } } : null,
-    dive: { instructors: [{ nickname: "Holly", index: 2, total: 5, found: 2, groupSize: 3, done: false }] },
+    trail: { instructors: [{ nickname: "Holly", index: 2, total: 5, found: 2, groupSize: 3, done: false }] },
     players: avatars.map((avatar, i) => ({ id: `${i}`, nickname: `Rider ${i}`, avatar: { avatar, accessory: "scarf" }, connected: true, state: "question" })),
     playerCount: 3,
     awards: null,
@@ -70,9 +70,9 @@ function Preview() {
   };
   return (
     <>
-      <SubmarineStage view={view} send={() => {}} />
+      <SledStage view={view} send={() => {}} />
       <nav style={{ position: "fixed", bottom: 8, left: 12, zIndex: 50, display: "flex", gap: 8 }}>
-        {(["chase", "countdown", "dive", "caught", "escaped", "podium"] as const).map((p) => (
+        {(["chase", "countdown", "trail", "caught", "escaped", "podium"] as const).map((p) => (
           <button onClick={() => setPhase(p)}>{p}</button>
         ))}
         <button onClick={() => setSeq(seq + 1)}>Boost</button>

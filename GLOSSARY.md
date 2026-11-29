@@ -28,6 +28,10 @@ _Avoid_: mode descriptor, mode metadata
 A game mode that can be shown in a seasonal theme (classic or Christmas). Its default theme, the name and icon it shows in each theme, and the music track each of its screens plays in each theme are declared together in one table. Several themed modes may share a track; the table is the one place that says so.
 _Avoid_: skinned mode, seasonal mode
 
+**Sled Squad**:
+The cooperative game mode where the whole class keeps a dog sled ahead of the Christmas goblin, with a trail challenge between levels. Its code id is `sled`; only its custom music files keep the older `submarine-` names, so hosts' files in `data/music/` still match.
+_Avoid_: Submarine Squad, submarine, dive
+
 **Sting**:
 A short music track that plays once over the background music. Showdown plays a sting during its classic reveal.
 

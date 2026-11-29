@@ -55,5 +55,5 @@ export function GlyphSymbol({ id }: { id: string }) {
   const glyph = parseGlyph(id);
   if (!glyph) return null;
   // why: naming the shape would give away the symbol players are meant to identify.
-  return <img class="sea-symbol" src={pictures[glyphId(glyph)]} alt="Christmas symbol" draggable={false} />;
+  return <img class="trail-symbol" src={pictures[glyphId(glyph)]} alt="Christmas symbol" draggable={false} />;
 }

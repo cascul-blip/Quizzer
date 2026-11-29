@@ -3,9 +3,9 @@ import { GiftGame } from "../src/server/game/gift.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import type { LobbyChoices } from "../src/server/game/lobby-facts.ts";
 import type { BasePlayer } from "../src/server/game/roster.ts";
+import { SledGame } from "../src/server/game/sled.ts";
 import type { AnswerTotals } from "../src/server/game/stream.ts";
 import { StreamedSession } from "../src/server/game/streamed-session.ts";
-import { SubGame } from "../src/server/game/submarine.ts";
 import { randomAvatar } from "../src/shared/avatars.ts";
 import { FakeClock, sampleQuiz } from "./helpers.ts";
 
@@ -218,8 +218,8 @@ describe("Late join and kick broadcast once", () => {
 
   test("Sled Squad", () => {
     const { game, changes } = playing((lobby, clock, onChange) => {
-      lobby.setMode("submarine");
-      return SubGame.fromLobby(lobby.handoffFacts("submarine"), { clock, onChange });
+      lobby.setMode("sled");
+      return SledGame.fromLobby(lobby.handoffFacts("sled"), { clock, onChange });
     });
     const cat = game.join("Cat");
     expect(changes()).toBe(1);

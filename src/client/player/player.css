@@ -727,11 +727,11 @@ h1 {
 
 /* ----- Sled Squad ----- */
 
-.sub-game {
+.sled-game {
   transition: background 2s ease;
 }
 
-.sub-bar {
+.sled-bar {
   border-bottom: 4px solid #ffc933;
 }
 
@@ -739,7 +739,7 @@ h1 {
   background: #ffc933;
 }
 
-.sub-emoji {
+.sled-emoji {
   font-size: 64px;
   line-height: 1;
 }
@@ -838,19 +838,19 @@ h1 {
   animation: pop-in 0.3s ease-out;
 }
 
-.sea-symbol {
+.trail-symbol {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
 }
 
-.dive-progress {
+.trail-progress {
   font-weight: 700;
   margin: 0;
 }
 
-.dive-diver {
+.trail-seeker {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -858,7 +858,7 @@ h1 {
   gap: 12px;
 }
 
-.dive-head {
+.trail-head {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -866,16 +866,16 @@ h1 {
   gap: 2px;
 }
 
-.dive-head b {
+.trail-head b {
   font-size: 20px;
 }
 
-.dive-head span {
+.trail-head span {
   font-size: 14px;
   color: var(--on-bg-soft);
 }
 
-.dive-timer {
+.trail-timer {
   flex: none;
   align-self: stretch;
   height: 14px;
@@ -884,16 +884,16 @@ h1 {
   overflow: hidden;
 }
 
-.dive-timer-fill {
+.trail-timer-fill {
   height: 100%;
   background: linear-gradient(90deg, #8f0f1a, #e21b3c);
   transform-origin: left center;
-  animation-name: dive-drain;
+  animation-name: trail-drain;
   animation-timing-function: linear;
   animation-fill-mode: both;
 }
 
-@keyframes dive-drain {
+@keyframes trail-drain {
   from {
     transform: scaleX(1);
   }
@@ -932,7 +932,7 @@ h1 {
   outline: 5px solid #ffd23f;
 }
 
-.symbol-btn .sea-symbol {
+.symbol-btn .trail-symbol {
   max-height: 16vh;
   margin: auto;
 }
