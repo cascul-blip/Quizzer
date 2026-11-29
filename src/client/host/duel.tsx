@@ -34,7 +34,7 @@ import { play } from "../shared/sounds.ts";
 import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, ordinal, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
 import { revealCue } from "./reveal-cue.ts";
 import { Award } from "./tower.tsx";
@@ -118,6 +118,7 @@ export function DuelStage({ view, send }: { view: DuelView; send: Send }) {
     if (secs > 0 && secs <= 5) play(secs <= 3 ? "tickHigh" : "tick");
   }, [secs, view.phase]);
 
+  useFullscreenKey();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
@@ -126,8 +127,6 @@ export function DuelStage({ view, send }: { view: DuelView; send: Send }) {
         if (view.phase !== "podium") send({ type: "host.next" });
       } else if (e.key === "s" || e.key === "S") {
         if (view.phase === "intro" || view.phase === "open") send({ type: "host.skip" });
-      } else if (e.key === "f" || e.key === "F") {
-        toggleFullscreen();
       }
     };
     window.addEventListener("keydown", onKey);

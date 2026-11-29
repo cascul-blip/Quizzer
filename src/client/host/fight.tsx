@@ -11,7 +11,7 @@ import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import { teamInk, teamVars, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
 import { Award } from "./tower.tsx";
 
@@ -47,13 +47,7 @@ function FightStageContent({ view, send }: { view: FightView; send: Send }) {
     if (view.events.some((e) => e.seq > lastSeq && e.kind === "rebuild")) play("floor");
   }, [view]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useFullscreenKey();
 
   const onLand = (s: FightShot) => play(s.impact.kind === "tower" ? "roar" : s.impact.kind === "ground" ? "thud" : "bubble");
   const destroyed = view.teams.find((t) => t.damage >= FIGHT_MAX_DAMAGE)?.index ?? null;

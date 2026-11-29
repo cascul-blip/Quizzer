@@ -11,7 +11,7 @@ import { useCountdown } from "../shared/ui.tsx";
 import type { SledRider } from "../shared/winter-art.tsx";
 import { ChristmasGoblin, DogSled, WinterBackdrop, winterGradient } from "../shared/winter-art.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry } from "./lobby-modes.tsx";
 
 type SubView = Extract<HostView, { kind: "submarine" }>;
@@ -154,13 +154,7 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
     return () => clearInterval(id);
   }, [danger]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useFullscreenKey();
 
   return (
     <div class="stage winter-game">

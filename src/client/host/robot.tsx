@@ -11,7 +11,7 @@ import { play } from "../shared/sounds.ts";
 import { ordinal, useCountdown } from "../shared/ui.tsx";
 import { preloadVoice, say } from "../shared/voice.ts";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
 import { useDelayedCues } from "./delayed-cues.ts";
 import type { LobbyModeEntry } from "./lobby-modes.tsx";
 import { Award } from "./tower.tsx";
@@ -55,13 +55,7 @@ export function RobotStage({ view, send }: { view: RobotView; send: Send }) {
     if (view.phase === "move" && secs > 0 && secs <= 3) play("tick");
   }, [secs, view.phase]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "f" || e.key === "F") toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useFullscreenKey();
 
   const alive = view.players.filter((p) => !p.out);
   const attack = view.phase === "attack" && view.lastAttack ? view.lastAttack : null;

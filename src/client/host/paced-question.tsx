@@ -8,13 +8,14 @@ import { play } from "../shared/sounds.ts";
 import { Tex } from "../shared/tex.tsx";
 import { optionColor, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ScreenControls, useFullscreenKey } from "./common.tsx";
 import { everyoneAnswered } from "./reveal-cue.ts";
 
 export function usePacedShortcuts(
   { advance, canSkip, ignoreButtons = false }: { advance: "send" | "prevent-default" | "ignore"; canSkip: boolean; ignoreButtons?: boolean },
   send: Send,
 ) {
+  useFullscreenKey();
   useEffect(() => {
     const controlSelector = ignoreButtons ? "input, select, textarea, button" : "input, select, textarea";
     const onKey = (event: KeyboardEvent) => {
@@ -28,8 +29,6 @@ export function usePacedShortcuts(
         if (advance === "send") send({ type: "host.next" });
       } else if (event.key === "s" || event.key === "S") {
         if (canSkip) send({ type: "host.skip" });
-      } else if (event.key === "f" || event.key === "F") {
-        toggleFullscreen();
       }
     };
     window.addEventListener("keydown", onKey);

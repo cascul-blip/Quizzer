@@ -14,7 +14,7 @@ import { onMuteChange, play, startRev } from "../shared/sounds.ts";
 import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
 import { Award } from "./tower.tsx";
 
@@ -57,6 +57,7 @@ export function RacerStage({ view, send }: { view: RacerView; send: Send }) {
 
   useEngineHum(view.phase !== "podium" && !view.car.crashed && shownSpeed > 0, Math.min(1, shownSpeed / SPEED_FOR_MAX_ENGINE_HUM_MPH) * ENGINE_MAX_REV_SHARE);
 
+  useFullscreenKey();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
@@ -65,8 +66,6 @@ export function RacerStage({ view, send }: { view: RacerView; send: Send }) {
         if (view.phase !== "podium") send({ type: "host.next" });
       } else if (e.key === "s" || e.key === "S") {
         if (view.phase === "intro" || view.phase === "confidence" || view.phase === "open") send({ type: "host.skip" });
-      } else if (e.key === "f" || e.key === "F") {
-        toggleFullscreen();
       }
     };
     window.addEventListener("keydown", onKey);

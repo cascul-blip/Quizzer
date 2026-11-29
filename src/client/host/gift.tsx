@@ -14,7 +14,7 @@ import workshop from "../shared/gift/workshop-projector.webp";
 import type { MusicCue } from "../shared/music/index.ts";
 import { formatClock, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
-import { ErrorsButton, ErrorsTable, ScreenControls, toggleFullscreen } from "./common.tsx";
+import { ErrorsButton, ErrorsTable, ScreenControls, useFullscreenKey } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
 import { Award } from "./tower.tsx";
 import "./gift.css";
@@ -69,13 +69,7 @@ export function GiftStage({ view, send }: { view: GiftView; send: Send }) {
   const stations = final ? view.standings : [...view.standings].sort((a, b) => seats.current.get(a.id)! - seats.current.get(b.id)!);
   const columns = Math.max(1, Math.min(6, stations.length > 6 ? Math.ceil(stations.length / 2) : stations.length));
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "f" && !(event.target as HTMLElement)?.closest("input, select, textarea")) toggleFullscreen();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useFullscreenKey();
 
   return (
     <div class="stage gift-stage" style={{ "--workshop": `url("${workshop}")` }}>
