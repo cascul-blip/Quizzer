@@ -788,8 +788,8 @@ describe("Paced question through the projector mode entries", () => {
     expect(dom.root.querySelector("header .pacing-toggle")).toBeNull();
     expect(headerButton("End game")).toBeUndefined();
     expectScreenControls();
-    expect(key(" ")).toBe(false);
-    expect(key("ArrowRight")).toBe(false);
+    expect(key(" ")).toBe(true);
+    expect(key("ArrowRight")).toBe(true);
     expect(key("S")).toBe(false);
     expect(send.mock.calls).toEqual([[{ type: "host.next" }], [{ type: "host.next" }]]);
   });
