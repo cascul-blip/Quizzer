@@ -24,30 +24,32 @@ export function snowballBackground(arena: number, phone = isPhoneArt()): string 
   const index = arena <= 1 ? 0 : 1 + (Math.max(0, Math.floor(arena) - 2) % 3);
   return (phone ? PHONE : HOST)[index]!;
 }
-// why: the Image objects are held so the browser keeps them decoded.
-const warmed = new Set<string>();
-const held: HTMLImageElement[] = [];
+export function createSnowballPreloader(createImage: () => Pick<HTMLImageElement, "src" | "decode"> = () => new Image()) {
+  // why: the Image objects are held so the browser keeps them decoded.
+  const warmed = new Map<string, ReturnType<typeof createImage>>();
 
-// why: load serially to limit concurrent art requests per phone on the classroom Wi-Fi.
-function warmInOrder(srcs: string[], i = 0): void {
-  const src = srcs[i];
-  if (src === undefined) return;
-  if (warmed.has(src)) return warmInOrder(srcs, i + 1);
-  warmed.add(src);
-  const image = new Image();
-  image.src = src;
-  held.push(image);
-  image
-    .decode()
-    .catch(() => {})
-    .then(() => warmInOrder(srcs, i + 1));
+  // why: load serially to limit concurrent art requests per phone on the classroom Wi-Fi.
+  function warmInOrder(srcs: string[], i = 0): void {
+    const src = srcs[i];
+    if (src === undefined) return;
+    if (warmed.has(src)) return warmInOrder(srcs, i + 1);
+    const image = createImage();
+    warmed.set(src, image);
+    image.src = src;
+    image
+      .decode()
+      .catch(() => {})
+      .then(() => warmInOrder(srcs, i + 1));
+  }
+
+  // why: a phone only ever shows its own arena, so call again when the arena changes.
+  return function preloadSnowballArt(phone = isPhoneArt(), arena?: number) {
+    if (!phone) return warmInOrder([...HOST, sheet, puff]);
+    warmInOrder([...(arena === undefined ? [] : [snowballBackground(arena, true)]), phoneSheet, phonePuff]);
+  };
 }
 
-// why: a phone only ever shows its own arena, so call again when the arena changes.
-export function preloadSnowballArt(phone = isPhoneArt(), arena?: number) {
-  if (!phone) return warmInOrder([...HOST, sheet, puff]);
-  warmInOrder([...(arena === undefined ? [] : [snowballBackground(arena, true)]), phoneSheet, phonePuff]);
-}
+export const preloadSnowballArt = createSnowballPreloader();
 
 const HEAD_CENTER_PCT_OF_CELL = [
   [53, 13],
