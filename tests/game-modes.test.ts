@@ -381,7 +381,7 @@ const REMAINING_FIELD: { [M in StreamedMode]: "remainingMs" | "phaseRemainingMs"
 
 const PODIUM_JOIN_ERROR: { [M in StreamedMode]: string } = {
   tower: "This game has finished",
-  gift: "This game has finished",
+  gift: "This game has finished accepting players",
   sled: "This game has finished",
   fight: "This game has finished",
   robot: "This game has finished",

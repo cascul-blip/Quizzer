@@ -114,6 +114,7 @@ export class GiftGame {
       minutes,
       canAnswer: (player) => !player.bonus && this.phase === "playing" && this.session.phases.remainingMs() > 0,
       newJoiner: (base) => this.newPlayer(base),
+      joinsClose: { phase: "finishing", message: "This game has finished accepting players" },
       onAnswer: (player, correct) => {
         if (correct && player.correct % GIFT_CORRECT_TO_PLAY === 0) this.earnBonus(player);
         return "activity";

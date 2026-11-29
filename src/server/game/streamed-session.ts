@@ -44,6 +44,8 @@ interface StreamedSessionOptions<P, Ph extends string, T> {
   onAnswer: (player: P, correct: boolean) => AnswerBroadcast;
   /** why: the mode's state for a player who joins after the lobby. */
   newJoiner: NewPlayerState<P>;
+  /** why: a mode that stops taking players before its podium (Gift Grab's finishing bonus rounds) names that phase and its own refusal. */
+  joinsClose?: { phase: NoInfer<Ph>; message: string };
   hub: HubCallbacks;
 }
 
@@ -66,6 +68,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   private readonly onAnswer: (player: P, correct: boolean) => AnswerBroadcast;
   private readonly onDispose: () => void;
   private readonly newJoiner: NewPlayerState<P>;
+  private readonly joinsClose: { phase: Ph | SessionPhase; message: string };
   private readonly hold: BroadcastHold;
   private started = false;
 
@@ -87,6 +90,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.onEnd = opts.onEnd ?? (() => {});
     this.onAnswer = opts.onAnswer;
     this.newJoiner = opts.newJoiner;
+    this.joinsClose = opts.joinsClose ?? { phase: "podium", message: "This game has finished" };
     this.onDispose = opts.onDispose ?? (() => {});
     const onFinish = opts.hub.onFinish ?? (() => {});
     this.gameFinish = new GameFinish<Ph | SessionPhase, T>(this.phases, "podium", { cleanup: opts.cleanup, podium: opts.podium, onFinish, onChange });
@@ -112,7 +116,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   }
 
   join(rawNickname: unknown, avatar: AvatarChoice | null | undefined): P {
-    if (this.phase === "podium") throw new GameError("This game has finished");
+    if (this.phase === "podium" || this.phase === this.joinsClose.phase) throw new GameError(this.joinsClose.message);
     const player = this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), (base) => this.register(base, this.newJoiner));
     this.stream.openOnJoin(player, this.inPlay(this.phase));
     this.onChange();

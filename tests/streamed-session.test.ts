@@ -22,6 +22,7 @@ function setup({
   onEnd = undefined as (() => void) | undefined,
   onDispose = undefined as (() => void) | undefined,
   onAnswer = (() => "activity") as (player: TestPlayer, correct: boolean) => "changed" | "activity",
+  joinsClose = undefined as { phase: Phase; message: string } | undefined,
 } = {}) {
   const departures: string[] = [];
   const clock = new FakeClock();
@@ -47,6 +48,7 @@ function setup({
     onDispose,
     onAnswer,
     newJoiner: (base) => base,
+    joinsClose,
     onDeparted: (player, reason) => {
       departures.push(`${player.nickname} ${reason}`);
       onDeparted?.(session, player, reason);
@@ -82,6 +84,18 @@ describe("Streamed session", () => {
     clock.advance(COUNTDOWN_MS);
     const bob = join("Bob");
     expect(session.stream.questionView(bob)).not.toBeNull();
+  });
+
+  test("a mode that closes joins early refuses them from that phase with its own message", () => {
+    const s = setup({ joinsClose: { phase: "playing", message: "Closed" } });
+    s.join("Ann");
+    s.start();
+    expect(() => s.join("Bob")).not.toThrow();
+    s.clock.advance(COUNTDOWN_MS);
+    expect(() => s.join("Cy")).toThrow("Closed");
+    s.session.end();
+    expect(() => s.join("Dee")).toThrow("Closed");
+    expect(s.session.players.size).toBe(2);
   });
 
   test("a join once the podium is up is refused without a broadcast", () => {

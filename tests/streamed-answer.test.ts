@@ -205,6 +205,6 @@ describe("Gift Grab", () => {
     const phone = new HubSocket(h.ctx.hub);
     phone.sendMsg({ type: "join", nickname: "Rudolph" });
     expect(phone.raw.find((m) => m.type === "joined")).toBeUndefined();
-    expect(phone.raw).toContainEqual({ type: "error", message: "This game has finished" });
+    expect(phone.raw).toContainEqual({ type: "error", message: "This game has finished accepting players" });
   });
 });
