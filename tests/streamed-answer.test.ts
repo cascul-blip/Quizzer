@@ -207,4 +207,16 @@ describe("Gift Grab", () => {
     expect(phone.raw.find((m) => m.type === "joined")).toBeUndefined();
     expect(phone.raw).toContainEqual({ type: "error", message: "This game has finished accepting players" });
   });
+
+  test("joining while the last bonus rounds finish is refused", () => {
+    h.start("gift", { minutes: 3 });
+    h.ctx.clock.advance(3_000 + 170_000);
+    for (let i = 0; i < 5; i++) answer("gift", "Noel");
+    h.ctx.clock.advance(5_000);
+    expect(h.host<HostGiftState>().phase).toBe("finishing");
+    const phone = new HubSocket(h.ctx.hub);
+    phone.sendMsg({ type: "join", nickname: "Rudolph" });
+    expect(phone.raw.find((m) => m.type === "joined")).toBeUndefined();
+    expect(phone.raw).toContainEqual({ type: "error", message: "This game has finished accepting players" });
+  });
 });

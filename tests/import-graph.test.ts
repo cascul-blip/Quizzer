@@ -101,12 +101,12 @@ describe("Mode protocol files", () => {
     expect({ leaked, reexports }).toEqual({ leaked: [], reexports: false });
   });
 
-  test("answer messages use StreamAnswerMsg or PacedAnswerMsg from mode-views.ts", () => {
+  test("answer messages use StreamedAnswerMsg or PacedAnswerMsg from mode-views.ts", () => {
     const handWritten = modeFiles
       .filter((file) => /\.answer"\s*;\s*(?:seq|index)\s*:/.test(readFileSync(file, "utf8")))
       .map(
         (file) =>
-          `${relative(ROOT, file)}: write the answer message as StreamAnswerMsg<"prefix"> (streamed question) or PacedAnswerMsg<"prefix"> (paced question)`,
+          `${relative(ROOT, file)}: list the shared StreamedAnswerMsg (streamed question; its server entry is built with streamedModeEntry) or PacedAnswerMsg<"prefix"> (paced question)`,
       );
     expect(handWritten).toEqual([]);
   });
