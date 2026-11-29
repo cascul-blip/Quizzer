@@ -4396,26 +4396,13 @@ select {
   padding: 1.4vh 3vw 0.8vh;
 }
 
+/* why: the duels are the show, so the shared question and single-row tiles stay smaller and leave the arenas their room. */
 .duel-question {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2vw;
   padding: 1vh 2vw;
-  background: var(--paper);
-  color: var(--ink);
-  border-radius: var(--radius);
 }
 
 .duel-question h1 {
-  margin: 0;
-  min-width: 0;
-  text-align: center;
   font-size: min(2.8vw, 4.8vh);
-  font-weight: 900;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
 }
 
 .duel-question.medium h1 {
@@ -4427,16 +4414,41 @@ select {
 }
 
 .duel-question img {
-  flex: none;
   max-width: 20vw;
   max-height: 12vh;
-  border-radius: 6px;
-  object-fit: contain;
 }
 
 .duel-question.is-pin .pin-board {
   max-height: 18vh;
   max-width: 32vw;
+}
+
+.duel-tiles {
+  gap: 0.8vw;
+}
+
+.duel-tiles .tile {
+  padding: 0.7vh 1vw;
+  gap: 0.8vw;
+  font-size: min(1.8vw, 3.2vh);
+}
+
+.duel-tiles.medium .tile {
+  font-size: min(1.4vw, 2.5vh);
+}
+
+.duel-tiles.long .tile {
+  font-size: min(1.1vw, 2vh);
+}
+
+.duel-tiles .tile .shape {
+  width: min(2.2vw, 3.6vh);
+  height: min(2.2vw, 3.6vh);
+}
+
+.duel-tiles .tile.right {
+  outline-width: 0.5vh;
+  outline-offset: -0.5vh;
 }
 
 /* A burning fuse: full during the intro, burns down over the question, empty on the reveal. */
@@ -4511,39 +4523,6 @@ select {
 .duel-upper .typing-note {
   margin: 0;
   font-size: min(2.2vw, 3.6vh);
-}
-
-/* The options in one row, small: the duels are the show. */
-.duel-tiles {
-  flex: none;
-  padding: 0;
-  gap: 0.8vw;
-}
-
-.duel-tiles .tile {
-  min-height: 0;
-  padding: 0.7vh 1vw;
-  gap: 0.8vw;
-  font-size: min(1.8vw, 3.2vh);
-  line-height: 1.12;
-}
-
-.duel-tiles.medium .tile {
-  font-size: min(1.4vw, 2.5vh);
-}
-
-.duel-tiles.long .tile {
-  font-size: min(1.1vw, 2vh);
-}
-
-.duel-tiles .tile .shape {
-  width: min(2.2vw, 3.6vh);
-  height: min(2.2vw, 3.6vh);
-}
-
-.duel-tiles .tile.right {
-  outline-width: 0.5vh;
-  outline-offset: -0.5vh;
 }
 
 .duel-next {
