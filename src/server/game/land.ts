@@ -22,15 +22,14 @@ import {
   landShared,
 } from "../../shared/modes/land.ts";
 import { MAX_TEAMS } from "../../shared/protocol.ts";
-import type { Question, Quiz } from "../../shared/quiz-schema.ts";
+import type { Question } from "../../shared/quiz-schema.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
-import type { Clock } from "./common.ts";
 import { GameError, teamInfo } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
@@ -67,18 +66,6 @@ export interface LandPlayer extends BasePlayer, AnswerTotals {
   conquered: { seq: number; from: string; by: string } | null;
 }
 
-interface LandOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: LandGame) => void;
-}
-
-interface LandGameSettings extends LandSettings {
-  shuffleAnswers: boolean;
-}
-
 type LandTeamTotals = LandTeam & { tiles: number; correct: number };
 type LandPodium = Podium<LandTeamTotals, LandPlayer, LandAwardKey>;
 const LAND_ORDER: RankKey<LandTeamTotals>[] = [fewest((t) => Number(t.out)), most((t) => t.outOrder), most((t) => t.tiles), most((t) => t.correct)];
@@ -95,7 +82,7 @@ export class LandGame {
   readonly title: string;
   readonly questions: Question[];
   readonly teams: LandTeam[];
-  readonly settings: LandGameSettings;
+  readonly settings: Readonly<LandSettings>;
   readonly size: number;
   readonly owners: number[];
   lastPlace: LandPlace | null = null;
@@ -105,7 +92,8 @@ export class LandGame {
 
   readonly session: StreamedSession<LandPlayer, LandPhase, LandPodium>;
 
-  constructor(quiz: Quiz, settings: LandGameSettings, opts: LandOptions = {}) {
+  constructor(lobby: LobbyFacts<"land">, ctx: StartContext) {
+    const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
     this.title = quiz.title;
@@ -115,32 +103,22 @@ export class LandGame {
     this.owners = Array(this.size * this.size).fill(EMPTY);
     this.teams = startTiles(settings.teams).map((start, i) => ({ ...teamInfo(i), start, out: false, conqueredBy: null, outOrder: 0 }));
     for (const t of this.teams) this.owners[t.start] = t.index;
-    this.session = new StreamedSession({
-      questions: quiz.questions,
-      shuffleAnswers: settings.shuffleAnswers,
-      clock: opts.clock,
-      rng: opts.rng,
+    // why: Protect comes from the lobby, which keeps it off for Land Grab because landShared turns it off.
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
-      minutes: settings.minutes,
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),
       newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
       onAnswer: (p, correct) => this.scoreAnswer(p, correct),
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(landShared.awards) },
+      awards: landShared.awards,
+      podium: { build: () => this.buildPodium() },
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
 
   get choices(): LobbyChoices {
     return this.session.choices;
-  }
-
-  static fromLobby(lobby: LobbyFacts<"land">, opts: LandOptions = {}): LandGame {
-    const game = new LandGame(lobby.quiz, { ...lobby.settings, shuffleAnswers: lobby.shuffle.answers }, opts);
-    const teams = lobby.teams;
-    game.session.adoptLobby(lobby, (base) => game.newPlayer(base, teams.get(base.id) ?? 0));
-    return game;
   }
 
   get phase(): LandPhase {
@@ -471,11 +449,8 @@ export const landMode: ModeEntry<"land"> = streamedModeEntry<"land">({
     if (!(LAND_MINUTES as readonly number[]).includes(minutes)) throw new GameError("Unsupported game length");
     return { teams, minutes, theme: pickTheme(raw.theme, modeTheme("land", current.theme), "Land Grab") };
   },
-  start(lobby, ctx) {
-    const game = LandGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started: ${game.teams.length} teams, ${game.settings.minutes} min` };
-  },
-  session: (game) => game.session,
+  create: (lobby, ctx) => new LandGame(lobby, ctx),
+  startLog: (game) => `${landShared.name} started: ${game.teams.length} teams, ${game.settings.minutes} min`,
   teams: (settings) => settings.teams,
   results: buildLandResults,
   handle(game, playerId, msg) {

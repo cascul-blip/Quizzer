@@ -1,12 +1,12 @@
 import { Lobby } from "../../src/server/game/lobby.ts";
-import { SiegeGame } from "../../src/server/game/siege.ts";
-import { FakeClock, sampleQuiz } from "../../tests/helpers.ts";
+import { siegeMode } from "../../src/server/game/siege.ts";
+import { FakeClock, sampleQuiz, startContext } from "../../tests/helpers.ts";
 
 const clock = new FakeClock();
 const lobby = new Lobby(sampleQuiz({ title: "Christmas Toybox" }));
 lobby.setMode("siege");
 const player = lobby.join("Holly");
-const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock });
+const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock })).game;
 game.start();
 clock.advance(3000);
 const fixture = { host: game.hostView(), phone: game.playerView(player.id) };

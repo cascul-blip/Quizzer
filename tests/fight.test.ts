@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import type { FightPlayer } from "../src/server/game/fight.ts";
-import { buildFightResults, COLLAPSE_MS, COUNTDOWN_MS, DECISION_GRACE_MS, FEEDBACK_MS, FightGame, RESULT_MS } from "../src/server/game/fight.ts";
+import type { FightGame, FightPlayer } from "../src/server/game/fight.ts";
+import { buildFightResults, COLLAPSE_MS, COUNTDOWN_MS, DECISION_GRACE_MS, FEEDBACK_MS, fightMode, RESULT_MS } from "../src/server/game/fight.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
 import { viewKey } from "../src/server/view-delivery.ts";
 import { launchVector, MAX_PULL, simulate } from "../src/shared/fight-physics.ts";
 import { CORRECT_PER_DECISION, DECISION_MS, FIGHT_MAX_DAMAGE, REPAIR_MS } from "../src/shared/modes/fight.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function quiz(): Quiz {
   return sampleQuiz({
@@ -29,7 +29,7 @@ function setup(names: string[], hill: "low" | "medium" | "high" | "random" = "me
   lobby.setMode("fight");
   lobby.setModeSettings("fight", { hill });
   for (const n of names) lobby.join(n);
-  const game = FightGame.fromLobby(lobby.handoffFacts("fight"), { clock, onFinish: () => finished++ });
+  const game = fightMode.start(lobby.handoffFacts("fight"), startContext({ clock, onFinish: () => finished++ })).game;
   game.start();
   clock.advance(COUNTDOWN_MS);
   expect(game.phase).toBe("playing");
@@ -83,7 +83,7 @@ describe("lobby → fight", () => {
       ["Red", ["A", "C"]],
       ["Blue", ["B"]],
     ]);
-    const game = FightGame.fromLobby(lobby.handoffFacts("fight"), { clock });
+    const game = fightMode.start(lobby.handoffFacts("fight"), startContext({ clock })).game;
     expect(game.teams.map((t) => t.name)).toEqual(["Red", "Blue"]);
     expect([...game.players.values()].map((p) => p.team)).toEqual([0, 1, 0]);
   });
@@ -406,7 +406,7 @@ describe("fight themes", () => {
     lobby.setModeSettings("fight", { hill: "low" });
     expect(lobby.settings.fight.theme).toBe("christmas");
     const player = lobby.join("Baker");
-    const game = FightGame.fromLobby(lobby.handoffFacts("fight"));
+    const game = fightMode.start(lobby.handoffFacts("fight"), startContext()).game;
     expect(game.hill).toBe("low");
     expect(game.hostView().theme).toBe("christmas");
     expect(game.playerView(player.id)?.theme).toBe("christmas");
@@ -418,11 +418,11 @@ describe("fight themes", () => {
   test("Christmas is the fallback, invalid themes are rejected, and a running game's theme is fixed", () => {
     const lobby = new Lobby(quiz());
     expect(lobby.hostView().settings.fight.theme).toBe("christmas");
-    const game = FightGame.fromLobby(lobby.handoffFacts("fight"));
+    const game = fightMode.start(lobby.handoffFacts("fight"), startContext()).game;
     expect(game.theme).toBe("christmas");
     expect(() => lobby.setModeSettings("fight", { theme: "other" as "classic" })).toThrow("Unknown fight theme");
     lobby.setModeSettings("fight", { theme: "classic" });
-    const normal = FightGame.fromLobby(lobby.handoffFacts("fight"));
+    const normal = fightMode.start(lobby.handoffFacts("fight"), startContext()).game;
     expect(normal.theme).toBe("classic");
     normal.session.dispose();
     expect(game.theme).toBe("christmas");

@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
-import type { SiegeMonster, SiegePlayer } from "../src/server/game/siege.ts";
-import { buildSiegeResults, FEEDBACK_MS, SIEGE_NO_GOLD, SiegeGame } from "../src/server/game/siege.ts";
+import type { SiegeGame, SiegeMonster, SiegePlayer } from "../src/server/game/siege.ts";
+import { buildSiegeResults, FEEDBACK_MS, SIEGE_NO_GOLD, siegeMode } from "../src/server/game/siege.ts";
 import { siegeRecordsPath } from "../src/server/paths.ts";
 import { loadSiegeRecord, saveSiegeRecord } from "../src/server/siege-records.ts";
+import type { SiegeRecord } from "../src/shared/modes/siege.ts";
 import { siegeWords } from "../src/shared/modes/siege.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
 import type { SiegeWaves } from "../src/shared/siege-rules.ts";
@@ -37,7 +38,7 @@ import {
   siegeWaveStrength,
 } from "../src/shared/siege-rules.ts";
 import type { SeasonTheme } from "../src/shared/themed-modes.ts";
-import { FakeClock, sampleQuiz, tempDir } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext, tempDir } from "./helpers.ts";
 
 function quiz(count = 5): Quiz {
   return sampleQuiz({
@@ -59,6 +60,14 @@ function seeded(seed = 42) {
 
 const NAMES = ["Ana", "Ben", "Cal", "Dee", "Eve", "Fay"];
 
+/** why: Endless reads its record from the data dir the hub passes in. */
+function recordDir(lobby: Lobby, record: SiegeRecord): string {
+  const { dir, cleanup } = tempDir();
+  afterEach(cleanup);
+  saveSiegeRecord(dir, lobby.quiz.id, record);
+  return dir;
+}
+
 function setup({ players = 3, waves = 5 as SiegeWaves, protect = false, seed = 42, theme = "classic" as SeasonTheme } = {}) {
   const clock = new FakeClock();
   let finished = 0;
@@ -66,7 +75,7 @@ function setup({ players = 3, waves = 5 as SiegeWaves, protect = false, seed = 4
   lobby.setMode("siege");
   lobby.setModeSettings("siege", { waves, theme });
   for (const n of NAMES.slice(0, players)) lobby.join(n);
-  const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded(seed), onFinish: () => finished++ });
+  const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded(seed), onFinish: () => finished++ })).game;
   game.start();
   clock.advance(SIEGE_COUNTDOWN_MS);
   expect(game.phase).toBe("build");
@@ -190,7 +199,7 @@ describe("gold and building", () => {
     const lobby = new Lobby(quiz());
     lobby.setMode("siege");
     lobby.join("Ana");
-    const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded() });
+    const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded() })).game;
     game.start();
     const ana = byName(game, "Ana");
     expect(game.playerView(ana.id)!.question).toBeNull();
@@ -275,7 +284,7 @@ describe("the battle", () => {
     lobby.setMode("siege");
     lobby.setModeSettings("siege", { waves: 5, theme: "classic" });
     for (const n of NAMES.slice(0, 3)) lobby.join(n);
-    const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded(), onChange: () => changes++, onTick: () => ticks++ });
+    const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded(), onChange: () => changes++, onTick: () => ticks++ })).game;
     game.start();
     clock.advance(SIEGE_COUNTDOWN_MS + SIEGE_OPENING_MS);
     expect(game.phase).toBe("wave");
@@ -740,7 +749,10 @@ describe("endings", () => {
     lobby.setMode("siege");
     lobby.setModeSettings("siege", { waves: "endless" });
     lobby.join("Ana");
-    const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded(), record: { waves: 2, avgScale: 90, date: "2026-01-01" } });
+    const game = siegeMode.start(
+      lobby.handoffFacts("siege"),
+      startContext({ clock, rng: seeded(), dataDir: recordDir(lobby, { waves: 2, avgScale: 90, date: "2026-01-01" }) }),
+    ).game;
     game.start();
     clock.advance(SIEGE_COUNTDOWN_MS + SIEGE_OPENING_MS);
     for (let w = 1; w <= 3; w++) {
@@ -770,7 +782,7 @@ describe("endings", () => {
     lobby.setModeSettings("siege", { waves: "endless" });
     lobby.join("Ana");
     const record = { waves: 12, avgScale: 108, date: "2026-01-01" };
-    const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded(), record });
+    const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded(), dataDir: recordDir(lobby, record) })).game;
     game.start();
     clock.advance(SIEGE_COUNTDOWN_MS + SIEGE_OPENING_MS);
     game.session.end();

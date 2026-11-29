@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { CupPlayer } from "../src/server/game/cup.ts";
-import { buildCupResults, COUNTDOWN_MS, CupGame, FEEDBACK_MS } from "../src/server/game/cup.ts";
+import type { CupGame, CupPlayer } from "../src/server/game/cup.ts";
+import { buildCupResults, COUNTDOWN_MS, cupMode, FEEDBACK_MS } from "../src/server/game/cup.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
 import {
@@ -16,7 +16,7 @@ import {
   cupQuizMs,
 } from "../src/shared/modes/cup.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function quiz(): Quiz {
   return sampleQuiz({
@@ -48,7 +48,7 @@ function setup(names: string[], rng: () => number = seeded(), cups = CUP_DEFAULT
   lobby.setMode("cup");
   lobby.setModeSettings("cup", { cups, theme });
   for (const n of names) lobby.join(n);
-  const game = CupGame.fromLobby(lobby.handoffFacts("cup"), { clock, rng, onFinish: () => finished++ });
+  const game = cupMode.start(lobby.handoffFacts("cup"), startContext({ clock, rng, onFinish: () => finished++ })).game;
   game.start();
   clock.advance(COUNTDOWN_MS);
   expect(game.phase).toBe("roll");
@@ -214,7 +214,7 @@ describe("Cup of Death", () => {
       lobby.setModeSettings("cup", { cups: 4, theme });
       lobby.setModeSettings("cup", { cups: 2 });
       expect(lobby.settings.cup).toEqual({ cups: 2, theme });
-      const game = CupGame.fromLobby(lobby.handoffFacts("cup"));
+      const game = cupMode.start(lobby.handoffFacts("cup"), startContext()).game;
       expect(game.hostView().theme).toBe(theme);
       expect(game.playerView(player.id)!.theme).toBe(theme);
       game.session.dispose();

@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { CupGame } from "../src/server/game/cup.ts";
-import { FightGame } from "../src/server/game/fight.ts";
+import { cupMode } from "../src/server/game/cup.ts";
+import { fightMode } from "../src/server/game/fight.ts";
 import { GiftGame } from "../src/server/game/gift.ts";
-import { LandGame } from "../src/server/game/land.ts";
+import { landMode } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { RobotGame } from "../src/server/game/robot.ts";
-import { SiegeGame } from "../src/server/game/siege.ts";
+import { siegeMode } from "../src/server/game/siege.ts";
 import { SledGame } from "../src/server/game/sled.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
 import { towerMode } from "../src/server/game/tower.ts";
@@ -82,12 +82,12 @@ const MODES: Record<string, StreamedMode> = {
     advanceToBetweenRounds: null,
   },
   "Land Grab": {
-    game: (clock) => LandGame.fromLobby(lobbyFor("land").handoffFacts("land"), { clock }),
+    game: (clock) => landMode.start(lobbyFor("land").handoffFacts("land"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: null,
   },
   "Hill Fight": {
-    game: (clock) => FightGame.fromLobby(lobbyFor("fight").handoffFacts("fight"), { clock }),
+    game: (clock) => fightMode.start(lobbyFor("fight").handoffFacts("fight"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     // why: the collapse is covered in tests/fight.test.ts with a tower that falls.
     advanceToBetweenRounds: null,
@@ -98,7 +98,7 @@ const MODES: Record<string, StreamedMode> = {
     advanceToBetweenRounds: (scenario) => answerUntilPhaseChangesWithFlashVisible(scenario, ["chase"]),
   },
   "Cup of Death": {
-    game: (clock) => CupGame.fromLobby(lobbyFor("cup").handoffFacts("cup"), { clock }),
+    game: (clock) => cupMode.start(lobbyFor("cup").handoffFacts("cup"), startContext({ clock })).game,
     advanceToAnswering: (clock, game) => {
       clock.advance(3_000);
       clock.advance(game.phaseEndsAt! - clock.now());
@@ -111,7 +111,7 @@ const MODES: Record<string, StreamedMode> = {
     advanceToBetweenRounds: answerThenQuizEnds,
   },
   "Kingdom Siege": {
-    game: (clock) => SiegeGame.fromLobby(lobbyFor("siege").handoffFacts("siege"), { clock }),
+    game: (clock) => siegeMode.start(lobbyFor("siege").handoffFacts("siege"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: (scenario) => answerUntilPhaseChangesWithFlashVisible(scenario, ["build", "wave"]),
   },
@@ -168,7 +168,7 @@ describe("Streamed question feedback", () => {
 
   test("Cup of Death hides the feedback flash once an answer makes a player safe, while the quiz goes on", () => {
     const clock = new FakeClock();
-    const game = CupGame.fromLobby(lobbyFor("cup").handoffFacts("cup"), { clock });
+    const game = cupMode.start(lobbyFor("cup").handoffFacts("cup"), startContext({ clock })).game;
     game.start();
     MODES["Cup of Death"]!.advanceToAnswering(clock, game);
     const ana = [...game.players.values()][0]!;

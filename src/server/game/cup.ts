@@ -14,16 +14,15 @@ import {
   cupQuizMs,
   cupShared,
 } from "../../shared/modes/cup.ts";
-import type { Question, Quiz } from "../../shared/quiz-schema.ts";
+import type { Question } from "../../shared/quiz-schema.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
-import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, streamedModeEntry } from "./mode-entry.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { pickTheme, streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
@@ -62,21 +61,6 @@ interface Reveal {
   step: number;
 }
 
-interface CupOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: CupGame) => void;
-}
-
-interface CupGameSettings {
-  theme?: SeasonTheme;
-  cups?: number;
-  shuffleAnswers: boolean;
-  protect?: boolean;
-}
-
 const hasNoChoice = (p: CupPlayer) => p.cups <= 1;
 
 export class CupGame {
@@ -93,23 +77,22 @@ export class CupGame {
 
   readonly session: StreamedSession<CupPlayer, CupPhase, Podium<CupPlayer, CupPlayer, CupAwardKey>>;
 
-  constructor(quiz: Quiz, settings: CupGameSettings, opts: CupOptions = {}) {
+  constructor(lobby: LobbyFacts<"cup">, ctx: StartContext) {
+    const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.questions = quiz.questions;
     this.startCups = settings.cups ?? CUP_DEFAULT_CUPS;
     this.theme = modeTheme("cup", settings.theme);
-    this.session = new StreamedSession({
-      questions: quiz.questions,
-      shuffleAnswers: settings.shuffleAnswers,
-      protect: settings.protect,
-      clock: opts.clock,
-      rng: opts.rng,
+    // why: Cup of Death settings have no minutes, so the session gets no game-length clock.
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase !== "countdown",
       canAnswer: (p) => this.answering(p),
-      newJoiner: (base) => this.newPlayer(base),
+      // why: lobby players arrive before the first roll, so (as with any pre-roll joiner) they are not yet safe or rolling.
+      lobbyPlayer: (base) => this.newPlayer(base, false),
+      newJoiner: (base) => this.newPlayer(base, this.phase === "roll" || this.phase === "quiz"),
       onAnswer: (p, correct) => this.scoreAnswer(p, correct),
       cleanup: () => {
         // why: ending mid-reveal, the drinks already poured still count.
@@ -118,24 +101,14 @@ export class CupGame {
         this.drinkers = [];
         this.reveal = null;
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(cupAwardLabels(this.theme)) },
+      awards: cupAwardLabels(this.theme),
+      podium: { build: () => this.buildPodium() },
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
 
   get choices(): LobbyChoices {
     return this.session.choices;
-  }
-
-  static fromLobby(lobby: LobbyFacts<"cup">, opts: CupOptions = {}): CupGame {
-    const game = new CupGame(
-      lobby.quiz,
-      { cups: lobby.settings.cups, theme: lobby.settings.theme, shuffleAnswers: lobby.shuffle.answers, protect: lobby.protect },
-      opts,
-    );
-    game.session.adoptLobby(lobby, (base) => game.newPlayer(base));
-    return game;
   }
 
   get phase(): CupPhase {
@@ -162,8 +135,7 @@ export class CupGame {
     return 1 + Math.min(CUP_DIE_SIDES - 1, Math.floor(this.session.rng() * CUP_DIE_SIDES));
   }
 
-  private newPlayer(base: BasePlayer): Omit<CupPlayer, keyof AnswerTotals> {
-    const rolling = this.phase === "roll" || this.phase === "quiz";
+  private newPlayer(base: BasePlayer, rolling: boolean): Omit<CupPlayer, keyof AnswerTotals> {
     return {
       ...base,
       cups: this.startCups,
@@ -508,12 +480,8 @@ export const cupMode: ModeEntry<"cup"> = streamedModeEntry<"cup">({
       throw new GameError(`Cups must be between ${CUP_MIN_CUPS} and ${CUP_MAX_CUPS}`);
     return { cups, theme: pickTheme(raw.theme, modeTheme("cup", current.theme), "cup") };
   },
-  start(lobby, ctx) {
-    const game = CupGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s)` };
-  },
-  session: (game) => game.session,
-  teams: () => null,
+  create: (lobby, ctx) => new CupGame(lobby, ctx),
+  startLog: (game) => `${cupShared.name} started with ${game.players.size} player(s)`,
   results: buildCupResults,
   /** why: cup.pick is the only message Cup of Death handles itself. */
   handle(game, playerId, msg) {

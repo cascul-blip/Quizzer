@@ -15,16 +15,15 @@ import type {
   PlayerFightView,
 } from "../../shared/modes/fight.ts";
 import { CORRECT_PER_DECISION, DECISION_MS, FIGHT_MAX_DAMAGE, fightShared, HILL_SETTINGS, REPAIR_MS } from "../../shared/modes/fight.ts";
-import type { Question, Quiz } from "../../shared/quiz-schema.ts";
+import type { Question } from "../../shared/quiz-schema.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
-import type { Clock } from "./common.ts";
 import { GameError, teamInfo } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
@@ -75,19 +74,6 @@ interface Shot extends Omit<FightShot, "elapsedMs"> {
   firedAt: number;
 }
 
-interface FightOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: FightGame) => void;
-}
-
-interface FightGameSettings extends FightSettings {
-  shuffleAnswers: boolean;
-  protect?: boolean;
-}
-
 export class FightGame {
   readonly runningMode = "fight" as const;
   readonly quizId: string;
@@ -106,25 +92,22 @@ export class FightGame {
 
   readonly session: StreamedSession<FightPlayer, FightPhase, Podium<FightTeam, FightPlayer, FightAwardKey>>;
 
-  constructor(quiz: Quiz, settings: FightGameSettings, opts: FightOptions = {}) {
+  constructor(lobby: LobbyFacts<"fight">, ctx: StartContext) {
+    const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.theme = modeTheme("fight", settings.theme);
     this.questions = quiz.questions;
     this.teams = Array.from({ length: TEAM_COUNT }, (_, i) => ({ ...teamInfo(i), damage: 0 }));
-    this.session = new StreamedSession({
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       onEnd: () => {
         this.outcome ??= this.judge();
       },
-      questions: quiz.questions,
-      shuffleAnswers: settings.shuffleAnswers,
-      protect: settings.protect,
-      clock: opts.clock,
-      rng: opts.rng,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),
       newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
       onAnswer: (p, correct) => {
         if (correct && ++p.towardDecision >= CORRECT_PER_DECISION) {
@@ -143,9 +126,9 @@ export class FightGame {
       cleanup: () => {
         this.outcome ??= this.judge();
       },
-      podium: { build: () => this.buildPodium((this.outcome ??= this.judge())), empty: () => emptyPodium(fightShared.awards) },
+      awards: fightShared.awards,
+      podium: { build: () => this.buildPodium((this.outcome ??= this.judge())) },
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
     const heights = keysOf(HILL_HEIGHTS);
     this.hill = settings.hill === "random" ? heights[Math.min(heights.length - 1, Math.floor(this.session.rng() * heights.length))]! : settings.hill;
@@ -154,14 +137,6 @@ export class FightGame {
 
   get choices(): LobbyChoices {
     return this.session.choices;
-  }
-
-  static fromLobby(lobby: LobbyFacts<"fight">, opts: FightOptions = {}): FightGame {
-    const game = new FightGame(lobby.quiz, { ...lobby.settings, shuffleAnswers: lobby.shuffle.answers, protect: lobby.protect }, opts);
-    const players = [...lobby.players];
-    const teams = lobby.teams;
-    game.session.adoptLobby({ players, choices: lobby.choices }, (base) => game.newPlayer(base, teams.get(base.id) ?? 0));
-    return game;
   }
 
   get phase(): FightPhase {
@@ -496,11 +471,8 @@ export const fightMode: ModeEntry<"fight"> = streamedModeEntry<"fight">({
     const theme = pickTheme(raw.theme, modeTheme("fight", current.theme), "fight");
     return { ...current, hill: hill ?? current.hill, theme };
   },
-  start(lobby, ctx) {
-    const game = FightGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.hill} hill` };
-  },
-  session: (game) => game.session,
+  create: (lobby, ctx) => new FightGame(lobby, ctx),
+  startLog: (game) => `${fightShared.name} started with ${game.players.size} player(s), ${game.hill} hill`,
   teams: () => 2,
   results: buildFightResults,
   handle(game, playerId, msg) {
