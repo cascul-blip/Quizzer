@@ -15,7 +15,7 @@ import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, Shape, useCountdown } from "../shared/ui.tsx";
 import type { Send } from "./common.tsx";
 import type { LobbyModeEntry, LobbySettingsProps } from "./lobby-modes.tsx";
-import { PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
+import { PacedStage } from "./paced-stage.tsx";
 import { PodiumScreen } from "./podium-screen.tsx";
 
 type RacerView = Extract<HostView, { kind: "racer" }>;
@@ -24,8 +24,9 @@ const ENGINE_MAX_REV_SHARE = 0.5;
 const SPEED_FOR_MAX_ENGINE_HUM_MPH = 150;
 const ENGINE_REV_VOLUME_SCALE = 0.5;
 const SPEED_COUNT_MS = 1000;
+const RACER_START_PHASES = ["intro", "confidence"];
 
-export function RacerStage({ view, send }: { view: RacerView; send: Send }) {
+export function RacerStage({ view, send, enteredFromLobby }: { view: RacerView; send: Send; enteredFromLobby: boolean }) {
   const q = view.question;
   const secs = useCountdown(view.phaseRemainingMs, `${view.phase}:${q?.index ?? -1}`);
   const prev = useRef<RacerView | null>(null);
@@ -36,8 +37,6 @@ export function RacerStage({ view, send }: { view: RacerView; send: Send }) {
     const p = prev.current;
     prev.current = view;
     if (!p || view.phase === p.phase) return;
-    if (view.phase === "intro" || view.phase === "confidence") play("start");
-    if (view.phase === "podium") play("fanfare");
     if (view.phase === "reveal") {
       const t = view.lastTurn;
       if (t && t.gainMph > 0) play("gearUp");
@@ -57,78 +56,69 @@ export function RacerStage({ view, send }: { view: RacerView; send: Send }) {
 
   useEngineHum(view.phase !== "podium" && !view.car.crashed && shownSpeed > 0, Math.min(1, shownSpeed / SPEED_FOR_MAX_ENGINE_HUM_MPH) * ENGINE_MAX_REV_SHARE);
 
-  const podium = view.phase === "podium";
-  usePacedShortcuts(
-    {
-      advance: podium ? "prevent-default" : "send",
-      canSkip: view.phase === "intro" || view.phase === "confidence" || view.phase === "open",
-      ignoreButtons: false,
-    },
-    send,
-  );
-
   const lever = view.phase === "confidence" ? view.lever : view.confidence;
 
   return (
-    <div class="stage racer-stage">
-      <PacedStageHeader
-        title={view.quiz.title}
-        modeLabel={themedLabel("racer", view.theme)}
-        progressLabel={q && !podium ? `Question ${q.index + 1} / ${q.total}` : undefined}
-        beforePacing={
-          view.phase === "open" && (
-            <>
-              <div class="pill">
-                {view.answeredCount} / {connected} answered
-              </div>
-              <Countdown secs={secs} totalMs={view.phaseDurationMs} />
-            </>
-          )
-        }
-        connectedCount={connected}
-        totalPlayerCount={view.players.length}
-        join={view.join}
-        gameControls={podium ? undefined : { pacing: view.pacing, autoAdvanceTitle: "Auto-advance after the reveal" }}
-        send={send}
-      />
-      {podium ? (
-        <RacerPodium view={view} send={send} />
-      ) : (
-        <>
-          <main class="racer-upper">{q && <Turn view={view} send={send} secs={secs} />}</main>
-          <section class="racer-lower">
-            <RacerScene
-              theme={view.theme}
-              speed={view.car.speedMph}
-              crashed={view.car.crashed}
-              onLand={() => play("land")}
-              ejected={
-                view.phase === "reveal" && view.lastTurn && view.ejected?.length
-                  ? { key: view.lastTurn.index, riders: view.ejected.map((e) => ({ avatar: e.avatar, name: e.nickname })) }
-                  : undefined
-              }
-            />
-            {/* Bottom left, driver over speed, leaving the right of the scene clear for whoever falls out. */}
-            <div class="racer-huds">
-              <div class="racer-hud">
-                {view.driver ? (
-                  <>
-                    <div class="racer-hud-line">Driver: {view.driver.nickname}</div>
-                    {lever && <div class="racer-hud-level">{RACER_CONFIDENCE[lever].label}</div>}
-                  </>
-                ) : (
-                  <div class="racer-hud-line">No driver</div>
-                )}
-              </div>
-              <div class="racer-hud">
-                {view.car.crashed ? <div class="racer-hud-speed crashed">CRASHED</div> : <div class="racer-hud-speed">{Math.round(shownSpeed)} mph</div>}
-                <div class="racer-hud-line">{view.car.distanceMiles.toFixed(1)} miles driven</div>
-              </div>
+    <PacedStage
+      phase={view.phase}
+      enteredFromLobby={enteredFromLobby}
+      startPhases={RACER_START_PHASES}
+      class="racer-stage"
+      title={view.quiz.title}
+      modeLabel={themedLabel("racer", view.theme)}
+      progressLabel={q ? `Question ${q.index + 1} / ${q.total}` : undefined}
+      beforePacing={
+        view.phase === "open" && (
+          <>
+            <div class="pill">
+              {view.answeredCount} / {connected} answered
             </div>
-          </section>
-        </>
-      )}
-    </div>
+            <Countdown secs={secs} totalMs={view.phaseDurationMs} />
+          </>
+        )
+      }
+      players={view.players}
+      join={view.join}
+      pacing={view.pacing}
+      autoAdvanceTitle="Auto-advance after the reveal"
+      canSkip={view.phase === "intro" || view.phase === "confidence" || view.phase === "open"}
+      send={send}
+      podium={<RacerPodium view={view} send={send} />}
+    >
+      <>
+        <main class="racer-upper">{q && <Turn view={view} send={send} secs={secs} />}</main>
+        <section class="racer-lower">
+          <RacerScene
+            theme={view.theme}
+            speed={view.car.speedMph}
+            crashed={view.car.crashed}
+            onLand={() => play("land")}
+            ejected={
+              view.phase === "reveal" && view.lastTurn && view.ejected?.length
+                ? { key: view.lastTurn.index, riders: view.ejected.map((e) => ({ avatar: e.avatar, name: e.nickname })) }
+                : undefined
+            }
+          />
+          {/* Bottom left, driver over speed, leaving the right of the scene clear for whoever falls out. */}
+          <div class="racer-huds">
+            <div class="racer-hud">
+              {view.driver ? (
+                <>
+                  <div class="racer-hud-line">Driver: {view.driver.nickname}</div>
+                  {lever && <div class="racer-hud-level">{RACER_CONFIDENCE[lever].label}</div>}
+                </>
+              ) : (
+                <div class="racer-hud-line">No driver</div>
+              )}
+            </div>
+            <div class="racer-hud">
+              {view.car.crashed ? <div class="racer-hud-speed crashed">CRASHED</div> : <div class="racer-hud-speed">{Math.round(shownSpeed)} mph</div>}
+              <div class="racer-hud-line">{view.car.distanceMiles.toFixed(1)} miles driven</div>
+            </div>
+          </div>
+        </section>
+      </>
+    </PacedStage>
   );
 }
 

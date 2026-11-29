@@ -9,6 +9,8 @@ import { PacedStageHeader, usePacedShortcuts } from "./paced-question.tsx";
 export function PacedStage({
   phase,
   enteredFromLobby,
+  startPhases = ["intro"],
+  class: className,
   title,
   modeLabel,
   progressLabel,
@@ -24,6 +26,8 @@ export function PacedStage({
 }: {
   phase: string;
   enteredFromLobby: boolean;
+  startPhases?: string[];
+  class?: string;
   title: string;
   modeLabel?: string;
   progressLabel?: string;
@@ -41,7 +45,7 @@ export function PacedStage({
   useEffect(() => {
     const p = prevPhase.current;
     prevPhase.current = phase;
-    if (phase === "intro" && (p !== null ? p !== "intro" : enteredFromLobby)) play("start");
+    if (startPhases.includes(phase) && (p !== null ? p !== phase : enteredFromLobby)) play("start");
     if (p !== null && p !== phase && phase === "podium") play("fanfare");
   }, [phase, enteredFromLobby]);
 
@@ -50,7 +54,7 @@ export function PacedStage({
   const connectedCount = players.filter((p) => p.connected).length;
 
   return (
-    <div class="stage">
+    <div class={className ? `stage ${className}` : "stage"}>
       <PacedStageHeader
         title={title}
         modeLabel={modeLabel}
