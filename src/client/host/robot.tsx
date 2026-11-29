@@ -36,7 +36,6 @@ export function RobotStage({ view, send }: { view: RobotView; send: Send }) {
     prev.current = view;
     if (!p) return;
     if (view.phase !== p.phase) {
-      if (view.phase === "quiz" && view.round === 1) play("start");
       if (view.phase === "move") play("tickHigh");
       if (view.phase === "attack") {
         if (ROBOT_SKIN === "snowman") later(() => play("whoosh"), SNOWMAN_CLAW_CONTACT_MS);
@@ -66,6 +65,7 @@ export function RobotStage({ view, send }: { view: RobotView; send: Send }) {
       pill={`${SKIN_TEXT.emoji} Robot Attack`}
       voice
       countdownKey={`${view.phase}-${view.round}`}
+      start={(_prev, next) => next === "quiz" && view.round === 1}
       confirmText="End the game now? Players still standing are ranked by lives left."
       headerExtras={
         <>

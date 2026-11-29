@@ -71,13 +71,11 @@ function CupStageContent({ view, send }: { view: CupView; send: Send }) {
       send={send}
       stageClass={`cup-stage ${christmas ? "cup-christmas" : ""}`}
       pill={themedLabel("cup", view.theme)}
-      headerExtras={
-        <>
-          {view.round > 0 && <div class="pill">Round {view.round}</div>}
-          <div class="pill">
-            {christmas ? "🎄" : "🤠"} {alive.length} / {view.playerCount}
-          </div>
-        </>
+      headerExtras={view.round > 0 && <div class="pill">Round {view.round}</div>}
+      players={
+        <div class="pill">
+          {christmas ? "🎄" : "🤠"} {alive.length} / {view.playerCount}
+        </div>
       }
       confirmText="End the game now? Everyone still alive shares the win."
       countdownKey={`${view.phase}-${view.round}`}

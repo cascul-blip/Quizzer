@@ -139,7 +139,6 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
     const p = prevPhase.current;
     prevPhase.current = view.phase;
     if (p === view.phase) return;
-    if (view.phase === "chase") play("start");
     if (view.phase === "dive") play("reveal");
     if (view.phase === "caught") play("chomp");
   }, [view.phase]);
@@ -162,6 +161,7 @@ export function SubmarineStage({ view, send }: { view: SubView; send: Send }) {
           Level {view.level} · <b>{view.depthMeters} m</b>
         </div>
       }
+      start={(_prev, next) => next === "chase"}
       fanfare={(_prev, next) => next === "escaped"}
       countdownKey={`${view.phase}:${view.level}`}
       countdownText="Answer questions to earn boosts. Keep the sled away from the Christmas goblin!"
