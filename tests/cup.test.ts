@@ -60,7 +60,7 @@ const byName = (game: CupGame, name: string) => [...game.players.values()].find(
 function answer(game: CupGame, clock: FakeClock, p: CupPlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
   const option = right ? cur.options.indexOf("yes") : cur.options.findIndex((option) => option !== "yes");
-  expect(game.answer(p.id, cur.seq, option)).toBe(true);
+  expect(game.session.answer(p.id, cur.seq, option)).not.toBeNull();
   clock.advance(FEEDBACK_MS);
 }
 
@@ -112,7 +112,7 @@ describe("Cup of Death", () => {
     answer(game, clock, a, true);
     expect(a.safe).toBe(true);
     expect(game.playerView(a.id)!.question).toBeNull();
-    expect(game.answer(a.id, lastQuestion.seq + 1, 0)).toBe(false);
+    expect(game.session.answer(a.id, lastQuestion.seq + 1, 0)).toBeNull();
     expect(game.hostView().players.find((p) => p.id === a.id)).toMatchObject({ safe: true, progress: 2, target: 2 });
   });
 

@@ -14,6 +14,8 @@ import { FakeClock, sampleQuiz } from "./helpers.ts";
 /** why: Tallest Tower answers through its Streamed session (spec #459); the other modes keep their own answer method until their ticket. */
 function answerIn(game: object, id: string, seq: number, option: number): boolean {
   if (game instanceof TowerGame) return game.session.answer(id, seq, option) !== null;
+  if (game instanceof LandGame) return game.session.answer(id, seq, option) !== null;
+  if (game instanceof CupGame) return game.session.answer(id, seq, option) !== null;
   return (game as { answer(id: string, seq: number, option: number): boolean }).answer(id, seq, option);
 }
 

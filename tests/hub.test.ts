@@ -521,7 +521,7 @@ describe("Game mode: Cup of Death", () => {
       const st = await ann.playerState((v) => v.kind === "cup" && v.phase === "quiz" && (v.me.safe || (!!v.question && !v.feedback)));
       if (st.view.kind !== "cup" || st.view.me.safe) break;
       const q = st.view.question!;
-      ann.sendMsg({ type: "cup.answer", seq: q.seq, option: 0 });
+      ann.sendMsg({ type: "streamed.answer", seq: q.seq, option: 0 });
       const answered = await ann.playerState((v) => v.kind === "cup" && v.question?.seq !== q.seq);
       clock.advance(FEEDBACK_MS);
       // why: the answer that makes Ann safe hides her question and flash, so no later view changes.
@@ -719,7 +719,7 @@ describe("Game mode: Land Grab", () => {
     for (let i = 0; i < 3; i++) {
       const st = await ann.playerState((v) => v.kind === "land" && v.phase === "playing" && !!v.question && !v.feedback);
       const q = st.view.kind === "land" ? st.view.question! : null;
-      ann.sendMsg({ type: "land.answer", seq: q!.seq, option: 0 });
+      ann.sendMsg({ type: "streamed.answer", seq: q!.seq, option: 0 });
       answered = await ann.playerState((v) => v.kind === "land" && v.question?.seq !== q!.seq);
       if (i < 2) {
         clock.advance(FEEDBACK_MS);

@@ -47,7 +47,7 @@ export function podiumHub() {
       const q = (running().playerView(id) as { question?: { seq: number; text: string; options: string[] } | null } | null)?.question;
       if (!q) throw new Error(`${nickname} has no open question`);
       const option = q.options.indexOf(q.text === "One" ? "True" : "False");
-      phones.get(nickname)!.sendMsg({ type: `${prefix}.answer`, seq: q.seq, option } as ClientMsg);
+      phones.get(nickname)!.sendMsg({ type: ["land", "cup"].includes(prefix) ? "streamed.answer" : `${prefix}.answer`, seq: q.seq, option } as ClientMsg);
       ctx.clock.advance(FEEDBACK_MS);
     }
   }

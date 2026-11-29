@@ -86,7 +86,7 @@ function answerRight(mode: GameMode, phone: HubSocket, id: string, count: number
   for (let i = 0; i < count; i++) {
     const q = question(id);
     // why: Tallest Tower has moved onto the shared Streamed answer (spec #459).
-    phone.sendMsg({ type: mode === "tower" ? "streamed.answer" : `${mode}.answer`, seq: q.seq, option: q.right } as ClientMsg);
+    phone.sendMsg({ type: mode === "tower" || mode === "land" ? "streamed.answer" : `${mode}.answer`, seq: q.seq, option: q.right } as ClientMsg);
     clock.advance(FEEDBACK_MS);
   }
 }

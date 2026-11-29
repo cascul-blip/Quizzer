@@ -34,7 +34,7 @@ function CupPlayerContent({ view, send }: { view: PlayerCupView; send: Send }) {
   const christmas = useChristmasCup();
   const secs = useCountdown(view.phaseRemainingMs, `${view.phase}-${view.round}`);
   const me = view.me;
-  const onAnswer = (seq: number, option: number, text?: string) => send({ type: "cup.answer", seq, option, text });
+  const onAnswer = (seq: number, option: number, text?: string) => send({ type: "streamed.answer", seq, option, text });
 
   let body;
   if (view.phase === "countdown") {

@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { CupAwardKey, CupAwards, CupPhase, CupRevealView, CupStanding, HostCupState, PlayerCupView } from "../../shared/modes/cup.ts";
 import {
@@ -23,7 +21,7 @@ import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
+import { handoffOptions, pickTheme, streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium, emptyPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -111,6 +109,7 @@ export class CupGame {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase !== "countdown",
       canAnswer: (p) => this.answering(p),
+      onAnswer: (p, correct) => this.scoreAnswer(p, correct),
       cleanup: () => {
         // why: ending mid-reveal, the drinks already poured still count.
         const r = this.reveal;
@@ -312,17 +311,13 @@ export class CupGame {
     return this.quizzing(p) && (p.outRound !== null || !p.safe);
   }
 
-  answer(playerId: string, seq: number, option: AnswerValue): boolean {
-    const answered = this.session.answer(playerId, seq, option);
-    if (!answered) return false;
-    const { player: p, correct } = answered;
+  private scoreAnswer(p: CupPlayer, correct: boolean): "activity" {
     if (correct && p.outRound === null) {
       p.progress++;
       if (p.progress >= p.target) p.safe = true;
     }
-    this.session.activity(p.id);
     if (p.safe) this.maybeEndQuizEarly();
-    return true;
+    return "activity";
   }
 
   pick(playerId: string, cup: number): boolean {
@@ -505,7 +500,7 @@ export function buildCupResults(game: CupGame): ResultsSheet {
   );
 }
 
-export const cupMode: ModeEntry<"cup"> = {
+export const cupMode: ModeEntry<"cup"> = streamedModeEntry<"cup">({
   ...cupShared,
   defaultSettings: { cups: CUP_DEFAULT_CUPS, theme: THEMED_MODES.cup.default },
   readSettings(raw, current) {
@@ -521,14 +516,8 @@ export const cupMode: ModeEntry<"cup"> = {
   session: (game) => game.session,
   teams: () => null,
   results: buildCupResults,
+  /** why: cup.pick is the only message Cup of Death handles itself. */
   handle(game, playerId, msg) {
-    switch (msg.type) {
-      case "cup.answer":
-        return game.answer(playerId, Number(msg.seq), answerOf(msg)) ? undefined : "resend";
-      case "cup.pick":
-        return game.pick(playerId, Number(msg.cup)) ? undefined : "resend";
-      default:
-        return unhandled(msg);
-    }
+    return game.pick(playerId, Number(msg.cup)) ? undefined : "resend";
   },
-};
+});
