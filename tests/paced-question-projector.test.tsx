@@ -345,6 +345,42 @@ describe("Paced question through the projector mode entries", () => {
   const person = { id: "noel", nickname: "Noel", avatar, connected: true };
   const common = { join, quiz, question, pacing: "manual", answeredCount: 0, answerCounts: [0, 0], correct: [1] } as const;
 
+  const classic: Extract<HostView, { kind: "classic" }> = {
+    ...common,
+    answerCounts: [0, 0],
+    correct: [1],
+    kind: "classic",
+    phase: "reveal",
+    players: [
+      { ...person, score: 0 },
+      { ...person, id: "two", connected: false, score: 0 },
+    ],
+    answerAvatars: null,
+    leaderboard: [],
+    errors: null,
+  };
+
+  const memory: Extract<HostView, { kind: "memory" }> = {
+    ...common,
+    answerCounts: [0, 0],
+    correct: [1],
+    kind: "memory",
+    phase: "reveal",
+    players: [
+      { ...person, chips: 1, pairs: 0 },
+      { ...person, id: "two", connected: false, chips: 0, pairs: 0 },
+    ],
+    podium: null,
+    awards: null,
+    errors: null,
+    boardSize: 6,
+    board: [],
+    turn: null,
+    feedback: null,
+    phaseRemainingMs: 0,
+    revealTurnsNext: false,
+  };
+
   const driver = { ...person, answered: true, correct: 0, wrong: 0, turnsDriven: 0, mphGained: 0, failsAsDriver: 0 };
   const racer: Extract<HostView, { kind: "racer" }> = {
     ...common,
@@ -368,6 +404,170 @@ describe("Paced question through the projector mode entries", () => {
     awards: null,
     errors: null,
   };
+
+  const duelist = {
+    ...person,
+    arena: 1,
+    rank: 1,
+    points: 0,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    correct: 0,
+    wrong: 0,
+    reign: 0,
+    startArena: 1,
+  };
+  const opponent = { ...duelist, id: "two", nickname: "Rudy", rank: 2 };
+  const showdown: Extract<HostView, { kind: "duel" }> = {
+    ...common,
+    kind: "duel",
+    theme: "classic",
+    phase: "intro",
+    round: 4,
+    rounds: 15,
+    players: [
+      duelist,
+      opponent,
+      { ...duelist, id: "three", nickname: "Late", rank: 3, arena: 0 },
+      { ...duelist, id: "four", nickname: "Away", rank: 4, arena: 0, connected: false },
+    ],
+    playerCount: 4,
+    answeredCount: 1,
+    correct: null,
+    arenas: [
+      {
+        arena: 1,
+        duelists: [
+          { ...duelist, answered: true },
+          { ...opponent, answered: false },
+        ],
+      },
+    ],
+    lastRound: null,
+    phaseRemainingMs: 6_000,
+    phaseDurationMs: 15_000,
+    awards: null,
+    errors: null,
+  };
+
+  test("Showdown keeps its themed header, round progress and connected-player answer count", () => {
+    const Stage = stageOf(showdown);
+    const send = mock((_message: HostMsg) => {});
+    for (const [theme, modeLabel, arenaName, podiumHeading] of [
+      ["classic", "🤠 Showdown", "High Noon", "🤠 The fastest guns in the West"],
+      ["christmas", "❄️ North Pole Snowball Showdown", "North Pole Plaza", "❄️ The snowball champions of the North Pole"],
+    ] as const) {
+      for (const phase of ["intro", "open", "reveal"] as const) {
+        show(<Stage view={{ ...showdown, theme, phase }} send={send} enteredFromLobby={false} />);
+        expect(topbarItems()).toEqual([
+          "Christmas Quiz",
+          modeLabel,
+          "Round 4 / 15",
+          "spacer",
+          ...(phase === "open" ? ["1 / 3 answered"] : []),
+          "Auto-advance",
+          "👥 3 / 4",
+          "🎵",
+          "Show join QR code",
+          "Mute sounds",
+          "Toggle fullscreen",
+          "End game",
+        ]);
+        expect(dom.root.querySelector("header .dim")?.textContent).toBe(" / 4");
+        expect(dom.root.querySelector("main h1")?.textContent).toBe("How many?");
+        expect(dom.root.querySelector(".duel-sign")?.textContent).toBe(arenaName);
+        if (phase === "open") expect(dom.root.querySelector(".duel-timer-secs")?.textContent).toBe("6");
+      }
+
+      show(<Stage view={{ ...showdown, theme, phase: "podium", question: null }} send={send} enteredFromLobby={false} />);
+      expect(topbarItems()).toEqual(["Christmas Quiz", modeLabel, "spacer", "👥 3 / 4", "🎵", "Show join QR code", "Mute sounds", "Toggle fullscreen"]);
+      expect(dom.root.querySelector("header .dim")?.textContent).toBe(" / 4");
+      expect(dom.root.querySelector("h1")?.textContent).toBe(podiumHeading);
+    }
+
+    const players = showdown.players.map((player) => ({ ...player, connected: true }));
+    show(<Stage view={{ ...showdown, players, phase: "open" }} send={send} enteredFromLobby={false} />);
+    expect(topbarPills()).toEqual(["🤠 Showdown", "Round 4 / 15", "1 / 4 answered", "👥 4"]);
+    expect(dom.root.querySelector("header .dim")).toBeNull();
+    show(<Stage view={{ ...showdown, players, phase: "podium", question: null }} send={send} enteredFromLobby={false} />);
+    expect(topbarPills()).toEqual(["🤠 Showdown", "👥 4"]);
+    expect(dom.root.querySelector("header .dim")).toBeNull();
+  });
+
+  test("Showdown reveals the correct answer and settles the arena before the host advances", () => {
+    const Stage = stageOf(showdown);
+    const send = mock((_message: HostMsg) => {});
+    show(
+      <Stage
+        view={{
+          ...showdown,
+          phase: "reveal",
+          correct: [1],
+          lastRound: {
+            round: 4,
+            arenas: [
+              {
+                arena: 1,
+                draw: false,
+                duelists: [
+                  { ...duelist, correct: true, answerDurationMs: 1_200, outcome: "win", points: 1, nextArena: 1 },
+                  { ...opponent, correct: false, answerDurationMs: 2_300, outcome: "lose", points: 0, nextArena: 1 },
+                ],
+              },
+            ],
+          },
+        }}
+        send={send}
+        enteredFromLobby={false}
+      />,
+    );
+    expect(dom.root.querySelector(".tile.right .tile-text")?.textContent).toBe("Two");
+    expect(dom.root.querySelector(".duel-name-result.right")?.textContent).toBe("✓ 1.2 s");
+    expect(dom.root.querySelector(".duel-name-points")).toBeNull();
+    dom.advance(1_999);
+    expect(dom.root.querySelector(".duel-name-points")).toBeNull();
+    dom.advance(1);
+    expect(dom.root.querySelector(".duel-name-points")?.textContent).toBe("+1");
+    const next = dom.root.querySelector<HTMLButtonElement>("button.next")!;
+    expect(next.textContent).toBe("Next →");
+    act(() => next.click());
+    expect(send.mock.calls).toEqual([[{ type: "host.next" }]]);
+  });
+
+  test("Showdown consumes advance at the Podium and skips only during intro and open", () => {
+    const Stage = stageOf(showdown);
+    const send = mock((_message: HostMsg) => {});
+    for (const [phase, commands] of [
+      ["intro", [[{ type: "host.next" }], [{ type: "host.next" }], [{ type: "host.skip" }]]],
+      ["open", [[{ type: "host.next" }], [{ type: "host.next" }], [{ type: "host.skip" }]]],
+      ["reveal", [[{ type: "host.next" }], [{ type: "host.next" }]]],
+      ["podium", []],
+    ] satisfies [typeof showdown.phase, [HostMsg][]][]) {
+      show(<Stage view={{ ...showdown, phase }} send={send} enteredFromLobby={false} />);
+      const volume = dom.root.querySelector<HTMLInputElement>('[aria-label="Music volume"]')!;
+      volume.focus();
+      expect(key(" ", volume)).toBe(false);
+      expect(key("ArrowRight", volume)).toBe(false);
+      expect(key("s", volume)).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+
+      const fullscreen = headerButton("Toggle fullscreen")!;
+      fullscreen.focus();
+      expect(key(" ", fullscreen)).toBe(true);
+      fullscreen.blur();
+      expect(key("ArrowRight")).toBe(true);
+      expect(key(phase === "open" ? "S" : "s")).toBe(false);
+      expect(send.mock.calls).toEqual(commands);
+      send.mockClear();
+    }
+
+    show(null);
+    expect(key(" ")).toBe(false);
+    expect(key("ArrowRight")).toBe(false);
+    expect(key("s")).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
 
   test("Racer keeps its themed label, progress, open-question countdown and player count in the header", () => {
     const Stage = stageOf(racer);
@@ -418,21 +618,26 @@ describe("Paced question through the projector mode entries", () => {
     expectScreenControls();
   });
 
-  test("Racer dispatches pacing changes and a confirmed End game while fullscreen and Join information stay available", () => {
-    const Stage = stageOf(racer);
+  test.each([
+    ["Classic", classic, "Auto-advance after the reveal and leaderboard"],
+    ["Memory Game", memory, "Auto-advance after the answer reveal"],
+    ["Racer", racer, "Auto-advance after the reveal"],
+    ["Showdown", showdown, "Auto-advance after the reveal"],
+  ] as const)("%s dispatches pacing changes and confirmed End game and keeps fullscreen and Join information", (_name, view, pacingTitle) => {
+    const Stage = stageOf(view);
     const send = mock((_message: HostMsg) => {});
     const confirmEnd = spyOn(globalThis, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const fullscreen = spyOn(document.documentElement, "requestFullscreen").mockResolvedValue();
 
-    show(<Stage view={racer} send={send} enteredFromLobby={false} />);
+    show(<Stage view={view} send={send} enteredFromLobby={false} />);
     const label = dom.root.querySelector<HTMLElement>("header .pacing-toggle")!;
     const pacing = label.querySelector<HTMLInputElement>("input")!;
-    expect(label.title).toBe("Auto-advance after the reveal");
+    expect(label.title).toBe(pacingTitle);
     expect(pacing.checked).toBe(false);
     act(() => pacing.click());
     expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }]]);
 
-    show(<Stage view={{ ...racer, pacing: "auto" }} send={send} enteredFromLobby={false} />);
+    show(<Stage view={{ ...view, pacing: "auto" }} send={send} enteredFromLobby={false} />);
     expect(pacing.checked).toBe(true);
     act(() => pacing.click());
     act(() => headerButton("End game")!.click());
@@ -452,6 +657,19 @@ describe("Paced question through the projector mode entries", () => {
     expect(dom.root.querySelector(".join-qr-overlay")).not.toBeNull();
     key("q");
     expect(dom.root.querySelector(".join-qr-overlay")).toBeNull();
+    show(<Stage view={{ ...view, phase: "podium" }} send={send} enteredFromLobby={false} />);
+    expect(dom.root.querySelector("header .pacing-toggle")).toBeNull();
+    expect(headerButton("End game")).toBeUndefined();
+    act(() => headerButton("Toggle fullscreen")!.click());
+    expect(fullscreen).toHaveBeenCalledTimes(3);
+    act(() => headerButton("Show join QR code")!.click());
+    expect(dom.root.querySelector(".join-url")?.textContent).toBe("localhost:4321");
+    key("Escape");
+    expect(dom.root.querySelector(".join-qr-overlay")).toBeNull();
+
+    show(null);
+    key("f");
+    expect(fullscreen).toHaveBeenCalledTimes(3);
     expect(send.mock.calls).toEqual([[{ type: "host.setPacing", pacing: "auto" }], [{ type: "host.setPacing", pacing: "manual" }], [{ type: "host.end" }]]);
   });
 
@@ -491,20 +709,7 @@ describe("Paced question through the projector mode entries", () => {
 
   test("Classic keeps the final-results route and existing keyboard guard", () => {
     const send = mock((_message: HostMsg) => {});
-    const view: Extract<HostView, { kind: "classic" }> = {
-      ...common,
-      answerCounts: [0, 0],
-      correct: [1],
-      kind: "classic",
-      phase: "reveal",
-      players: [
-        { ...person, score: 0 },
-        { ...person, id: "two", connected: false, score: 0 },
-      ],
-      answerAvatars: null,
-      leaderboard: [],
-      errors: null,
-    };
+    const view = classic;
     const Stage = stageOf(view);
     show(<Stage view={view} send={send} enteredFromLobby={false} />);
     expect(topbarPills()).toEqual(["Question 3 / 3", "👥 1 / 2"]);
@@ -528,26 +733,7 @@ describe("Paced question through the projector mode entries", () => {
 
   test("Memory Game reads the next step from the projector view and protects focused controls", () => {
     const send = mock((_message: HostMsg) => {});
-    const view: Extract<HostView, { kind: "memory" }> = {
-      ...common,
-      answerCounts: [0, 0],
-      correct: [1],
-      kind: "memory",
-      phase: "reveal",
-      players: [
-        { ...person, chips: 1, pairs: 0 },
-        { ...person, id: "two", connected: false, chips: 0, pairs: 0 },
-      ],
-      podium: null,
-      awards: null,
-      errors: null,
-      boardSize: 6,
-      board: [],
-      turn: null,
-      feedback: null,
-      phaseRemainingMs: 0,
-      revealTurnsNext: false,
-    };
+    const view = memory;
     const Stage = stageOf(view);
     show(<Stage view={view} send={send} enteredFromLobby={false} />);
     expect(topbarPills()).toEqual(["Question 3 / 3 this phase", "👥 1"]);
