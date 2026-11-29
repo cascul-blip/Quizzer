@@ -677,7 +677,7 @@ function DuelPodium({ view, send }: { view: DuelView; send: Send }) {
       view={view}
       send={send}
       class={`podium duel-podium ${christmas ? "christmas" : ""}`}
-      background={<>{christmas ? <img class="sd-town duel-town" src={snowballBackground(1, false)} alt="" /> : <TownWide class="duel-town" />}</>}
+      background={christmas ? <img class="sd-town duel-town" src={snowballBackground(1, false)} alt="" /> : <TownWide class="duel-town" />}
       heading={<h1>{christmas ? "❄️ The snowball champions of the North Pole" : "🤠 The fastest guns in the West"}</h1>}
       awards={duelPodiumAwards(view.theme)}
       awardValues={view.awards}

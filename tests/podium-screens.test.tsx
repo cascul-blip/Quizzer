@@ -106,7 +106,8 @@ describe("Podium screen in every mode", () => {
       act(() => button("Play again")!.click());
       act(() => button("Done")!.click());
       expect(sent).toEqual([{ type: "host.open", quizId }, { type: "host.close" }]);
-      expect(button("Show errors")).toBeDefined();
+      act(() => button("Show errors")!.click());
+      expect([...root.querySelector("main")!.children].map((c) => c.className || c.tagName)).toMatchSnapshot();
     });
   }
 });
@@ -130,4 +131,9 @@ describe("Podium awards in the classic theme", () => {
     }
     expect(shown).toMatchSnapshot();
   });
+});
+
+test("Gift Grab shows a dash for Most correct answers when nobody won it", async () => {
+  show(await podiumOf("gift"));
+  expect(root.querySelector(".award")?.textContent).toBe("✓Most correct answers—");
 });

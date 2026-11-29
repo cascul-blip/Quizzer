@@ -106,3 +106,108 @@ exports[`Podium awards in the classic theme Cup of Death, Kingdom Siege and Show
   ],
 }
 `;
+
+exports[`Podium screen in every mode Classic shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "H1",
+  "errors",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Tallest Tower shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "podium-bg scene",
+  "H1",
+  "errors",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Sled Squad shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "H1",
+  "errors",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Tower Fight shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "podium-bg",
+  "H1",
+  "errors",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Robot Attack shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "podium-bg",
+  "H1",
+  "errors",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Land Grab shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "podium-bg",
+  "H1",
+  "errors",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Racer shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "H1",
+  "errors",
+  "controls",
+  "racer-podium-strip",
+]
+`;
+
+exports[`Podium screen in every mode Cup of Death shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "podium-bg",
+  "H1",
+  "errors",
+  "cup-credits",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Kingdom Siege shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "podium-bg",
+  "H1",
+  "errors",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Showdown shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "sd-town duel-town",
+  "H1",
+  "errors",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Gift Grab shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "gift-host-heading",
+  "errors",
+  "controls",
+]
+`;
+
+exports[`Podium screen in every mode Memory Game shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "H1",
+  "errors",
+  "controls",
+]
+`;
