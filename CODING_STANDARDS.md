@@ -10,6 +10,7 @@ Each rule and what enforces it. A recurring finding on a "Review only" row means
 | --- | --- |
 | Formatting and import order | `biome ci` (pre-commit, `bun run check`, CI) |
 | Shared fixtures: cleanup in a hook, not `finally`; no `Bun.sleep` waits | `tests/standards.test.ts` (`bun run check`, CI) |
+| Tests: no unseeded `Math.random` | `scripts/check-test-randomness.ts` (`bun run check`, CI) |
 | Shared fixtures: which hook pair fits | Review only |
 | Hub tests on fake sockets | `tests/standards.test.ts` (`bun run check`, CI) |
 | Independent expectations | Review only |
@@ -39,6 +40,7 @@ Each rule and what enforces it. A recurring finding on a "Review only" row means
 | Server time through the injected Clock; phase time from the phase timer | `tests/standards.test.ts` (`bun run check`, CI) |
 | View time fields | `tests/standards.test.ts` (`bun run check`, CI) |
 | Imports acyclic | `tests/standards.test.ts` import graph (`bun run check`, CI) |
+| Mode screens don't import another mode's screen | `scripts/check-mode-imports.ts` (`bun run check`, CI) |
 | Comments: new comments start with `why:` or `checked:` | `scripts/check-new-comments.ts` (pre-commit, `bun run check`, CI; `--all` in `bun run check`, CI) |
 | Comments: no section dividers | `tests/standards.test.ts` (`bun run check`, CI) |
 | Comments: a `why:` states a reason the code can't express | Review only |
