@@ -3541,6 +3541,14 @@ select {
   background: rgba(40, 18, 5, 0.85);
 }
 
+.cup-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .cup-wrap {
   position: relative;
   flex: 1;
@@ -3786,12 +3794,12 @@ select {
   }
 }
 
-.cup-countdown {
+.cup-stage .countdown-overlay {
   background: rgba(30, 12, 2, 0.72);
   text-align: center;
 }
 
-.cup-countdown .countdown-label {
+.cup-stage .countdown-overlay .countdown-label {
   max-width: 80vw;
   padding: 2vh 2vw;
   border-radius: var(--radius);
