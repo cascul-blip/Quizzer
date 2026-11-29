@@ -17,7 +17,7 @@ See `docs/agents/domain.md` before exploring the codebase.
 
 ### Review
 
-For module extractions, run the Standards review on the working tree before committing. See the Extractions section in `CODING_STANDARDS.md`.
+Moving logic into a shared module (an extraction, or a new rule on the Paced question round, QuestionStream or a session): pick test seams by the Extractions section in `CODING_STANDARDS.md`, which requires a direct test against the shared module, and run the Standards review on the working tree before committing.
 
 ### Building
 
