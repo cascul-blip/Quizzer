@@ -53,7 +53,7 @@ function SiegeStageContent({ view, send }: { view: SiegeView; send: Send }) {
   const battle = view.phase !== "podium";
   return (
     <StreamedStage
-      view={{ ...view, remainingMs: view.phaseRemainingMs, playerCount: view.connectedCount }}
+      view={{ ...view, remainingMs: view.phaseRemainingMs }}
       send={send}
       stageClass={`siege-stage ${christmas ? "siege-christmas" : ""}`}
       pill={
@@ -67,7 +67,14 @@ function SiegeStageContent({ view, send }: { view: SiegeView; send: Send }) {
           {battle && <Treasury gold={view.gold} hearts={view.hearts} />}
         </>
       }
-      fanfare={(prev, next) => next === "podium" && prev !== "fallen"}
+      players={
+        <div class="pill">
+          👥 {view.connectedCount}
+          {view.connectedCount < view.playerCount && <span class="dim"> / {view.playerCount}</span>}
+        </div>
+      }
+      start={(prev, next) => next === "wave" || (next === "build" && prev === "countdown")}
+      fanfare={(prev, next) => next === "podium" && prev !== "stands" && prev !== "fallen"}
       countdownText={
         <>
           Defend the {siegeWords(view.settings.theme).home} together!
@@ -113,8 +120,6 @@ function useSiegeSounds(view: SiegeView) {
     prev.current = view;
     if (!p) return;
     if (view.phase !== p.phase) {
-      if (view.phase === "build" && p.phase === "countdown") play("start");
-      if (view.phase === "wave") play("start");
       if (view.phase === "stands") play("victoryBells");
       if (view.phase === "fallen") play("castleCrumble");
     }

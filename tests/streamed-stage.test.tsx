@@ -165,6 +165,42 @@ describe("Streamed stage", () => {
     expect(stage.played).toEqual(["start", "fanfare"]);
   });
 
+  test("the start sounds only on entering the start phase, not again on the same phase", () => {
+    const stage = mount({ phase: "countdown" });
+    stage.show({ phase: "playing" });
+    stage.show({ phase: "playing", remainingMs: 1000 });
+    stage.show({ phase: "countdown" });
+    expect(stage.played).toEqual(["start"]);
+  });
+
+  test("a custom start predicate decides when the start plays", () => {
+    const stage = mount({ phase: "countdown" }, { start: (prev, next) => prev === "countdown" && next === "build" });
+    stage.show({ phase: "playing" });
+    expect(stage.played).toEqual([]);
+    stage.show({ phase: "countdown" });
+    stage.show({ phase: "build" });
+    expect(stage.played).toEqual(["start"]);
+  });
+
+  test("the clock ticks once per second, not again within the same second", () => {
+    const stage = mount({ phase: "playing" }, { clockMs: 9_000 });
+    stage.show({ phase: "playing" }, { clockMs: 8_900 });
+    expect(stage.played).toEqual(["tick"]);
+  });
+
+  test("the board gets the mode's class and style", () => {
+    mount({ phase: "playing" }, { boardClass: "fake-wrap", boardStyle: { background: "red" } });
+    const main = root.querySelector("main")!;
+    expect(main.className).toBe("fake-wrap");
+    expect(main.getAttribute("style")).toContain("red");
+  });
+
+  test("a mode can replace the player count", () => {
+    mount({ phase: "playing" }, { players: <span class="own-count">3 / 4</span> });
+    expect(root.querySelector(".own-count")).not.toBeNull();
+    expect(root.querySelector(".topbar")!.textContent).not.toContain("👥");
+  });
+
   test("a custom fanfare predicate decides when the fanfare plays", () => {
     const stage = mount({ phase: "playing" }, { fanfare: (_prev, next) => next === "escaped" });
     stage.show({ phase: "podium" });
