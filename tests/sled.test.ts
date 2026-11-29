@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
-import type { SledPlayer } from "../src/server/game/sled.ts";
+import type { SledGame, SledPlayer } from "../src/server/game/sled.ts";
 import {
   BOOST_MIN_HOLD_MS,
   BOOST_POWER,
@@ -14,7 +14,7 @@ import {
   GAP_START,
   LEVEL_METERS,
   LOOKALIKES,
-  SledGame,
+  sledMode,
   speedFor,
   TRAIL_METERS_PER_HIT,
   TRAIL_SYMBOL_TIMEOUT_MS,
@@ -24,7 +24,7 @@ import {
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
 import { CHRISTMAS_GLYPHS, glyphId, parseGlyph } from "../src/shared/glyphs.ts";
 import { CORRECT_PER_BOOST } from "../src/shared/modes/sled.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function setup(names: string[], rng?: () => number) {
   const clock = new FakeClock();
@@ -32,7 +32,7 @@ function setup(names: string[], rng?: () => number) {
   const lobby = new Lobby(sampleQuiz());
   lobby.setMode("sled");
   for (const n of names) lobby.join(n);
-  const game = SledGame.fromLobby(lobby.handoffFacts("sled"), { clock, rng, onFinish: () => finished++ });
+  const game = sledMode.start(lobby.handoffFacts("sled"), startContext({ clock, rng, onFinish: () => finished++ })).game;
   game.start();
   clock.advance(COUNTDOWN_MS);
   return { clock, game, finished: () => finished };
@@ -84,13 +84,16 @@ describe("chase", () => {
     lobby.setMode("sled");
     const player = lobby.join("A");
     let dealDelay = 0;
-    const game = SledGame.fromLobby(lobby.handoffFacts("sled"), {
-      clock,
-      rng: () => {
-        clock.advance(dealDelay);
-        return 0.5;
-      },
-    });
+    const game = sledMode.start(
+      lobby.handoffFacts("sled"),
+      startContext({
+        clock,
+        rng: () => {
+          clock.advance(dealDelay);
+          return 0.5;
+        },
+      }),
+    ).game;
     game.start();
     clock.advance(COUNTDOWN_MS);
     const a = byName(game, "A");

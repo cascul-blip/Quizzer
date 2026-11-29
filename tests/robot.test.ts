@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
-import type { RobotPlayer } from "../src/server/game/robot.ts";
-import { buildRobotResults, COUNTDOWN_MS, FEEDBACK_MS, RobotGame, spreadTile } from "../src/server/game/robot.ts";
+import type { RobotGame, RobotPlayer } from "../src/server/game/robot.ts";
+import { buildRobotResults, COUNTDOWN_MS, FEEDBACK_MS, robotMode, spreadTile } from "../src/server/game/robot.ts";
 import {
   ROBOT_ATTACK_MS,
   ROBOT_BOARD,
@@ -15,7 +15,7 @@ import {
   robotRing,
 } from "../src/shared/modes/robot.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function quiz(): Quiz {
   return sampleQuiz({
@@ -41,7 +41,7 @@ function setup(names: string[]) {
   const lobby = new Lobby(quiz());
   lobby.setMode("robot");
   for (const n of names) lobby.join(n);
-  const game = RobotGame.fromLobby(lobby.handoffFacts("robot"), { clock, rng: seeded(), onFinish: () => finished++ });
+  const game = robotMode.start(lobby.handoffFacts("robot"), startContext({ clock, rng: seeded(), onFinish: () => finished++ })).game;
   game.start();
   clock.advance(COUNTDOWN_MS);
   expect(game.phase).toBe("quiz");

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { CupGame } from "../src/server/game/cup.ts";
 import { FightGame } from "../src/server/game/fight.ts";
-import { GiftGame } from "../src/server/game/gift.ts";
+import { giftMode } from "../src/server/game/gift.ts";
 import { LandGame } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
-import { RobotGame } from "../src/server/game/robot.ts";
+import { robotMode } from "../src/server/game/robot.ts";
 import { SiegeGame } from "../src/server/game/siege.ts";
-import { SledGame } from "../src/server/game/sled.ts";
+import { sledMode } from "../src/server/game/sled.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
 import { towerMode } from "../src/server/game/tower.ts";
 import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
@@ -93,7 +93,7 @@ const MODES: Record<string, StreamedMode> = {
     advanceToBetweenRounds: null,
   },
   Sled: {
-    game: (clock) => SledGame.fromLobby(lobbyFor("sled").handoffFacts("sled"), { clock }),
+    game: (clock) => sledMode.start(lobbyFor("sled").handoffFacts("sled"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: (scenario) => answerUntilPhaseChangesWithFlashVisible(scenario, ["chase"]),
   },
@@ -106,7 +106,7 @@ const MODES: Record<string, StreamedMode> = {
     advanceToBetweenRounds: answerThenQuizEnds,
   },
   "Robot Attack": {
-    game: (clock) => RobotGame.fromLobby(lobbyFor("robot").handoffFacts("robot"), { clock }),
+    game: (clock) => robotMode.start(lobbyFor("robot").handoffFacts("robot"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: answerThenQuizEnds,
   },
@@ -116,7 +116,7 @@ const MODES: Record<string, StreamedMode> = {
     advanceToBetweenRounds: (scenario) => answerUntilPhaseChangesWithFlashVisible(scenario, ["build", "wave"]),
   },
   "Gift Grab": {
-    game: (clock) => GiftGame.fromLobby(lobbyFor("gift").handoffFacts("gift"), { clock }),
+    game: (clock) => giftMode.start(lobbyFor("gift").handoffFacts("gift"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     // why: its bonus round is within playing, not a phase between; see its own test below.
     advanceToBetweenRounds: null,
@@ -183,7 +183,7 @@ describe("Streamed question feedback", () => {
 
   test("Gift Grab hides the question and the feedback flash during its bonus round", () => {
     const clock = new FakeClock();
-    const game = GiftGame.fromLobby(lobbyFor("gift").handoffFacts("gift"), { clock });
+    const game = giftMode.start(lobbyFor("gift").handoffFacts("gift"), startContext({ clock })).game;
     game.start();
     clock.advance(3_000);
     const id = [...game.players.keys()][0]!;
@@ -200,7 +200,7 @@ describe("Streamed question feedback", () => {
 
   test("Gift Grab takes an answer one tick before the game's end and refuses it at the end", () => {
     const clock = new FakeClock();
-    const game = GiftGame.fromLobby(lobbyFor("gift").handoffFacts("gift"), { clock });
+    const game = giftMode.start(lobbyFor("gift").handoffFacts("gift"), startContext({ clock })).game;
     game.start();
     clock.advance(3_000);
     const id = [...game.players.keys()][0]!;

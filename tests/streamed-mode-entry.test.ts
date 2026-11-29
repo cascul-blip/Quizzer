@@ -69,6 +69,7 @@ describe("modeListsMsg", () => {
 
 interface FakePlayer extends BasePlayer, AnswerTotals {
   from: "lobby" | "late";
+  playersAlreadyAdopted?: number;
 }
 
 const FAKE_AWARDS = { mostCorrect: "Most correct", fastest: "Fastest" };
@@ -85,7 +86,7 @@ class FakeStreamedGame {
       inPlay: (phase) => phase === "playing",
       canAnswer: () => true,
       onAnswer: () => "changed",
-      lobbyPlayer: (base) => ({ ...base, from: "lobby" }),
+      lobbyPlayer: (base, session) => ({ ...base, from: "lobby", playersAlreadyAdopted: session.players.size }),
       newJoiner: (base) => ({ ...base, from: "late" }),
       awards: FAKE_AWARDS,
       podium: {
@@ -142,6 +143,11 @@ describe("Streamed mode entry adopts the lobby", () => {
       facts.players.map(({ id, token, avatar }) => ({ id, token, avatar })),
     );
     expect(session.choices).toBe(facts.choices);
+  });
+
+  test("each lobby player's state can read the players adopted before it", () => {
+    const { game } = startFake({ players: ["Ana", "Ben", "Cy"] });
+    expect([...game.session.players.values()].map((p) => p.playersAlreadyAdopted)).toEqual([0, 1, 2]);
   });
 
   test("a player joining after the lobby gets the mode's joiner state", () => {

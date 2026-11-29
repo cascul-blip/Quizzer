@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { buildGiftResults, GiftGame } from "../src/server/game/gift.ts";
+import { buildGiftResults, giftMode } from "../src/server/game/gift.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
 import type { GiftItem } from "../src/shared/gift-rules.ts";
 import { GIFT_DUDS, GIFT_GOODS, GIFT_READY_MS, GIFT_ROUND_MS, GIFT_TAP_GRACE_MS } from "../src/shared/gift-rules.ts";
 import { normalizeQuestions } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 type Kind = GiftItem["kind"];
 const good = (kind: Kind) => (GIFT_GOODS as readonly Kind[]).includes(kind);
@@ -16,7 +16,7 @@ function setup(count: number) {
   const clock = new FakeClock();
   const lobby = new Lobby(sampleQuiz(), { settings: { gift: { minutes: 3 } }, protect: false });
   for (let i = 0; i < count; i++) lobby.join(`Player ${i + 1}`);
-  const game = GiftGame.fromLobby(lobby.handoffFacts("gift"), { clock, rng: () => 0.4 });
+  const game = giftMode.start(lobby.handoffFacts("gift"), startContext({ clock, rng: () => 0.4 })).game;
   const players = [...game.players.values()];
   game.start();
   clock.advance(3_000);
@@ -94,7 +94,7 @@ describe("Gift Grab", () => {
     ]);
     const lobby = new Lobby(sampleQuiz({ questions }));
     const { id } = lobby.join("Noel");
-    const game = GiftGame.fromLobby(lobby.handoffFacts("gift"), { clock });
+    const game = giftMode.start(lobby.handoffFacts("gift"), startContext({ clock })).game;
     game.start();
     clock.advance(3_000);
     for (let i = 0; i < 5; i++) {

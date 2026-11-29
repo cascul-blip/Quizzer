@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { GameFinish, GameLengthClock, PhaseTimer } from "../src/server/game/phase-timer.ts";
-import { RobotGame } from "../src/server/game/robot.ts";
+import { robotMode } from "../src/server/game/robot.ts";
 import { COUNTDOWN_MS, towerMode } from "../src/server/game/tower.ts";
 import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
@@ -286,7 +286,7 @@ describe("Phase timer through the game modes", () => {
     const lobby = new Lobby(sampleQuiz());
     lobby.setMode("robot");
     lobby.join("Ann");
-    const game = RobotGame.fromLobby(lobby.handoffFacts("robot"), { clock });
+    const game = robotMode.start(lobby.handoffFacts("robot"), startContext({ clock })).game;
     game.start();
     clock.advance(game.phaseEndsAt - clock.now());
     expect(game.phase).toBe("quiz");

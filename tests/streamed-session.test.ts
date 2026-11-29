@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { GiftGame } from "../src/server/game/gift.ts";
+import { giftMode } from "../src/server/game/gift.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import type { LobbyChoices } from "../src/server/game/lobby-facts.ts";
 import type { BasePlayer } from "../src/server/game/roster.ts";
-import { SledGame } from "../src/server/game/sled.ts";
+import { sledMode } from "../src/server/game/sled.ts";
 import type { AnswerTotals } from "../src/server/game/stream.ts";
 import { StreamedSession } from "../src/server/game/streamed-session.ts";
 import { randomAvatar } from "../src/shared/avatars.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 type Phase = "countdown" | "playing" | "podium";
 type TestPlayer = BasePlayer & AnswerTotals;
@@ -418,7 +418,7 @@ describe("Late join and kick broadcast once", () => {
   test("Gift Grab", () => {
     const { game, changes } = playing((lobby, clock, onChange) => {
       lobby.setMode("gift");
-      return GiftGame.fromLobby(lobby.handoffFacts("gift"), { clock, onChange });
+      return giftMode.start(lobby.handoffFacts("gift"), startContext({ clock, onChange })).game;
     });
     const cat = game.join("Cat");
     expect(changes()).toBe(1);
@@ -429,7 +429,7 @@ describe("Late join and kick broadcast once", () => {
   test("Sled Squad", () => {
     const { game, changes } = playing((lobby, clock, onChange) => {
       lobby.setMode("sled");
-      return SledGame.fromLobby(lobby.handoffFacts("sled"), { clock, onChange });
+      return sledMode.start(lobby.handoffFacts("sled"), startContext({ clock, onChange })).game;
     });
     const cat = game.join("Cat");
     expect(changes()).toBe(1);

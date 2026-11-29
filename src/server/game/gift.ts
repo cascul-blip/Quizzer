@@ -15,13 +15,12 @@ import {
 import type { GiftAwardKey, GiftHit, GiftPhase, GiftStanding, HostGiftState, PlayerGiftView } from "../../shared/modes/gift.ts";
 import { giftShared } from "../../shared/modes/gift.ts";
 import type { Quiz } from "../../shared/quiz-schema.ts";
-import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, streamedModeEntry } from "./mode-entry.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
@@ -49,14 +48,6 @@ interface GiftPlayer extends BasePlayer, AnswerTotals {
   dudTaps: number;
   powerups: number;
   bonus: Bonus | null;
-}
-
-interface GiftOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (id: string) => void;
-  onFinish?: (game: GiftGame) => void;
 }
 
 function launchSchedule(round: number, rng: () => number): GiftItem[] {
@@ -90,29 +81,25 @@ export class GiftGame {
   private readonly durationMs: number;
   readonly session: StreamedSession<GiftPlayer, GiftPhase, Podium<GiftPlayer, GiftPlayer, GiftAwardKey>>;
 
-  private constructor(
-    private readonly quiz: Quiz,
-    readonly minutes: number,
-    shuffleAnswers: boolean,
-    protect: boolean,
-    opts: GiftOptions,
-  ) {
+  readonly minutes: number;
+  private readonly quiz: Quiz;
+
+  constructor(lobby: LobbyFacts<"gift">, ctx: StartContext) {
+    const { quiz } = lobby;
+    if (!quiz.questions.length) throw new GameError("This quiz has no questions");
+    this.quiz = quiz;
+    this.minutes = lobby.settings.minutes;
     this.quizId = quiz.id;
     this.title = quiz.title;
-    this.durationMs = minutes * 60_000;
-    this.session = new StreamedSession({
+    this.durationMs = this.minutes * 60_000;
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       onDispose: () => {
         for (const player of this.players.values()) player.bonus = null;
       },
-      questions: quiz.questions,
-      shuffleAnswers,
-      protect,
-      clock: opts.clock,
-      rng: opts.rng,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
-      minutes,
       canAnswer: (player) => !player.bonus && this.phase === "playing" && this.session.phases.remainingMs() > 0,
+      lobbyPlayer: (base) => this.newPlayer(base),
       newJoiner: (base) => this.newPlayer(base),
       joinsClose: { phase: "finishing", message: "This game has finished accepting players" },
       onAnswer: (player, correct) => {
@@ -122,21 +109,14 @@ export class GiftGame {
       cleanup: () => {
         for (const player of this.players.values()) player.bonus = null;
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(giftShared.awards) },
+      awards: giftShared.awards,
+      podium: { build: () => this.buildPodium() },
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
 
   private newPlayer(base: BasePlayer): Omit<GiftPlayer, keyof AnswerTotals> {
     return { ...base, score: 0, rounds: 0, goodTaps: 0, dudTaps: 0, powerups: 0, bonus: null };
-  }
-
-  static fromLobby(lobby: LobbyFacts<"gift">, opts: GiftOptions = {}): GiftGame {
-    if (!lobby.quiz.questions.length) throw new GameError("This quiz has no questions");
-    const game = new GiftGame(lobby.quiz, lobby.settings.minutes, lobby.shuffle.answers, lobby.protect, opts);
-    game.session.adoptLobby(lobby, (base) => game.newPlayer(base));
-    return game;
   }
 
   get choices(): LobbyChoices {
@@ -334,12 +314,8 @@ export const giftMode: ModeEntry<"gift"> = streamedModeEntry<"gift">({
     if (!(GIFT_MINUTES as readonly number[]).includes(minutes)) throw new GameError("Unsupported game length");
     return { minutes };
   },
-  start(lobby, ctx) {
-    const game = GiftGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.minutes} min` };
-  },
-  session: (game) => game.session,
-  teams: () => null,
+  create: (lobby, ctx) => new GiftGame(lobby, ctx),
+  startLog: (game) => `${giftShared.name} started with ${game.players.size} player(s), ${game.minutes} min`,
   results: buildGiftResults,
   /** why: gift.tap is the only message Gift Grab handles itself. */
   handle(game, playerId, msg) {

@@ -2,14 +2,12 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import { CHRISTMAS_GLYPHS, glyphId, parseGlyph, variantsOf } from "../../shared/glyphs.ts";
 import type { HostSledState, PlayerSledView, SledAwardKey, SledPhase } from "../../shared/modes/sled.ts";
 import { CORRECT_PER_BOOST, sledShared } from "../../shared/modes/sled.ts";
-import type { Quiz } from "../../shared/quiz-schema.ts";
-import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, streamedModeEntry, unhandled } from "./mode-entry.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
@@ -68,14 +66,6 @@ interface Instructor {
   endsAt: number;
 }
 
-interface SledOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: SledGame) => void;
-}
-
 export class SledGame {
   readonly runningMode = "sled" as const;
   readonly quizId: string;
@@ -95,20 +85,17 @@ export class SledGame {
   private boostSeq = 0;
   readonly session: StreamedSession<SledPlayer, SledPhase, Podium<SledPlayer, SledPlayer, SledAwardKey>>;
 
-  constructor(quiz: Quiz, opts: SledOptions & { shuffleAnswers?: boolean; protect?: boolean } = {}) {
+  constructor(lobby: LobbyFacts<"sled">, ctx: StartContext) {
+    const { quiz } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.questionCount = quiz.questions.length;
-    this.session = new StreamedSession({
-      questions: quiz.questions,
-      shuffleAnswers: !!opts.shuffleAnswers,
-      protect: opts.protect,
-      clock: opts.clock,
-      rng: opts.rng,
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "chase",
       canAnswer: (p) => this.phase === "chase" && p.state === "question",
+      lobbyPlayer: (base) => this.newPlayer(base),
       newJoiner: (base) => ({ ...this.newPlayer(base), state: this.phase === "trail" ? "waiting" : "question" }),
       onAnswer: (p, correct) => {
         if (correct && ++p.towardBoost >= CORRECT_PER_BOOST) {
@@ -118,16 +105,10 @@ export class SledGame {
         }
         return "activity";
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(sledShared.awards) },
+      awards: sledShared.awards,
+      podium: { build: () => this.buildPodium() },
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
-  }
-
-  static fromLobby(lobby: LobbyFacts<"sled">, opts: SledOptions = {}): SledGame {
-    const game = new SledGame(lobby.quiz, { ...opts, shuffleAnswers: lobby.shuffle.answers, protect: lobby.protect });
-    game.session.adoptLobby(lobby, (base) => game.newPlayer(base));
-    return game;
   }
 
   get choices(): LobbyChoices {
@@ -489,12 +470,8 @@ export const sledMode: ModeEntry<"sled"> = streamedModeEntry<"sled">({
   ...sledShared,
   defaultSettings: {},
   readSettings: () => ({}),
-  start(lobby, ctx) {
-    const game = SledGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s)` };
-  },
-  session: (game) => game.session,
-  teams: () => null,
+  create: (lobby, ctx) => new SledGame(lobby, ctx),
+  startLog: (game) => `${sledShared.name} started with ${game.players.size} player(s)`,
   results: buildSledResults,
   handle(game, playerId, msg) {
     switch (msg.type) {

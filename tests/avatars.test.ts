@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { ACCESSORY_ART, AVATAR_ART } from "../src/client/shared/avatar-art.tsx";
 import { GameError } from "../src/server/game/classic.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
-import { SledGame } from "../src/server/game/sled.ts";
+import { sledMode } from "../src/server/game/sled.ts";
 import { towerMode } from "../src/server/game/tower.ts";
 import type { AccessoryId, AvatarId } from "../src/shared/avatars.ts";
 import { ACCESSORIES, AVATAR_SET, AVATARS, cleanAvatar, OFFERED_ACCESSORIES, OFFERED_AVATARS, randomAvatar } from "../src/shared/avatars.ts";
@@ -87,7 +87,7 @@ describe("in the lobby", () => {
   test("the avatar carries over into Tallest Tower and Sled Squad", () => {
     for (const make of [
       (g: Lobby) => towerMode.start(g.handoffFacts("tower"), startContext({ clock: new FakeClock() })).game,
-      (g: Lobby) => SledGame.fromLobby(g.handoffFacts("sled"), { clock: new FakeClock() }),
+      (g: Lobby) => sledMode.start(g.handoffFacts("sled"), startContext({ clock: new FakeClock() })).game,
     ]) {
       const lobby = new Lobby(sampleQuiz());
       const p = lobby.join("A");
