@@ -167,6 +167,11 @@ h1 {
   line-height: 1.25;
 }
 
+.q-head .q-text.long {
+  font-size: 14px;
+  line-height: 1.22;
+}
+
 .timer {
   flex: none;
   width: 48px;
@@ -201,6 +206,10 @@ h1 {
   grid-template-columns: 1fr;
   grid-auto-rows: 1fr;
   min-height: 50vh;
+}
+
+.answers.is-disabled {
+  pointer-events: none;
 }
 
 .answer {

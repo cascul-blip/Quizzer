@@ -3,7 +3,7 @@ import type { VNode } from "preact";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { PhoneModeScreen } from "../src/client/player/modes.tsx";
-import { PacedQuestionAnswering, PacedQuestionFeedback, PacedQuestionIntro } from "../src/client/player/paced-question.tsx";
+import { PacedQuestionAnswering, PacedQuestionAnswerReveal, PacedQuestionFeedback, PacedQuestionIntro } from "../src/client/player/paced-question.tsx";
 import type { QuestionView } from "../src/shared/mode-views.ts";
 import type { ClassicView } from "../src/shared/modes/classic.ts";
 import type { ClientMsg } from "../src/shared/protocol.ts";
@@ -18,6 +18,15 @@ const question: QuestionView = {
   options: ["One", "Two"],
   timeLimitSec: 15,
   remainingMs: 15_000,
+};
+const pinQuestion: QuestionView = {
+  ...question,
+  type: "pin",
+  image: "locations.png",
+  spots: [
+    { x: 0.2, y: 0.4 },
+    { x: 0.7, y: 0.2 },
+  ],
 };
 const unanswered = { myChoice: null, myText: null };
 
@@ -74,6 +83,7 @@ describe("Paced question on the phone", () => {
       dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(submit.mock.calls).toEqual([[0, "holly"]]);
+    expect(dom.vibrate.mock.calls).toEqual([[30]]);
     expect(dom.root.querySelector(".locked-text")?.textContent).toBe("holly");
     show(<PacedQuestionAnswering question={text} view={{ ...unanswered, myText: "Holly" }} submit={submit} />);
     expect(dom.root.querySelector(".locked-text")?.textContent).toBe("Holly");
@@ -84,16 +94,7 @@ describe("Paced question on the phone", () => {
 
   test("sets the pin without answering, then submits the chosen spot", () => {
     const submit = mock((_option: number, _text?: string) => {});
-    const pin: QuestionView = {
-      ...question,
-      type: "pin",
-      image: "locations.png",
-      spots: [
-        { x: 0.2, y: 0.4 },
-        { x: 0.7, y: 0.2 },
-      ],
-    };
-    show(<PacedQuestionAnswering question={pin} view={unanswered} submit={submit} />);
+    show(<PacedQuestionAnswering question={pinQuestion} view={unanswered} submit={submit} />);
     expect(dom.root.querySelector(".pin-img")?.getAttribute("src")).toBe("/locations.png");
     expect(dom.root.querySelector<HTMLButtonElement>(".pin-submit")!.disabled).toBe(true);
     click('[aria-label="Spot Two"]');
@@ -101,7 +102,135 @@ describe("Paced question on the phone", () => {
     expect(submit).not.toHaveBeenCalled();
     click(".pin-submit");
     expect(submit.mock.calls).toEqual([[1]]);
+    expect(dom.vibrate.mock.calls).toEqual([[30]]);
     expect(dom.root.textContent).toContain("Answer locked in");
+  });
+
+  test("applies the long class only when visible question text exceeds 140 characters", () => {
+    const submit = mock((_option: number, _text?: string) => {});
+    const exact = "a".repeat(140);
+    show(<PacedQuestionAnswering question={{ ...question, text: exact }} view={unanswered} submit={submit} />);
+    expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(false);
+
+    const over = "a".repeat(141);
+    show(<PacedQuestionAnswering question={{ ...question, text: over }} view={unanswered} submit={submit} />);
+    expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(true);
+
+    const mathWithinLimit = `${"a".repeat(130)} $\\frac{1}{2}$`;
+    show(<PacedQuestionAnswering question={{ ...question, text: mathWithinLimit }} view={unanswered} submit={submit} />);
+    expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(false);
+  });
+
+  test("uses custom locked-screen class, heading and subtitle when provided", () => {
+    const submit = mock((_option: number, _text?: string) => {});
+    show(
+      <PacedQuestionAnswering
+        question={question}
+        view={{ myChoice: 0, myText: null }}
+        submit={submit}
+        lockedScreen={{ className: "duel-locked", heading: "Locked in", subtitle: "Hand on your holster…", subtitleClassName: "duel-ask" }}
+      />,
+    );
+    expect(dom.root.querySelector("main.center.duel-locked")).not.toBeNull();
+    expect(dom.root.querySelector("h1")?.textContent).toBe("Locked in");
+    expect(dom.root.querySelector("p.duel-ask")?.textContent).toBe("Hand on your holster…");
+  });
+
+  test("renders the banner slot between the question image and answer controls for choice, text and Pin questions", () => {
+    const submit = mock((_option: number, _text?: string) => {});
+    const banner = <div class="test-banner">Driver note</div>;
+
+    show(<PacedQuestionAnswering question={{ ...question, image: "pic.png" }} view={unanswered} submit={submit} banner={banner} />);
+    const choiceChildren = Array.from(dom.root.querySelector("main.answering")!.children).map((el) => el.className);
+    expect(choiceChildren).toEqual(["q-head", "q-img", "test-banner", "answers n2"]);
+
+    show(<PacedQuestionAnswering question={{ ...question, type: "text", options: [], image: "pic.png" }} view={unanswered} submit={submit} banner={banner} />);
+    const textChildren = Array.from(dom.root.querySelector("main.answering")!.children).map((el) => el.className);
+    expect(textChildren).toEqual(["q-head", "q-img", "test-banner", "text-answer"]);
+
+    show(<PacedQuestionAnswering question={pinQuestion} view={unanswered} submit={submit} banner={banner} />);
+    const pinChildren = Array.from(dom.root.querySelector("main.answering")!.children).map((el) => el.className);
+    expect(pinChildren).toEqual(["q-head", "test-banner", "pin-dragger"]);
+  });
+
+  test("blocks choice clicks, typed input, Pin selection and vibration while disabled", () => {
+    const submit = mock((_option: number, _text?: string) => {});
+    show(<PacedQuestionAnswering question={question} view={unanswered} submit={submit} disabled />);
+    expect(dom.root.querySelector(".answers")?.classList.contains("is-disabled")).toBe(true);
+    click(".answer:first-child");
+    expect(submit).not.toHaveBeenCalled();
+    expect(dom.vibrate).not.toHaveBeenCalled();
+    expect(dom.root.textContent).not.toContain("Answer locked in");
+
+    const textQuestion: QuestionView = { ...question, type: "text", options: [] };
+    show(<PacedQuestionAnswering question={textQuestion} view={unanswered} submit={submit} disabled />);
+    const input = dom.root.querySelector("input")!;
+    expect(input.disabled).toBe(true);
+    act(() => {
+      input.value = "holly";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(dom.root.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    act(() => {
+      dom.root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(submit).not.toHaveBeenCalled();
+    expect(dom.vibrate).not.toHaveBeenCalled();
+
+    show(<PacedQuestionAnswering question={pinQuestion} view={unanswered} submit={submit} disabled />);
+    click('[aria-label="Spot Two"]');
+    expect(dom.root.querySelector<HTMLButtonElement>(".pin-submit")!.disabled).toBe(true);
+    click(".pin-submit");
+    expect(submit).not.toHaveBeenCalled();
+    expect(dom.vibrate).not.toHaveBeenCalled();
+  });
+
+  test("renders full-list and correct-only option reveals through the shared answer reveal", () => {
+    show(<PacedQuestionAnswerReveal question={question} correct={[1]} choice={0} />);
+    const fullItems = Array.from(dom.root.querySelectorAll(".reveal-item"));
+    expect(fullItems).toHaveLength(2);
+    expect(fullItems[0]?.classList.contains("is-other")).toBe(true);
+    expect(fullItems[0]?.classList.contains("is-wrong-pick")).toBe(true);
+    expect(fullItems[0]?.textContent).toContain("✗ Your pick");
+    expect(fullItems[1]?.classList.contains("is-correct")).toBe(true);
+    expect(fullItems[1]?.textContent).toContain("✓ Answer");
+
+    show(<PacedQuestionAnswerReveal question={question} correct={[0, 1]} choice={1} />);
+    const bothCorrect = Array.from(dom.root.querySelectorAll(".reveal-item"));
+    expect(bothCorrect[0]?.textContent).toContain("✓ Correct");
+    expect(bothCorrect[1]?.textContent).toContain("Your pick");
+    expect(bothCorrect[1]?.textContent).not.toContain("✗ Your pick");
+
+    show(<PacedQuestionAnswerReveal question={question} correct={[1]} choice={0} onlyCorrect />);
+    const onlyItems = Array.from(dom.root.querySelectorAll(".reveal-item"));
+    expect(onlyItems).toHaveLength(1);
+    expect(onlyItems[0]?.classList.contains("is-correct")).toBe(true);
+    expect(onlyItems[0]?.textContent).toContain("Two");
+    expect(onlyItems[0]?.textContent).toContain("✓ Answer");
+    expect(onlyItems[0]?.textContent).not.toContain("Your pick");
+
+    show(<PacedQuestionAnswerReveal question={question} correct={[0, 1]} choice={0} onlyCorrect />);
+    expect(dom.root.querySelectorAll(".reveal-item")).toHaveLength(2);
+    expect(dom.root.querySelector(".reveal-item")?.textContent).toContain("✓ Correct");
+  });
+
+  test("renders typed text with an optional class and Pin question boards in the shared answer reveal", () => {
+    const textQuestion: QuestionView = { ...question, type: "text", options: ["Two"] };
+    show(<PacedQuestionAnswerReveal question={textQuestion} correct={[0]} myText="two" typedClassName="duel-typed" onlyCorrect />);
+    expect(dom.root.querySelector("p.muted.duel-typed")?.textContent).toBe("You typed: two");
+    expect(dom.root.querySelector(".reveal-item")?.textContent).toContain("Two");
+
+    show(<PacedQuestionAnswerReveal question={textQuestion} correct={[0]} myText={null} onlyCorrect />);
+    expect(dom.root.querySelector("p.muted")).toBeNull();
+
+    show(<PacedQuestionAnswerReveal question={pinQuestion} correct={[1]} choice={0} onlyCorrect />);
+    expect(dom.root.querySelector(".pin-result .pin-board")).not.toBeNull();
+    expect(dom.root.querySelector(".has-pin.is-wrong")?.getAttribute("aria-label")).toBe("Spot One");
+    expect(dom.root.querySelector(".pin-spot.is-correct")?.getAttribute("aria-label")).toBe("Spot Two");
+
+    show(<PacedQuestionAnswerReveal question={pinQuestion} correct={[1]} choice={1} onlyCorrect />);
+    expect(dom.root.querySelector(".has-pin.is-wrong")).toBeNull();
+    expect(dom.root.querySelector(".has-pin.is-correct")?.getAttribute("aria-label")).toBe("Spot Two");
   });
 
   test("shows the verdict, right answers, wrong pick, typed answer, reward and standing", () => {
@@ -141,17 +270,8 @@ describe("Paced question on the phone", () => {
   });
 
   test("shows the pin at the player's wrong spot and marks the right spot", () => {
-    const pin: QuestionView = {
-      ...question,
-      type: "pin",
-      image: "locations.png",
-      spots: [
-        { x: 0.2, y: 0.4 },
-        { x: 0.7, y: 0.2 },
-      ],
-    };
     show(
-      <PacedQuestionFeedback question={pin} result={{ choice: 0, correct: [1], wasCorrect: false }} myText={null} reward="+0 chips">
+      <PacedQuestionFeedback question={pinQuestion} result={{ choice: 0, correct: [1], wasCorrect: false }} myText={null} reward="+0 chips">
         1 chip
       </PacedQuestionFeedback>,
     );
