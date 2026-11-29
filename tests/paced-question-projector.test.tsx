@@ -784,7 +784,7 @@ describe("Paced question through the projector mode entries", () => {
     expectScreenControls();
 
     show(<Stage view={{ ...view, phase: "podium", question: null }} send={send} enteredFromLobby={false} />);
-    expect(topbarPills()).toEqual(["👥 1"]);
+    expect(topbarPills()).toEqual(["👥 1 / 2"]);
     expect(dom.root.querySelector("header .pacing-toggle")).toBeNull();
     expect(headerButton("End game")).toBeUndefined();
     expectScreenControls();
