@@ -113,9 +113,9 @@ describe("question flow", () => {
     game.start();
     for (let i = 0; i < 2; i++) {
       toOpen(game, clock);
-      game.skip();
-      game.next();
-      game.next();
+      game.session.skip();
+      game.session.next();
+      game.session.next();
     }
     toOpen(game, clock);
     game.answer(a.id, 2, 0);
@@ -131,7 +131,7 @@ describe("question flow", () => {
     const seen: string[] = [];
     for (let guard = 0; guard < 50 && game.session.phase !== "podium"; guard++) {
       seen.push(game.session.phase);
-      game.next();
+      game.session.next();
     }
     expect(seen).toEqual(["intro", "open", "reveal", "leaderboard", "intro", "open", "reveal", "leaderboard", "intro", "open", "reveal"]);
     expect(game.session.phase).toBe("podium");
@@ -145,7 +145,7 @@ describe("question flow", () => {
     game.session.join("A");
     game.start();
     toOpen(game, clock);
-    game.skip();
+    game.session.skip();
     clock.advance(60_000);
     expect(game.session.phase).toBe("reveal");
   });
@@ -156,10 +156,10 @@ describe("question flow", () => {
     game.session.join("B");
     game.start();
     expect(game.session.phase).toBe("intro");
-    game.skip();
+    game.session.skip();
     expect(game.session.phase).toBe("open");
     expect(game.answer(a.id, 0, 1)).toBe(true);
-    game.skip();
+    game.session.skip();
     expect(game.session.phase).toBe("reveal");
   });
 
@@ -168,7 +168,7 @@ describe("question flow", () => {
     game.session.join("A");
     game.start();
     toOpen(game, clock);
-    game.skip();
+    game.session.skip();
     expect(game.session.phase).toBe("reveal");
     clock.advance(AUTO_REVEAL_MS);
     expect(game.session.phase).toBe("leaderboard");
@@ -182,8 +182,8 @@ describe("question flow", () => {
     game.session.join("A");
     game.start();
     toOpen(game, clock);
-    game.skip();
-    game.setPacing("auto");
+    game.session.skip();
+    game.session.setPacing("auto");
     clock.advance(AUTO_REVEAL_MS);
     expect(game.session.phase).toBe("leaderboard");
   });
@@ -242,7 +242,7 @@ describe("views", () => {
     game.answer(a.id, 0, 2);
     v = game.playerView(a.id);
     expect(v.kind === "classic" && v.myChoice).toBe(2);
-    game.skip();
+    game.session.skip();
     v = game.playerView(a.id);
     expect(v.kind === "classic" && v.result).toEqual({ choice: 2, correct: [1], wasCorrect: false, points: 0 });
   });
@@ -263,9 +263,9 @@ describe("views", () => {
     game.answer(ids[2]!, 0, 1);
     clock.advance(500);
     game.answer(ids[0]!, 0, 1);
-    game.skip();
+    game.session.skip();
     expect(batched()).toEqual(ids.map((id) => game.playerView(id)));
-    while (game.session.phase !== "podium") game.next();
+    while (game.session.phase !== "podium") game.session.next();
     expect(batched()).toEqual(ids.map((id) => game.playerView(id)));
   });
 
@@ -505,14 +505,14 @@ describe("streaks", () => {
       clock.advance(INTRO_MS);
       game.answer(a.id, i, aPicks[i]!);
       if (bPicks[i] !== null) game.answer(b.id, i, bPicks[i]!);
-      game.skip();
+      game.session.skip();
       aStreaks.push(a.streak);
       bStreaks.push(b.streak);
       expect(game.leaderboard().find((e) => e.id === a.id)!.streak).toBe(a.streak);
       const v = game.playerView(a.id);
       expect(v.kind === "classic" && v.me.streak).toBe(a.streak);
-      game.next();
-      game.next();
+      game.session.next();
+      game.session.next();
     }
     expect(aStreaks).toEqual([1, 2, 3, 4, 0, 1]);
     expect(bStreaks).toEqual([1, 0, 1, 2, 3, 4]);

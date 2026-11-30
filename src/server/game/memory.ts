@@ -11,7 +11,7 @@ import {
 } from "../../shared/modes/memory.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
-import type { LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
@@ -88,6 +88,7 @@ export class MemoryGame {
       onDeparted: (player, reason) => this.departed(player, reason),
     });
     this.boardSize = lobby.settings.boardSize;
+    this.setup = lobby.choices;
     const pairCount = this.boardSize ** 2 / 2;
     const faces = Array.from({ length: MEMORY_FACE_COUNT }, (_, face) => face);
     const chosenFaces = pairCount === faces.length ? faces : shuffle(faces, this.session.rng).slice(0, pairCount);
@@ -105,9 +106,8 @@ export class MemoryGame {
     return this.lobby.quiz.title;
   }
 
-  get choices() {
-    return { ...this.lobby.choices, pacing: this.session.pacing };
-  }
+  /** why: the lobby's choices as the game started; the hub reads the live pacing from the session. */
+  readonly setup: LobbyChoices;
 
   start(pacing?: Pacing): void {
     this.session.start(pacing, () => {
@@ -121,9 +121,7 @@ export class MemoryGame {
   }
 
   answer(playerId: string, index: number, value: AnswerValue): boolean {
-    return this.session.answer(playerId, index, value, (answer) => {
-      // checked: the session refuses an unknown player before it shapes the answer.
-      const player = this.session.players.get(playerId)!;
+    return this.session.answer(playerId, index, value, (answer, player) => {
       player.totalMs += answer.msSinceOpen;
       if (answer.correct) {
         player.correct++;
@@ -267,12 +265,10 @@ export class MemoryGame {
     const revealed = this.session.phase === "reveal";
     return {
       kind: "memory",
-      ...this.session.hostHeader(),
+      ...this.session.hostHeader("remaining"),
       quiz: { id: quiz.id, title: quiz.title, questionCount: quiz.questions.length },
       question,
       correct: revealed ? (this.session.currentQuestion?.correct ?? null) : null,
-      // why: Memory counts only the answers the round shows, so turn and feedback show none.
-      answeredCount: answers.length,
       revealTurnsNext: this.revealTurnsNext,
       answerCounts: revealed && question ? question.options.map((_, i) => answers.filter((a) => a.option === i).length) : null,
       players: rankBy([...this.session.players.values()], PLACE_ORDER, SHARED_PLACE_ORDER).map((p) => ({ ...playerView(p), connected: p.connected })),
@@ -283,7 +279,6 @@ export class MemoryGame {
       board: this.boardView(),
       turn: this.turn && { id: this.turn.id, playerId: this.turn.playerId, nickname: this.turn.nickname },
       feedback: this.feedback ? { matched: this.feedback.matched } : null,
-      phaseRemainingMs: this.session.phaseRemainingMs(),
     };
   }
 
@@ -304,7 +299,7 @@ export class MemoryGame {
     const turn = this.turn?.playerId === id ? this.turn : null;
     return {
       kind: "memory",
-      ...this.session.phoneHeader(),
+      ...this.session.phoneHeader("remaining"),
       title: this.lobby.quiz.title,
       me: playerView(player),
       question: this.questionView(),
@@ -321,7 +316,6 @@ export class MemoryGame {
               : { stage: "picking", step: turn.first === null ? 1 : 2 }),
           }
         : null,
-      phaseRemainingMs: this.session.phaseRemainingMs(),
       result: this.session.phase === "podium" ? this.podium.result(id) : null,
     };
   }

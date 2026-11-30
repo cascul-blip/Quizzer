@@ -192,6 +192,22 @@ describe("Memory Game", () => {
     expect(player(holly!)).toMatchObject({ me: { chips: 0 }, turn: null });
   });
 
+  test("the answered count shows the open question's answers through its reveal and none in the turn", async () => {
+    const {
+      host,
+      phones: [noel, holly],
+    } = await launch(["Noel", "Holly"], { count: 3 });
+    playQuestion(host, [noel!, holly!]);
+    playQuestion(host, [noel!, holly!]);
+    const index = openQuestion(host);
+    submit(noel!, index);
+    expect(projector()).toMatchObject({ phase: "open", answeredCount: 1 });
+    host.sendMsg({ type: "host.skip" });
+    expect(projector()).toMatchObject({ phase: "reveal", answeredCount: 1 });
+    host.sendMsg({ type: "host.next" });
+    expect(projector()).toMatchObject({ phase: "turn", answeredCount: 0 });
+  });
+
   test("fills a three-question phase across an eight-question quiz pass boundary", async () => {
     const {
       host,

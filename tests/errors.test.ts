@@ -75,9 +75,9 @@ describe("Classic", () => {
       const option = right ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i));
       expect(s.game.answer(id, s.game.session.qIndex, option)).toBe(true);
     }
-    if (s.game.session.phase === "open") s.game.next();
-    s.game.next();
-    if (s.game.session.phase === "leaderboard") s.game.next();
+    if (s.game.session.phase === "open") s.game.session.next();
+    s.game.session.next();
+    if (s.game.session.phase === "leaderboard") s.game.session.next();
   }
 
   test("wrong answers are counted per question; unanswered questions are not", () => {

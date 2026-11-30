@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
-import type { ModeEntry, StartContext } from "../src/server/game/mode-entry.ts";
+import type { LiveGame, ModeEntry, StartContext } from "../src/server/game/mode-entry.ts";
 import { MODES } from "../src/server/game/modes.ts";
+import { stateOf } from "../src/server/host-commands.ts";
 import type { AvatarChoice } from "../src/shared/avatars.ts";
 import type { Pacing } from "../src/shared/mode-views.ts";
 import { FakeClock, sampleQuiz, tempDir } from "./helpers.ts";
@@ -30,12 +31,12 @@ type Live = {
     finished: boolean;
     podium: { awards: unknown; rows: unknown[] };
     end(): void;
+    next(): void;
     qIndex: number;
     currentQuestion: { options: string[] } | null;
   };
-  choices: unknown;
+  setup: unknown;
   start(pacing?: Pacing): void;
-  next(): void;
   answer(playerId: string, qIndex: number, value: number): boolean;
   ladder?: string[];
   driver?: { id: string } | null;
@@ -99,7 +100,8 @@ describe("Lobby handoff to each paced mode", () => {
 
     test(`${mode} takes the lobby's choices and pacing`, () => {
       const s = begin(mode, { pacing: "auto" });
-      expect(s.game.choices).toEqual(s.lobby.choices);
+      // checked: begin builds the game through the mode entry, so it is that mode's LiveGame.
+      expect(stateOf(s.game as unknown as LiveGame).choices).toEqual(s.lobby.choices);
       expect(s.game.session.pacing).toBe("auto");
     });
 
@@ -224,7 +226,7 @@ describe("Lobby handoff to each paced mode", () => {
       // why: everyone answers right so the car does not crash and lose its driver.
       if (s.game.session.phase === "open")
         for (const id of s.game.session.players.keys()) s.game.answer(id, s.game.session.qIndex, s.game.session.qIndex === 1 ? 1 : 0);
-      s.game.next();
+      s.game.session.next();
     }
     return s.game.driver?.id;
   }

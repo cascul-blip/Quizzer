@@ -21,12 +21,12 @@ export interface HostCommandContext {
   handoff(lobby: Lobby, action: HandoffAction): void;
 }
 
-/** why: a game keeps its phase and players on its session; a Streamed session also keeps the choices (#468), a Paced game keeps its own (with the session's pacing). */
+/** why: a game keeps its phase and players on its session; a Streamed session also keeps the choices (#468), a Paced game keeps the choices it started with and the session the live pacing. */
 export function stateOf(game: Lobby | LiveGame) {
   if (game instanceof Lobby) return game;
-  if (!("choices" in game)) return game.session;
-  const { phase, players } = game.session;
-  return { phase, players, choices: game.choices };
+  if (!("setup" in game)) return game.session;
+  const { phase, players, pacing } = game.session;
+  return { phase, players, choices: { ...game.setup, pacing } };
 }
 
 /** why: a running game's lifecycle commands go through its session; the Lobby answers them itself. */

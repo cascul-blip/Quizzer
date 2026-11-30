@@ -61,13 +61,11 @@ export class RacerGame {
   private bag: string[] = [];
   readonly session: PacedSession<RacerPlayer, "confidence", Podium<RacerPlayer, RacerPlayer, RacerAwardKey>, RacerGame>;
 
-  constructor(
-    private readonly lobby: LobbyFacts<"racer">,
-    ctx: HubStart<RacerGame>,
-  ) {
+  constructor(lobby: LobbyFacts<"racer">, ctx: HubStart<RacerGame>) {
     const quiz = lobby.quiz;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.theme = modeTheme("racer", lobby.settings.theme);
+    this.setup = lobby.choices;
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.session = PacedSession.fromLobby<RacerPlayer, "confidence", RacerPlayer, RacerAwardKey, RacerGame>(lobby, ctx, this, {
@@ -97,9 +95,8 @@ export class RacerGame {
     this.questions = preparePlayOrder(quiz.questions, this.session.shuffle, this.session.rng);
   }
 
-  get choices(): LobbyChoices {
-    return { ...this.lobby.choices, pacing: this.session.pacing };
-  }
+  /** why: the lobby's choices as the game started; the hub reads the live pacing from the session. */
+  readonly setup: LobbyChoices;
 
   private newPlayer(base: BasePlayer): RacerPlayer {
     return { ...base, answers: [], correct: 0, wrong: 0, turnsDriven: 0, mphGained: 0, failsAsDriver: 0 };
@@ -159,18 +156,6 @@ export class RacerGame {
     if (this.session.phase !== "confidence") return false;
     this.lockIn();
     return true;
-  }
-
-  setPacing(pacing: Pacing): void {
-    this.session.setPacing(pacing);
-  }
-
-  next(): void {
-    this.session.next();
-  }
-
-  skip(): void {
-    this.session.skip();
   }
 
   private beginTurn(index: number): void {
@@ -263,7 +248,6 @@ export class RacerGame {
   }
 
   hostView(): HostRacerState {
-    const header = this.session.hostHeader();
     const q = this.session.currentQuestion;
     const podium = this.session.phase === "podium";
     const revealed = this.session.phase === "reveal" && !!q;
@@ -272,13 +256,12 @@ export class RacerGame {
     return {
       kind: "racer",
       theme: this.theme,
-      ...header,
+      ...this.session.hostHeader("remaining and duration"),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       question: this.questionView(),
       driver: this.driver,
       lever: this.lever,
       confidence: this.confidence,
-      answeredCount: answering ? header.answeredCount : 0,
       playerCount: this.session.players.size,
       players: [...this.session.players.values()].map((p) => ({
         id: p.id,
@@ -297,8 +280,6 @@ export class RacerGame {
       car: { ...this.car },
       lastTurn: this.lastTurn,
       ejected: revealed ? this.ejected : null,
-      phaseRemainingMs: this.session.phaseRemainingMs(),
-      phaseDurationMs: this.session.phaseDurationMs(),
       result: podium ? this.result() : null,
       awards: podium ? this.podium.awards : null,
       errors: podium ? this.errors() : null,
@@ -317,7 +298,7 @@ export class RacerGame {
     return {
       kind: "racer",
       theme: this.theme,
-      ...this.session.phoneHeader(),
+      ...this.session.phoneHeader("remaining and duration"),
       title: this.title,
       me: {
         id: p.id,
@@ -331,8 +312,6 @@ export class RacerGame {
       },
       playerCount: this.session.players.size,
       question: this.questionView(),
-      phaseRemainingMs: this.session.phaseRemainingMs(),
-      phaseDurationMs: this.session.phaseDurationMs(),
       isDriver: this.driver?.id === p.id,
       driver: this.driver,
       lever: this.lever,

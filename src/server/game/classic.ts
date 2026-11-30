@@ -66,14 +66,11 @@ export class ClassicGame {
       newJoiner: newPlayer,
       onNext: () => this.interceptNext(),
       onSetPacing: () => this.onSetPacing(),
+      countsAnsweredOnPodium: true,
     });
   }
 
   readonly setup: LobbyChoices;
-
-  get choices(): LobbyChoices {
-    return { ...this.setup, pacing: this.session.pacing };
-  }
 
   setAvatar(playerId: string, avatar: unknown, accessory: unknown): void {
     const p = this.session.players.get(playerId);
@@ -100,18 +97,6 @@ export class ClassicGame {
 
   setShuffle(opts: ShuffleOptions): void {
     this.session.setShuffle(opts);
-  }
-
-  next(): void {
-    this.session.next();
-  }
-
-  skip(): void {
-    this.session.skip();
-  }
-
-  setPacing(pacing: Pacing): void {
-    this.session.setPacing(pacing);
   }
 
   private onSetPacing(): void {

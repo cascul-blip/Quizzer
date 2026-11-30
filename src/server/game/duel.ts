@@ -106,11 +106,8 @@ export class DuelGame {
     }
   }
 
-  private readonly setup: LobbyChoices;
-
-  get choices(): LobbyChoices {
-    return { ...this.setup, pacing: this.session.pacing };
-  }
+  /** why: the lobby's choices as the game started; the hub reads the live pacing from the session. */
+  readonly setup: LobbyChoices;
 
   get round(): number {
     return this.session.qIndex + 1;
@@ -303,7 +300,7 @@ export class DuelGame {
     }));
     return {
       kind: "duel",
-      ...this.session.hostHeader(),
+      ...this.session.hostHeader("remaining and duration"),
       quiz: { id: this.quizId, title: this.title, questionCount: this.source.length },
       round: Math.max(1, this.round),
       rounds: this.rounds,
@@ -317,8 +314,6 @@ export class DuelGame {
       correct: this.session.phase === "reveal" && q ? q.correct : null,
       lastRound: this.lastRound,
       players,
-      phaseRemainingMs: this.session.phaseRemainingMs(),
-      phaseDurationMs: this.session.phaseDurationMs(),
       awards: podium ? this.podium.awards : null,
       errors: podium ? this.errors() : null,
     };
@@ -366,7 +361,7 @@ export class DuelGame {
     }
     return {
       kind: "duel",
-      ...this.session.phoneHeader(),
+      ...this.session.phoneHeader("remaining and duration"),
       title: this.title,
       me: { ...ref(p), arena: arenaNow, rank, points: p.points, wins: p.wins, losses: p.losses, draws: p.draws, reign: p.reign },
       playerCount: this.session.players.size,
@@ -375,8 +370,6 @@ export class DuelGame {
       theme: this.theme,
       revealElapsedMs: this.session.revealElapsedMs(),
       question: this.questionView(),
-      phaseRemainingMs: this.session.phaseRemainingMs(),
-      phaseDurationMs: this.session.phaseDurationMs(),
       arena,
       arenaCount: this.session.phase === "podium" ? pairArenas(this.ladder).length : this.arenas.length,
       opponents,

@@ -236,7 +236,7 @@ export class GameHub {
     if (action.type === "start") {
       installAndActivate(lobby.choices.mode, (game) => game.start(action.pacing));
     } else {
-      installAndActivate("classic", (game) => (action.type === "next" ? game.next() : lifecycleOf(game).end()));
+      installAndActivate("classic", (game) => (action.type === "next" ? game.session.next() : lifecycleOf(game).end()));
     }
   }
 
