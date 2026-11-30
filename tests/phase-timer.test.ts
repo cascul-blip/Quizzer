@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { GameFinish, GameLengthClock, PhaseTimer } from "../src/server/game/phase-timer.ts";
-import { RobotGame } from "../src/server/game/robot.ts";
-import { COUNTDOWN_MS, TowerGame } from "../src/server/game/tower.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { robotMode } from "../src/server/game/robot.ts";
+import { COUNTDOWN_MS, towerMode } from "../src/server/game/tower.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 type Phase = "countdown" | "playing" | "podium";
 
@@ -236,7 +236,7 @@ describe("Phase timer through the game modes", () => {
     lobby.setModeSettings("tower", { teams: 2, minutes: 5, monster: true });
     lobby.join("Ann");
     lobby.join("Bo");
-    const game = TowerGame.fromLobby(lobby.handoffFacts("tower"), { clock, onFinish });
+    const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock, onFinish })).game;
     return { clock, game };
   }
 
@@ -263,7 +263,7 @@ describe("Phase timer through the game modes", () => {
     const { clock, game } = tower(() => finished++);
     game.start();
     clock.advance(COUNTDOWN_MS + 300_000);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     game.session.end();
     clock.advance(600_000);
     expect(finished).toBe(1);
@@ -277,7 +277,7 @@ describe("Phase timer through the game modes", () => {
     game.session.dispose();
     clock.advance(600_000);
     expect(finished).toBe(0);
-    expect(game.phase).toBe("playing");
+    expect(game.session.phase).toBe("playing");
     expect(game.hostView()).toMatchObject({ egg: null });
   });
 
@@ -286,10 +286,10 @@ describe("Phase timer through the game modes", () => {
     const lobby = new Lobby(sampleQuiz());
     lobby.setMode("robot");
     lobby.join("Ann");
-    const game = RobotGame.fromLobby(lobby.handoffFacts("robot"), { clock });
+    const game = robotMode.start(lobby.handoffFacts("robot"), startContext({ clock })).game;
     game.start();
     clock.advance(game.phaseEndsAt - clock.now());
-    expect(game.phase).toBe("quiz");
+    expect(game.session.phase).toBe("quiz");
     expect(game.marked.size).toBe(0);
     clock.advance(game.phaseDurationMs - 5000 - 1);
     expect(game.marked.size).toBe(0);
@@ -297,6 +297,6 @@ describe("Phase timer through the game modes", () => {
     expect(game.marked.size).toBeGreaterThan(0);
     game.session.dispose();
     clock.advance(600_000);
-    expect(game.phase).toBe("quiz");
+    expect(game.session.phase).toBe("quiz");
   });
 });

@@ -1,27 +1,30 @@
 import { describe, expect, test } from "bun:test";
-import { CupGame } from "../src/server/game/cup.ts";
-import { FightGame } from "../src/server/game/fight.ts";
-import { GiftGame } from "../src/server/game/gift.ts";
-import { LandGame } from "../src/server/game/land.ts";
+import { cupMode } from "../src/server/game/cup.ts";
+import { fightMode } from "../src/server/game/fight.ts";
+import { giftMode } from "../src/server/game/gift.ts";
+import { landMode } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
-import { RobotGame } from "../src/server/game/robot.ts";
-import { SiegeGame } from "../src/server/game/siege.ts";
-import { SledGame } from "../src/server/game/sled.ts";
+import { robotMode } from "../src/server/game/robot.ts";
+import { siegeMode } from "../src/server/game/siege.ts";
+import { sledMode } from "../src/server/game/sled.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
-import { TowerGame } from "../src/server/game/tower.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { towerMode } from "../src/server/game/tower.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function answerIn(game: { session: { answer(id: string, seq: number, option: number): object | null } }, id: string, seq: number, option: number): boolean {
   return game.session.answer(id, seq, option) !== null;
 }
 
 interface StreamedGame {
-  readonly phase: string;
-  readonly players: ReadonlyMap<string, unknown>;
   readonly phaseEndsAt?: number;
   playerView(id: string): { question: { seq: number } | null; feedback: unknown } | null;
   start(): void;
-  readonly session: { end(): void; answer(id: string, seq: number, option: number): object | null };
+  readonly session: {
+    readonly phase: string;
+    readonly players: ReadonlyMap<string, unknown>;
+    end(): void;
+    answer(id: string, seq: number, option: number): object | null;
+  };
 }
 
 interface Scenario {
@@ -55,15 +58,15 @@ function answerUntilPhaseChangesWithFlashVisible(scenario: Scenario, answering: 
   let answeredAt = -Infinity;
   // why: off the whole seconds, so no phase ends at the very instant a flash does.
   clock.advance(37);
-  for (let i = 0; i < 100_000 && answering.includes(game.phase); i++) {
+  for (let i = 0; i < 100_000 && answering.includes(game.session.phase); i++) {
     const question = game.playerView(id)!.question;
     if (question && answerIn(game, id, question.seq, WRONG)) answeredAt = clock.now();
     // why: steps miss the flash's end, so the check below sees a flash still showing.
     for (const ms of [130, 130, 130, 130, 130, 130, 130, 89, 1]) {
-      if (answering.includes(game.phase)) clock.advance(ms);
+      if (answering.includes(game.session.phase)) clock.advance(ms);
     }
   }
-  expect(game.phase).not.toBeOneOf(answering);
+  expect(game.session.phase).not.toBeOneOf(answering);
   expect(clock.now() - answeredAt).toBeLessThan(FEEDBACK_MS);
 }
 
@@ -77,28 +80,28 @@ function answerThenQuizEnds({ clock, game, id }: Scenario) {
 
 const MODES: Record<string, StreamedMode> = {
   "Tallest Tower": {
-    game: (clock) => TowerGame.fromLobby(lobbyFor("tower").handoffFacts("tower"), { clock }),
+    game: (clock) => towerMode.start(lobbyFor("tower").handoffFacts("tower"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: null,
   },
   "Land Grab": {
-    game: (clock) => LandGame.fromLobby(lobbyFor("land").handoffFacts("land"), { clock }),
+    game: (clock) => landMode.start(lobbyFor("land").handoffFacts("land"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: null,
   },
   "Hill Fight": {
-    game: (clock) => FightGame.fromLobby(lobbyFor("fight").handoffFacts("fight"), { clock }),
+    game: (clock) => fightMode.start(lobbyFor("fight").handoffFacts("fight"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     // why: the collapse is covered in tests/fight.test.ts with a tower that falls.
     advanceToBetweenRounds: null,
   },
   Sled: {
-    game: (clock) => SledGame.fromLobby(lobbyFor("sled").handoffFacts("sled"), { clock }),
+    game: (clock) => sledMode.start(lobbyFor("sled").handoffFacts("sled"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: (scenario) => answerUntilPhaseChangesWithFlashVisible(scenario, ["chase"]),
   },
   "Cup of Death": {
-    game: (clock) => CupGame.fromLobby(lobbyFor("cup").handoffFacts("cup"), { clock }),
+    game: (clock) => cupMode.start(lobbyFor("cup").handoffFacts("cup"), startContext({ clock })).game,
     advanceToAnswering: (clock, game) => {
       clock.advance(3_000);
       clock.advance(game.phaseEndsAt! - clock.now());
@@ -106,17 +109,17 @@ const MODES: Record<string, StreamedMode> = {
     advanceToBetweenRounds: answerThenQuizEnds,
   },
   "Robot Attack": {
-    game: (clock) => RobotGame.fromLobby(lobbyFor("robot").handoffFacts("robot"), { clock }),
+    game: (clock) => robotMode.start(lobbyFor("robot").handoffFacts("robot"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: answerThenQuizEnds,
   },
   "Kingdom Siege": {
-    game: (clock) => SiegeGame.fromLobby(lobbyFor("siege").handoffFacts("siege"), { clock }),
+    game: (clock) => siegeMode.start(lobbyFor("siege").handoffFacts("siege"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     advanceToBetweenRounds: (scenario) => answerUntilPhaseChangesWithFlashVisible(scenario, ["build", "wave"]),
   },
   "Gift Grab": {
-    game: (clock) => GiftGame.fromLobby(lobbyFor("gift").handoffFacts("gift"), { clock }),
+    game: (clock) => giftMode.start(lobbyFor("gift").handoffFacts("gift"), startContext({ clock })).game,
     advanceToAnswering: (clock) => clock.advance(3_000),
     // why: its bonus round is within playing, not a phase between; see its own test below.
     advanceToBetweenRounds: null,
@@ -127,7 +130,7 @@ function started(mode: StreamedMode): Scenario {
   const clock = new FakeClock();
   const game = mode.game(clock);
   game.start();
-  return { clock, game, id: [...game.players.keys()][0]! };
+  return { clock, game, id: [...game.session.players.keys()][0]! };
 }
 
 function answerOnce({ game, id }: Scenario, option = RIGHT) {
@@ -139,7 +142,7 @@ describe("Streamed question feedback", () => {
   for (const [name, mode] of Object.entries(MODES)) {
     test(`${name} shows no question or feedback during the countdown`, () => {
       const { game, id } = started(mode);
-      expect(game.phase).toBe("countdown");
+      expect(game.session.phase).toBe("countdown");
       expect(game.playerView(id)).toMatchObject({ question: null, feedback: null });
     });
 
@@ -150,7 +153,7 @@ describe("Streamed question feedback", () => {
       answerOnce(scenario, WRONG);
       expect(scenario.game.playerView(scenario.id)!.feedback).not.toBeNull();
       scenario.game.session.end();
-      expect(scenario.game.phase).toBe("podium");
+      expect(scenario.game.session.phase).toBe("podium");
       expect(scenario.game.playerView(scenario.id)!.feedback).toBeNull();
       expect(scenario.game.playerView(scenario.id)!.question).toBeNull();
     });
@@ -160,7 +163,7 @@ describe("Streamed question feedback", () => {
         const scenario = started(mode);
         mode.advanceToAnswering(scenario.clock, scenario.game);
         mode.advanceToBetweenRounds!(scenario);
-        expect(scenario.game.phase).not.toBe("podium");
+        expect(scenario.game.session.phase).not.toBe("podium");
         expect(scenario.game.playerView(scenario.id)).toMatchObject({ question: null, feedback: null });
       });
     }
@@ -168,25 +171,25 @@ describe("Streamed question feedback", () => {
 
   test("Cup of Death hides the feedback flash once an answer makes a player safe, while the quiz goes on", () => {
     const clock = new FakeClock();
-    const game = CupGame.fromLobby(lobbyFor("cup").handoffFacts("cup"), { clock });
+    const game = cupMode.start(lobbyFor("cup").handoffFacts("cup"), startContext({ clock })).game;
     game.start();
     MODES["Cup of Death"]!.advanceToAnswering(clock, game);
-    const ana = [...game.players.values()][0]!;
+    const ana = [...game.session.players.values()][0]!;
     while (!ana.safe) {
       answerOnce({ clock, game, id: ana.id });
       if (!ana.safe) clock.advance(FEEDBACK_MS);
     }
-    expect(game.phase).toBe("quiz");
+    expect(game.session.phase).toBe("quiz");
     expect(game.playerView(ana.id)).toMatchObject({ question: null, feedback: null });
     expect(answerIn(game, ana.id, 1, RIGHT)).toBe(false);
   });
 
   test("Gift Grab hides the question and the feedback flash during its bonus round", () => {
     const clock = new FakeClock();
-    const game = GiftGame.fromLobby(lobbyFor("gift").handoffFacts("gift"), { clock });
+    const game = giftMode.start(lobbyFor("gift").handoffFacts("gift"), startContext({ clock })).game;
     game.start();
     clock.advance(3_000);
-    const id = [...game.players.keys()][0]!;
+    const id = [...game.session.players.keys()][0]!;
     for (let i = 0; i < 5; i++) {
       const question = game.playerView(id)!.question!;
       expect(answerIn(game, id, question.seq, RIGHT)).toBe(true);
@@ -200,10 +203,10 @@ describe("Streamed question feedback", () => {
 
   test("Gift Grab takes an answer one tick before the game's end and refuses it at the end", () => {
     const clock = new FakeClock();
-    const game = GiftGame.fromLobby(lobbyFor("gift").handoffFacts("gift"), { clock });
+    const game = giftMode.start(lobbyFor("gift").handoffFacts("gift"), startContext({ clock })).game;
     game.start();
     clock.advance(3_000);
-    const id = [...game.players.keys()][0]!;
+    const id = [...game.session.players.keys()][0]!;
     clock.advance(game.hostView().remainingMs - 1);
     expect(answerIn(game, id, game.playerView(id)!.question!.seq, WRONG)).toBe(true);
     const seq = game.playerView(id)!.question!.seq;

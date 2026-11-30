@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { FightGame } from "../src/server/game/fight.ts";
+import { fightMode } from "../src/server/game/fight.ts";
 import { gingerbreadGround, gingerbreadTerrain } from "../src/shared/fight-ground.ts";
 import type { HillHeight } from "../src/shared/fight-physics.ts";
 import { COL_W, COLS, carve, GROUND, HILL_HEIGHTS, launchVector, MAX_PULL, simulate } from "../src/shared/fight-physics.ts";
-import { sampleQuiz } from "./helpers.ts";
+import { lobbyFacts, startContext } from "./helpers.ts";
 
 for (const hill of ["low", "medium", "high"] as HillHeight[]) {
   describe(`painted ${hill} gingerbread ground`, () => {
@@ -15,7 +15,7 @@ for (const hill of ["low", "medium", "high"] as HillHeight[]) {
         expect(Number.isFinite(terrain[i])).toBe(true);
         if (i * COL_W <= 230 || i * COL_W >= 770) expect(terrain[i]).toBe(GROUND);
       }
-      const game = new FightGame(sampleQuiz(), { hill, theme: "christmas", shuffleAnswers: false });
+      const game = fightMode.start(lobbyFacts("fight", { settings: { hill, theme: "christmas" }, players: [] }), startContext()).game;
       expect(game.terrain).toEqual(terrain);
       expect(game.hostView().hill).toBe(hill);
       const player = game.join("Baker");

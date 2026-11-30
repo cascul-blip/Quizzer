@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Lobby } from "../src/server/game/lobby.ts";
-import { SiegeGame } from "../src/server/game/siege.ts";
+import { siegeMode } from "../src/server/game/siege.ts";
 import { siegeDefenderPhrase } from "../src/shared/modes/siege.ts";
 import { modeTheme, THEMED_MODES } from "../src/shared/themed-modes.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 describe("Kingdom Siege themes", () => {
   test("defenders read the same in a sentence on the server and the phone, with the right article", () => {
@@ -27,7 +27,7 @@ describe("Kingdom Siege themes", () => {
       lobby.setModeSettings("siege", { waves: 10, theme });
       lobby.setModeSettings("siege", { waves: 5 });
       expect(lobby.settings.siege.theme).toBe(theme);
-      const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock: new FakeClock() });
+      const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock: new FakeClock() })).game;
       expect(game.hostView().settings).toEqual({ waves: 5, theme });
       expect(game.playerView(player.id)?.theme).toBe(theme);
     }

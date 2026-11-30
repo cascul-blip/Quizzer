@@ -642,7 +642,7 @@ describe("Game mode: Kingdom Siege", () => {
     await host.hostState((v) => v.kind === "siege" && v.phase === "wave" && v.wave === 1);
     const siege = hub.game as SiegeGame;
     siege.battlefield.spawn("goblin", 0, 1);
-    for (let i = 0; i < 120 && !(siege.phase === "build" && siege.wave === 2); i++) clock.advance(500);
+    for (let i = 0; i < 120 && !(siege.session.phase === "build" && siege.wave === 2); i++) clock.advance(500);
     hub.broadcast();
     const wave2 = await host.hostState((v) => v.kind === "siege" && v.phase === "build" && v.wave === 2);
     expect(wave2.view.kind === "siege" && wave2.view.hearts).toBeLessThan(10);

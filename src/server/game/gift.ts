@@ -15,13 +15,12 @@ import {
 import type { GiftAwardKey, GiftHit, GiftPhase, GiftStanding, HostGiftState, PlayerGiftView } from "../../shared/modes/gift.ts";
 import { giftShared } from "../../shared/modes/gift.ts";
 import type { Quiz } from "../../shared/quiz-schema.ts";
-import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, streamedModeEntry } from "./mode-entry.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
@@ -49,14 +48,6 @@ interface GiftPlayer extends BasePlayer, AnswerTotals {
   dudTaps: number;
   powerups: number;
   bonus: Bonus | null;
-}
-
-interface GiftOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (id: string) => void;
-  onFinish?: (game: GiftGame) => void;
 }
 
 function launchSchedule(round: number, rng: () => number): GiftItem[] {
@@ -90,29 +81,25 @@ export class GiftGame {
   private readonly durationMs: number;
   readonly session: StreamedSession<GiftPlayer, GiftPhase, Podium<GiftPlayer, GiftPlayer, GiftAwardKey>>;
 
-  private constructor(
-    private readonly quiz: Quiz,
-    readonly minutes: number,
-    shuffleAnswers: boolean,
-    protect: boolean,
-    opts: GiftOptions,
-  ) {
+  readonly minutes: number;
+  private readonly quiz: Quiz;
+
+  constructor(lobby: LobbyFacts<"gift">, ctx: StartContext) {
+    const { quiz } = lobby;
+    if (!quiz.questions.length) throw new GameError("This quiz has no questions");
+    this.quiz = quiz;
+    this.minutes = lobby.settings.minutes;
     this.quizId = quiz.id;
     this.title = quiz.title;
-    this.durationMs = minutes * 60_000;
-    this.session = new StreamedSession({
+    this.durationMs = this.minutes * 60_000;
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: lobby.settings.minutes,
       onDispose: () => {
-        for (const player of this.players.values()) player.bonus = null;
+        for (const player of this.session.players.values()) player.bonus = null;
       },
-      questions: quiz.questions,
-      shuffleAnswers,
-      protect,
-      clock: opts.clock,
-      rng: opts.rng,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
-      minutes,
-      canAnswer: (player) => !player.bonus && this.phase === "playing" && this.session.phases.remainingMs() > 0,
+      canAnswer: (player) => !player.bonus && this.session.phase === "playing" && this.session.phases.remainingMs() > 0,
       newJoiner: (base) => this.newPlayer(base),
       joinsClose: { phase: "finishing", message: "This game has finished accepting players" },
       onAnswer: (player, correct) => {
@@ -120,35 +107,16 @@ export class GiftGame {
         return "activity";
       },
       cleanup: () => {
-        for (const player of this.players.values()) player.bonus = null;
+        for (const player of this.session.players.values()) player.bonus = null;
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(giftShared.awards) },
+      awards: giftShared.awards,
+      podium: { build: () => this.buildPodium() },
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
   }
 
   private newPlayer(base: BasePlayer): Omit<GiftPlayer, keyof AnswerTotals> {
     return { ...base, score: 0, rounds: 0, goodTaps: 0, dudTaps: 0, powerups: 0, bonus: null };
-  }
-
-  static fromLobby(lobby: LobbyFacts<"gift">, opts: GiftOptions = {}): GiftGame {
-    if (!lobby.quiz.questions.length) throw new GameError("This quiz has no questions");
-    const game = new GiftGame(lobby.quiz, lobby.settings.minutes, lobby.shuffle.answers, lobby.protect, opts);
-    game.session.adoptLobby(lobby, (base) => game.newPlayer(base));
-    return game;
-  }
-
-  get choices(): LobbyChoices {
-    return this.session.choices;
-  }
-
-  get phase(): GiftPhase {
-    return this.session.phase;
-  }
-
-  get players(): Map<string, GiftPlayer> {
-    return this.session.players;
   }
 
   start(): void {
@@ -157,7 +125,7 @@ export class GiftGame {
 
   private beginPlaying(): void {
     this.session.startGameLength("playing", () => this.expire());
-    for (const player of this.players.values()) this.session.stream.open(player);
+    for (const player of this.session.players.values()) this.session.stream.open(player);
     this.session.changed();
   }
 
@@ -169,7 +137,7 @@ export class GiftGame {
   }
 
   private finishIfReady(): void {
-    if (this.phase === "finishing" && ![...this.players.values()].some((player) => player.bonus)) this.session.end();
+    if (this.session.phase === "finishing" && ![...this.session.players.values()].some((player) => player.bonus)) this.session.end();
   }
 
   private clearBonus(player: GiftPlayer): void {
@@ -202,12 +170,12 @@ export class GiftGame {
     this.session.phases.after(`bonus:${player.id}`, endsAt - this.session.clock.now(), () => {
       this.clearBonus(player);
       this.finishIfReady();
-      if (this.phase !== "podium") this.session.activity(player.id);
+      if (this.session.phase !== "podium") this.session.activity(player.id);
     });
   }
 
   tap(id: string, round: number, itemId: number): boolean {
-    const player = this.players.get(id);
+    const player = this.session.players.get(id);
     const bonus = player?.bonus;
     if (!player || !bonus || player.rounds !== round || !Number.isInteger(itemId) || bonus.hits.has(itemId)) return false;
     const item = bonus.items[itemId];
@@ -238,7 +206,7 @@ export class GiftGame {
   }
 
   private buildPodium(): Podium<GiftPlayer, GiftPlayer, GiftAwardKey> {
-    const players = [...this.players.values()];
+    const players = [...this.session.players.values()];
     return buildPodium({
       entries: players,
       order: GIFT_ORDER,
@@ -253,25 +221,26 @@ export class GiftGame {
   }
 
   private standings(): GiftStanding[] {
-    const ranked = this.phase === "podium" ? this.podium.places.map((p) => ({ ...p, rank: p.place })) : rankBy([...this.players.values()], GIFT_ORDER);
+    const ranked =
+      this.session.phase === "podium" ? this.podium.places.map((p) => ({ ...p, rank: p.place })) : rankBy([...this.session.players.values()], GIFT_ORDER);
     return ranked.map((player) => {
       const { id, nickname, avatar, rank, score, correct } = player;
-      const live = this.players.get(id);
+      const live = this.session.players.get(id);
       return { id, nickname, avatar, rank, score, correct, connected: live?.connected ?? false, inBonus: !!live?.bonus };
     });
   }
 
   private multiplier(): number {
-    if (this.phase === "countdown") return 1;
+    if (this.session.phase === "countdown") return 1;
     return giftMultiplier(this.durationMs - this.session.phases.remainingMs(), this.durationMs);
   }
 
   hostView(): HostGiftState {
     const standings = this.standings();
-    const final = this.phase === "podium";
+    const final = this.session.phase === "podium";
     return {
       kind: "gift",
-      phase: this.phase,
+      phase: this.session.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.quiz.questions.length },
       remainingMs: this.session.phases.remainingMs(),
       standings,
@@ -281,17 +250,17 @@ export class GiftGame {
   }
 
   playerView(id: string): PlayerGiftView | null {
-    const player = this.players.get(id);
+    const player = this.session.players.get(id);
     if (!player) return null;
     const bonus = player.bonus;
     return {
       kind: "gift",
-      phase: this.phase,
+      phase: this.session.phase,
       remainingMs: this.session.phases.remainingMs(),
       score: player.score,
       correct: player.correct,
       progress: bonus ? GIFT_CORRECT_TO_PLAY : player.correct % GIFT_CORRECT_TO_PLAY,
-      rank: this.phase === "podium" ? (this.podium.result(id)?.place ?? null) : null,
+      rank: this.session.phase === "podium" ? (this.podium.result(id)?.place ?? null) : null,
       ...this.session.stream.fragment(player),
       bonus: bonus
         ? {
@@ -334,12 +303,8 @@ export const giftMode: ModeEntry<"gift"> = streamedModeEntry<"gift">({
     if (!(GIFT_MINUTES as readonly number[]).includes(minutes)) throw new GameError("Unsupported game length");
     return { minutes };
   },
-  start(lobby, ctx) {
-    const game = GiftGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.minutes} min` };
-  },
-  session: (game) => game.session,
-  teams: () => null,
+  create: (lobby, ctx) => new GiftGame(lobby, ctx),
+  startLog: (game) => `${giftShared.name} started with ${game.session.players.size} player(s), ${game.minutes} min`,
   results: buildGiftResults,
   /** why: gift.tap is the only message Gift Grab handles itself. */
   handle(game, playerId, msg) {

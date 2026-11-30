@@ -1,14 +1,50 @@
+import { tmpdir } from "node:os";
+import type { Clock } from "../../src/server/game/common.ts";
 import { Lobby } from "../../src/server/game/lobby.ts";
-import { SiegeGame } from "../../src/server/game/siege.ts";
-import { FakeClock, sampleQuiz } from "../../tests/helpers.ts";
+import type { StartContext } from "../../src/server/game/mode-entry.ts";
+import { siegeMode } from "../../src/server/game/siege.ts";
+import type { Quiz } from "../../src/shared/quiz-schema.ts";
 
-const clock = new FakeClock();
-const lobby = new Lobby(sampleQuiz({ title: "Christmas Toybox" }));
+/** why: a clock the preview steps by hand, so the fixture freezes the game a few seconds in. */
+let now = 1_000_000;
+const timers = new Map<number, { at: number; fn: () => void }>();
+let seq = 0;
+const clock: Clock = {
+  now: () => now,
+  setTimeout: (fn, ms) => {
+    timers.set(++seq, { at: now + ms, fn });
+    return seq;
+  },
+  clearTimeout: (h) => void timers.delete(h as number),
+};
+function advance(ms: number) {
+  const end = now + ms;
+  for (;;) {
+    const next = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+    if (!next) break;
+    timers.delete(next[0]);
+    now = next[1].at;
+    next[1].fn();
+  }
+  now = end;
+}
+
+const quiz: Quiz = {
+  id: "preview-toybox",
+  title: "Christmas Toybox",
+  description: "",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  settings: { shuffleQuestions: false, shuffleAnswers: false },
+  questions: [{ id: "q1", type: "multiple_choice", text: "2 + 2?", timeLimitSec: 20, options: ["3", "4", "5", "22"], correct: [1] }],
+};
+const ctx: StartContext = { clock, dataDir: tmpdir(), onChange: () => {}, onActivity: () => {}, onTick: () => {}, onFinish: () => {} };
+const lobby = new Lobby(quiz);
 lobby.setMode("siege");
 const player = lobby.join("Holly");
-const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock });
+const game = siegeMode.start(lobby.handoffFacts("siege"), ctx).game;
 game.start();
-clock.advance(3000);
+advance(3000);
 const fixture = { host: game.hostView(), phone: game.playerView(player.id) };
 
 import { resolve } from "node:path";

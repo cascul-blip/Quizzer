@@ -2,14 +2,12 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import { CHRISTMAS_GLYPHS, glyphId, parseGlyph, variantsOf } from "../../shared/glyphs.ts";
 import type { HostSledState, PlayerSledView, SledAwardKey, SledPhase } from "../../shared/modes/sled.ts";
 import { CORRECT_PER_BOOST, sledShared } from "../../shared/modes/sled.ts";
-import type { Quiz } from "../../shared/quiz-schema.ts";
-import type { Clock } from "./common.ts";
 import { GameError, shuffle } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, streamedModeEntry, unhandled } from "./mode-entry.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
@@ -68,14 +66,6 @@ interface Instructor {
   endsAt: number;
 }
 
-interface SledOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: SledGame) => void;
-}
-
 export class SledGame {
   readonly runningMode = "sled" as const;
   readonly quizId: string;
@@ -95,21 +85,19 @@ export class SledGame {
   private boostSeq = 0;
   readonly session: StreamedSession<SledPlayer, SledPhase, Podium<SledPlayer, SledPlayer, SledAwardKey>>;
 
-  constructor(quiz: Quiz, opts: SledOptions & { shuffleAnswers?: boolean; protect?: boolean } = {}) {
+  constructor(lobby: LobbyFacts<"sled">, ctx: StartContext) {
+    const { quiz } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.questionCount = quiz.questions.length;
-    this.session = new StreamedSession({
-      questions: quiz.questions,
-      shuffleAnswers: !!opts.shuffleAnswers,
-      protect: opts.protect,
-      clock: opts.clock,
-      rng: opts.rng,
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: null,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "chase",
-      canAnswer: (p) => this.phase === "chase" && p.state === "question",
-      newJoiner: (base) => ({ ...this.newPlayer(base), state: this.phase === "trail" ? "waiting" : "question" }),
+      canAnswer: (p) => this.session.phase === "chase" && p.state === "question",
+      lobbyPlayer: (base) => this.newPlayer(base),
+      newJoiner: (base) => ({ ...this.newPlayer(base), state: this.session.phase === "trail" ? "waiting" : "question" }),
       onAnswer: (p, correct) => {
         if (correct && ++p.towardBoost >= CORRECT_PER_BOOST) {
           p.towardBoost = 0;
@@ -118,24 +106,10 @@ export class SledGame {
         }
         return "activity";
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(sledShared.awards) },
+      awards: sledShared.awards,
+      podium: { build: () => this.buildPodium() },
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
-  }
-
-  static fromLobby(lobby: LobbyFacts<"sled">, opts: SledOptions = {}): SledGame {
-    const game = new SledGame(lobby.quiz, { ...opts, shuffleAnswers: lobby.shuffle.answers, protect: lobby.protect });
-    game.session.adoptLobby(lobby, (base) => game.newPlayer(base));
-    return game;
-  }
-
-  get choices(): LobbyChoices {
-    return this.session.choices;
-  }
-
-  get players(): Map<string, SledPlayer> {
-    return this.session.players;
   }
 
   get distance(): number {
@@ -169,15 +143,11 @@ export class SledGame {
   }
 
   private connectedCount(): number {
-    return Math.max(1, [...this.players.values()].filter((p) => p.connected).length);
-  }
-
-  get phase(): SledPhase {
-    return this.session.phase;
+    return Math.max(1, [...this.session.players.values()].filter((p) => p.connected).length);
   }
 
   gap(now = this.session.clock.now()): number {
-    if (this.phase !== "chase") return this.storedGapSeconds;
+    if (this.session.phase !== "chase") return this.storedGapSeconds;
     return Math.max(0, this.storedGapSeconds - (this.speed * (now - this.gapUpdatedAtMs)) / 1000);
   }
 
@@ -190,7 +160,7 @@ export class SledGame {
     this.boostGapSeconds = BOOST_POWER / players;
     this.storedGapSeconds = gapSeconds;
     this.gapUpdatedAtMs = this.session.clock.now();
-    for (const p of this.players.values()) {
+    for (const p of this.session.players.values()) {
       if (p.state === "waiting") p.state = "question";
       this.session.stream.open(p);
     }
@@ -201,7 +171,7 @@ export class SledGame {
   private scheduleCatch(): void {
     const ms = Math.ceil((this.gap() / this.speed) * 1000);
     this.session.phases.after("catch", ms, () => {
-      if (this.phase === "chase") this.caught();
+      if (this.session.phase === "chase") this.caught();
     });
   }
 
@@ -213,9 +183,9 @@ export class SledGame {
   }
 
   boost(playerId: string): boolean {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     const now = this.session.clock.now();
-    if (!p || this.phase !== "chase" || p.state !== "boost" || now - p.boostReadyAt < BOOST_MIN_HOLD_MS) return false;
+    if (!p || this.session.phase !== "chase" || p.state !== "boost" || now - p.boostReadyAt < BOOST_MIN_HOLD_MS) return false;
     this.storedGapSeconds = Math.min(GAP_MAX, this.gap(now) + this.boostGapSeconds);
     this.gapUpdatedAtMs = now;
     this.boosts++;
@@ -241,7 +211,7 @@ export class SledGame {
 
   private startTrail(): void {
     const seekers = shuffle(
-      [...this.players.values()].filter((p) => p.connected),
+      [...this.session.players.values()].filter((p) => p.connected),
       this.session.rng,
     );
     if (seekers.length === 0) return this.nextLevel();
@@ -263,7 +233,7 @@ export class SledGame {
         endsAt: 0,
       };
     });
-    for (const p of this.players.values()) p.lockedUntil = 0;
+    for (const p of this.session.players.values()) p.lockedUntil = 0;
     this.session.phases.set("trail", TRAIL_MAX_MS, () => this.nextLevel());
     for (const ins of this.instructors) this.beginSymbol(ins);
     this.session.changed();
@@ -273,19 +243,19 @@ export class SledGame {
     ins.found.clear();
     const target = ins.symbols[ins.index]!;
     for (const id of ins.group) {
-      const p = this.players.get(id);
+      const p = this.session.players.get(id);
       if (p) p.grid = this.makeGrid(target);
     }
     ins.endsAt = this.session.clock.now() + TRAIL_SYMBOL_TIMEOUT_MS;
     this.session.phases.after(this.symbolSlot(ins), TRAIL_SYMBOL_TIMEOUT_MS, () => {
       // why: with nobody to describe or find, skip to the last symbol so this advance ends the trail.
-      if (!this.players.get(ins.playerId)?.connected || this.liveSeekers(ins) === 0) ins.index = TRAIL_SYMBOLS - 1;
+      if (!this.session.players.get(ins.playerId)?.connected || this.liveSeekers(ins) === 0) ins.index = TRAIL_SYMBOLS - 1;
       this.advance(ins);
     });
   }
 
   private liveSeekers(ins: Instructor): number {
-    return ins.group.filter((id) => this.players.get(id)?.connected).length;
+    return ins.group.filter((id) => this.session.players.get(id)?.connected).length;
   }
 
   private enoughFound(ins: Instructor): boolean {
@@ -307,10 +277,10 @@ export class SledGame {
   }
 
   tap(playerId: string, symbol: string): boolean | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     const ins = this.instructorOf(playerId);
     const now = this.session.clock.now();
-    if (!p || !ins || this.phase !== "trail" || ins.index >= TRAIL_SYMBOLS) return null;
+    if (!p || !ins || this.session.phase !== "trail" || ins.index >= TRAIL_SYMBOLS) return null;
     if (ins.found.has(playerId) || now < p.lockedUntil || !p.grid.includes(symbol)) return null;
     if (symbol !== ins.symbols[ins.index]) {
       p.lockedUntil = now + TRAIL_WRONG_LOCK_MS;
@@ -326,7 +296,7 @@ export class SledGame {
   }
 
   private advance(ins: Instructor): void {
-    if (this.phase !== "trail" || ins.index >= TRAIL_SYMBOLS) return;
+    if (this.session.phase !== "trail" || ins.index >= TRAIL_SYMBOLS) return;
     this.session.phases.cancel(this.symbolSlot(ins));
     ins.index++;
     if (ins.index < TRAIL_SYMBOLS) this.beginSymbol(ins);
@@ -347,7 +317,7 @@ export class SledGame {
   private departed(p: SledPlayer, reason: DepartureReason): void {
     if (reason === "away") {
       // why: a seeker whose phone dropped no longer holds the group back.
-      const ins = this.phase === "trail" ? this.instructorOf(p.id) : null;
+      const ins = this.session.phase === "trail" ? this.instructorOf(p.id) : null;
       if (ins && ins.index < TRAIL_SYMBOLS && this.enoughFound(ins)) this.advance(ins);
       return;
     }
@@ -356,11 +326,11 @@ export class SledGame {
       ins.found.delete(p.id);
       if (ins.playerId === p.id || ins.group.length === 0) ins.index = TRAIL_SYMBOLS;
     }
-    if (this.phase === "trail" && this.instructors.every((i) => i.index >= TRAIL_SYMBOLS)) this.nextLevel();
+    if (this.session.phase === "trail" && this.instructors.every((i) => i.index >= TRAIL_SYMBOLS)) this.nextLevel();
   }
 
   private buildPodium(): Podium<SledPlayer, SledPlayer, SledAwardKey> {
-    const players = [...this.players.values()];
+    const players = [...this.session.players.values()];
     return buildPodium({
       entries: players,
       order: [],
@@ -378,7 +348,7 @@ export class SledGame {
   hostView(): HostSledState {
     return {
       kind: "sled",
-      phase: this.phase,
+      phase: this.session.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questionCount },
       level: this.level,
       distanceMeters: this.distance,
@@ -390,10 +360,10 @@ export class SledGame {
       required: this.required,
       lastBoost: this.lastBoost,
       trail:
-        this.phase === "trail"
+        this.session.phase === "trail"
           ? {
               instructors: this.instructors.map((i) => ({
-                nickname: this.players.get(i.playerId)?.nickname ?? "?",
+                nickname: this.session.players.get(i.playerId)?.nickname ?? "?",
                 index: Math.min(i.index, TRAIL_SYMBOLS - 1),
                 total: TRAIL_SYMBOLS,
                 found: i.found.size,
@@ -402,15 +372,15 @@ export class SledGame {
               })),
             }
           : null,
-      players: [...this.players.values()].map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, connected: p.connected, state: p.state })),
-      playerCount: this.players.size,
-      awards: this.phase === "podium" ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(this.phase === "podium"),
+      players: [...this.session.players.values()].map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, connected: p.connected, state: p.state })),
+      playerCount: this.session.players.size,
+      awards: this.session.phase === "podium" ? this.podium.awards : null,
+      errors: this.session.stream.errorsWhen(this.session.phase === "podium"),
     };
   }
 
   private trailView(p: SledPlayer): PlayerSledView["trail"] {
-    if (this.phase !== "trail") return null;
+    if (this.session.phase !== "trail") return null;
     const timer = (i: Instructor) => ({
       symbolRemainingMs: i.index >= TRAIL_SYMBOLS ? 0 : Math.max(0, i.endsAt - this.session.clock.now()),
       symbolDurationMs: TRAIL_SYMBOL_TIMEOUT_MS,
@@ -442,15 +412,15 @@ export class SledGame {
   }
 
   playerView(playerId: string): PlayerSledView | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return null;
     let result: PlayerSledView["result"] = null;
-    if (this.phase === "podium") {
+    if (this.session.phase === "podium") {
       result = { distance: this.distance, level: this.level, awards: this.podium.result(p.id)?.awards ?? [] };
     }
     return {
       kind: "sled",
-      phase: this.phase,
+      phase: this.session.phase,
       title: this.title,
       level: this.level,
       distance: this.distance,
@@ -489,12 +459,8 @@ export const sledMode: ModeEntry<"sled"> = streamedModeEntry<"sled">({
   ...sledShared,
   defaultSettings: {},
   readSettings: () => ({}),
-  start(lobby, ctx) {
-    const game = SledGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s)` };
-  },
-  session: (game) => game.session,
-  teams: () => null,
+  create: (lobby, ctx) => new SledGame(lobby, ctx),
+  startLog: (game) => `${sledShared.name} started with ${game.session.players.size} player(s)`,
   results: buildSledResults,
   handle(game, playerId, msg) {
     switch (msg.type) {

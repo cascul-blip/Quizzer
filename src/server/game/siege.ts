@@ -10,7 +10,7 @@ import type {
   SiegeSettings,
 } from "../../shared/modes/siege.ts";
 import { siegeAwardLabels, siegeDefenderPhrase, siegeShared, siegeWords } from "../../shared/modes/siege.ts";
-import type { Question, Quiz } from "../../shared/quiz-schema.ts";
+import type { Question } from "../../shared/quiz-schema.ts";
 import type { SiegeDefenderType, SiegeWaves } from "../../shared/siege-rules.ts";
 import {
   SIEGE_BREAK_MS,
@@ -32,13 +32,12 @@ import {
 } from "../../shared/siege-rules.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { loadSiegeRecord, saveSiegeRecord } from "../siege-records.ts";
-import type { Clock } from "./common.ts";
 import { GameError } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
@@ -81,21 +80,6 @@ interface SiegeWaveLog {
   heartsLost: number;
 }
 
-interface SiegeOptions {
-  clock?: Clock;
-  rng?: () => number;
-  record?: SiegeRecord | null;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onTick?: () => void;
-  onFinish?: (game: SiegeGame) => void;
-}
-
-interface SiegeGameSettings extends SiegeSettings {
-  shuffleAnswers: boolean;
-  protect?: boolean;
-}
-
 const SIEGE_AWARD_VALUES: Record<SiegeAwardKey, (p: SiegePlayer) => number> = {
   topArcher: (p) => p.archerKills,
   masterMason: (p) => p.placed.wall + p.wallUpgrades,
@@ -107,7 +91,7 @@ export class SiegeGame {
   readonly quizId: string;
   readonly title: string;
   readonly questions: Question[];
-  readonly settings: SiegeGameSettings;
+  readonly settings: Readonly<SiegeSettings>;
   /** why: kept so their stats stay in the results. */
   readonly kicked: SiegePlayer[] = [];
 
@@ -131,25 +115,22 @@ export class SiegeGame {
     return siegeDefenderPhrase(type, this.settings.theme);
   }
 
-  constructor(quiz: Quiz, settings: SiegeGameSettings, opts: SiegeOptions = {}) {
+  constructor(lobby: LobbyFacts<"siege">, ctx: StartContext) {
+    const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.questions = quiz.questions;
     this.settings = settings;
-    this.previousRecord = opts.record ?? null;
-    this.session = new StreamedSession({
+    this.previousRecord = settings.waves === "endless" ? loadSiegeRecord(ctx.dataDir, quiz.id) : null;
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: null,
       onEnd: () => {
         if (this.outcome) return;
         this.closePeriod();
         this.outcome = "ended";
       },
       onDispose: () => this.stopBattle(),
-      questions: quiz.questions,
-      shuffleAnswers: settings.shuffleAnswers,
-      protect: settings.protect,
-      clock: opts.clock,
-      rng: opts.rng,
       countdownMs: SIEGE_COUNTDOWN_MS,
       inPlay: () => this.playing,
       canAnswer: () => this.playing,
@@ -167,11 +148,11 @@ export class SiegeGame {
         this.stopBattle();
         this.finishedResult = this.computeResult();
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(siegeAwardLabels(this.settings.theme)) },
+      awards: siegeAwardLabels(settings.theme),
+      podium: { build: () => this.buildPodium() },
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
     });
-    this.onTick = opts.onTick ?? (() => this.session.changed());
+    this.onTick = ctx.onTick;
     this.battlefield = new SiegeBattlefield<SiegePlayer>({
       clock: this.session.clock,
       rng: this.session.rng,
@@ -189,22 +170,8 @@ export class SiegeGame {
     return this.battlefield.hearts;
   }
 
-  get choices(): LobbyChoices {
-    return this.session.choices;
-  }
-
-  static fromLobby(lobby: LobbyFacts<"siege">, opts: SiegeOptions = {}): SiegeGame {
-    const game = new SiegeGame(lobby.quiz, { ...lobby.settings, shuffleAnswers: lobby.shuffle.answers, protect: lobby.protect }, opts);
-    game.session.adoptLobby(lobby, (base) => game.newPlayer(base));
-    return game;
-  }
-
-  get players(): Map<string, SiegePlayer> {
-    return this.session.players;
-  }
-
   get everyone(): SiegePlayer[] {
-    return [...this.players.values(), ...this.kicked];
+    return [...this.session.players.values(), ...this.kicked];
   }
 
   get endless(): boolean {
@@ -228,20 +195,16 @@ export class SiegeGame {
     };
   }
 
-  get phase(): SiegePhase {
-    return this.session.phase;
-  }
-
   get phaseDurationMs(): number {
     return this.session.phases.durationMs;
   }
 
   private get playing(): boolean {
-    return this.phase === "build" || this.phase === "wave";
+    return this.session.phase === "build" || this.session.phase === "wave";
   }
 
   private connectedCount(): number {
-    return [...this.players.values()].filter((p) => p.connected).length;
+    return [...this.session.players.values()].filter((p) => p.connected).length;
   }
 
   start(): void {
@@ -250,7 +213,7 @@ export class SiegeGame {
 
   private beginOpening(): void {
     this.wave = 1;
-    for (const p of this.players.values()) this.session.stream.open(p);
+    for (const p of this.session.players.values()) this.session.stream.open(p);
     this.session.phases.set("build", SIEGE_OPENING_MS, () => this.beginWave(1));
     this.scheduleTick();
     this.session.changed();
@@ -287,7 +250,7 @@ export class SiegeGame {
   }
 
   defenseGold(): number {
-    return this.battlefield.boardGold() + [...this.players.values()].reduce((sum, p) => sum + p.gold, 0);
+    return this.battlefield.boardGold() + [...this.session.players.values()].reduce((sum, p) => sum + p.gold, 0);
   }
 
   private scheduleTick(): void {
@@ -299,10 +262,10 @@ export class SiegeGame {
     const { changed, phones, map } = this.battlefield.tick(this.session.clock.now());
     this.recordBattle();
     if (this.hearts <= 0) return this.fall();
-    if (this.phase === "wave" && this.battlefield.waveCleared) return this.endWave();
+    if (this.session.phase === "wave" && this.battlefield.waveCleared) return this.endWave();
     this.scheduleTick();
     // why: shots, monster moves and defender hits are projector-only; don't rebuild every phone's view.
-    if (phones || (map && [...this.players.values()].some((p) => p.mapOpen))) this.session.changed();
+    if (phones || (map && [...this.session.players.values()].some((p) => p.mapOpen))) this.session.changed();
     else if (changed) this.onTick();
   }
 
@@ -324,7 +287,7 @@ export class SiegeGame {
   }
 
   place(playerId: string, type: unknown, lane: unknown, square: unknown): string | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return "You're not in this game.";
     if (!this.playing) return "You can't build right now.";
     const err = this.battlefield.placementError(type, lane, square);
@@ -343,7 +306,7 @@ export class SiegeGame {
   }
 
   upgrade(playerId: string, lane: unknown, square: unknown): string | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return "You're not in this game.";
     if (!this.playing) return "You can't build right now.";
     const d = this.battlefield.defenderAt(Number(lane), Number(square));
@@ -363,7 +326,7 @@ export class SiegeGame {
   }
 
   setMap(playerId: string, open: boolean): void {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p || p.mapOpen === open) return;
     p.mapOpen = open && this.playing;
     this.session.activity(p.id);
@@ -402,7 +365,7 @@ export class SiegeGame {
   private stopBattle(): void {
     this.session.phases.cancel("tick");
     this.battlefield.stop();
-    for (const p of this.players.values()) p.mapOpen = false;
+    for (const p of this.session.players.values()) p.mapOpen = false;
   }
 
   join(rawNickname: unknown, avatar?: AvatarChoice | null): SiegePlayer {
@@ -478,19 +441,19 @@ export class SiegeGame {
   }
 
   hostView(): HostSiegeState {
-    const podium = this.phase === "podium";
-    const players = [...this.players.values()];
-    const ending = this.phase === "stands" || this.phase === "fallen" || podium;
+    const podium = this.session.phase === "podium";
+    const players = [...this.session.players.values()];
+    const ending = this.session.phase === "stands" || this.session.phase === "fallen" || podium;
     return {
       kind: "siege",
-      phase: this.phase,
+      phase: this.session.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       settings: { waves: this.settings.waves, theme: modeTheme("siege", this.settings.theme) },
       wave: this.wave,
       gold: players.reduce((sum, p) => sum + p.gold, 0),
       hearts: this.hearts,
       maxHearts: SIEGE_HEARTS,
-      phaseRemainingMs: this.phase === "wave" || podium ? 0 : this.session.phases.remainingMs(),
+      phaseRemainingMs: this.session.phase === "wave" || podium ? 0 : this.session.phases.remainingMs(),
       phaseDurationMs: this.phaseDurationMs,
       ...this.battlefield.hostBoard(this.playing, ending),
       events: this.events,
@@ -504,11 +467,11 @@ export class SiegeGame {
   }
 
   playerView(playerId: string): PlayerSiegeView | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return null;
-    const podium = this.phase === "podium";
+    const podium = this.session.phase === "podium";
     let result: PlayerSiegeView["result"] = null;
-    if ((podium || this.phase === "stands" || this.phase === "fallen") && this.outcome) {
+    if ((podium || this.session.phase === "stands" || this.session.phase === "fallen") && this.outcome) {
       const r = this.result();
       result = {
         outcome: r.outcome,
@@ -523,9 +486,9 @@ export class SiegeGame {
     }
     return {
       kind: "siege",
-      phase: this.phase,
+      phase: this.session.phase,
       title: this.title,
-      phaseRemainingMs: this.phase === "wave" || podium ? 0 : this.session.phases.remainingMs(),
+      phaseRemainingMs: this.session.phase === "wave" || podium ? 0 : this.session.phases.remainingMs(),
       theme: modeTheme("siege", this.settings.theme),
       phaseDurationMs: this.phaseDurationMs,
       wave: this.wave,
@@ -593,17 +556,11 @@ export const siegeMode: ModeEntry<"siege"> = streamedModeEntry<"siege">({
     // checked: the line above refuses waves that are not one of SIEGE_WAVE_CHOICES
     return { waves: waves as SiegeWaves, theme: pickTheme(raw.theme, modeTheme("siege", current.theme), "Kingdom Siege") };
   },
-  start(lobby, ctx) {
-    const game = SiegeGame.fromLobby(lobby, {
-      ...handoffOptions(ctx),
-      onTick: ctx.onTick,
-      record: lobby.settings.waves === "endless" ? loadSiegeRecord(ctx.dataDir, lobby.quiz.id) : null,
-    });
+  create: (lobby, ctx) => new SiegeGame(lobby, ctx),
+  startLog: (game) => {
     const waves = game.settings.waves;
-    return { game, log: `${this.name} started with ${game.players.size} player(s), ${waves === "endless" ? "Endless" : `${waves} waves`}` };
+    return `${siegeShared.name} started with ${game.session.players.size} player(s), ${waves === "endless" ? "Endless" : `${waves} waves`}`;
   },
-  session: (game) => game.session,
-  teams: () => null,
   results: buildSiegeResults,
   finished(game, ctx) {
     const r = game.result();

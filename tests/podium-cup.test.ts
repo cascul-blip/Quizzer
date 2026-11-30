@@ -9,7 +9,7 @@ const labels = cupAwardLabels();
 
 describe("Cup of Death podium", () => {
   test("the podium screen, the phone and the results sheet agree on each place and award, and stay unchanged after the game finishes", async () => {
-    const player = (id: string) => (running() as CupGame).players.get(id)!;
+    const player = (id: string) => (running() as CupGame).session.players.get(id)!;
     const { view, phone, sheet } = await finish(
       "cup",
       (id) => {

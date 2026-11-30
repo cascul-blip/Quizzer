@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
-import type { TowerPlayer } from "../src/server/game/tower.ts";
+import type { TowerGame, TowerPlayer } from "../src/server/game/tower.ts";
 import {
   buildTowerResults,
   COUNTDOWN_MS,
@@ -11,10 +11,10 @@ import {
   SWEEP_START_MS,
   SWEEP_STEP_MS,
   sweepMsFor,
-  TowerGame,
+  towerMode,
 } from "../src/server/game/tower.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function allYesQuiz(): Quiz {
   return sampleQuiz({
@@ -41,7 +41,7 @@ function setup(
   if (opts.shuffleAnswers) lobby.setShuffle({ questions: false, answers: true });
   if (opts.protect !== undefined) lobby.setProtect(opts.protect);
   for (const n of names) lobby.join(n);
-  const game = TowerGame.fromLobby(lobby.handoffFacts("tower"), { clock, rng: opts.rng, onFinish: () => finished++ });
+  const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock, rng: opts.rng, onFinish: () => finished++ })).game;
   return { clock, game, lobby, finished: () => finished };
 }
 
@@ -49,11 +49,11 @@ function play(names: string[], opts?: Parameters<typeof setup>[1]) {
   const s = setup(names, opts);
   s.game.start();
   s.clock.advance(COUNTDOWN_MS);
-  expect(s.game.phase).toBe("playing");
+  expect(s.game.session.phase).toBe("playing");
   return s;
 }
 
-const byName = (game: TowerGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
+const byName = (game: TowerGame, name: string) => [...game.session.players.values()].find((p) => p.nickname === name)!;
 
 function answer(game: TowerGame, clock: FakeClock, p: TowerPlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
@@ -73,7 +73,7 @@ describe("Lobby handoff", () => {
       lobby.setModeSettings("tower", { teams: 2, minutes: 5, theme });
       lobby.setModeSettings("tower", { teams: 3, minutes: 3 });
       expect(lobby.settings.tower.theme).toBe(theme);
-      const game = TowerGame.fromLobby(lobby.handoffFacts("tower"), { clock });
+      const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock })).game;
       expect(game.hostView().theme).toBe(theme);
       expect(game.playerView(player.id)?.theme).toBe(theme);
       game.start();
@@ -99,7 +99,7 @@ describe("Lobby handoff", () => {
     const pv = lobby.playerView(a.id);
     expect(pv.kind === "lobby" && pv.team?.name).toBe("Red");
     expect(game.session.byToken(a.token)?.id).toBe(a.id);
-    expect([...game.players.values()].map((p) => [p.nickname, p.team])).toEqual([
+    expect([...game.session.players.values()].map((p) => [p.nickname, p.team])).toEqual([
       ["A", 0],
       ["B", 1],
       ["C", 2],
@@ -272,10 +272,10 @@ describe("end of game", () => {
     answer(game, clock, byName(game, "B"), true);
     byName(game, "C").placed = 3;
     clock.advance(120_000 - 2 * 1000 - 1);
-    expect(game.phase).toBe("playing");
+    expect(game.session.phase).toBe("playing");
     expect(game.hostView().remainingMs).toBe(1);
     clock.advance(1);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.rankedTeams().map((t) => [t.name, t.rank])).toEqual([
       ["Blue", 1],
@@ -294,7 +294,7 @@ describe("end of game", () => {
   test("identical towers share a rank; end() stops early", () => {
     const { game, finished } = play(["A", "B"], { teams: 2 });
     game.session.end();
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.rankedTeams().map((t) => t.rank)).toEqual([1, 1]);
     expect(game.hostView().awards).toEqual({ mostCorrect: null, masterBuilder: null });
@@ -372,7 +372,7 @@ describe("monster", () => {
     clock.advance(36_000);
     expect(game.egg!.seq).toBe(first);
     expect(game.hostView().nextMonsterRemainingMs).toBeNull();
-    for (const p of game.players.values()) {
+    for (const p of game.session.players.values()) {
       expect(game.playerView(p.id)!.monsterEvent).toMatchObject({ kind: "egg" });
       expect(game.playerView(p.id)!.egg).toEqual({ seq: first, col: 0, row: 3 });
     }

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
-import type { RobotPlayer } from "../src/server/game/robot.ts";
-import { buildRobotResults, COUNTDOWN_MS, FEEDBACK_MS, RobotGame, spreadTile } from "../src/server/game/robot.ts";
+import type { RobotGame, RobotPlayer } from "../src/server/game/robot.ts";
+import { buildRobotResults, COUNTDOWN_MS, FEEDBACK_MS, robotMode, spreadTile } from "../src/server/game/robot.ts";
 import {
   ROBOT_ATTACK_MS,
   ROBOT_BOARD,
@@ -15,7 +15,7 @@ import {
   robotRing,
 } from "../src/shared/modes/robot.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function quiz(): Quiz {
   return sampleQuiz({
@@ -41,14 +41,14 @@ function setup(names: string[]) {
   const lobby = new Lobby(quiz());
   lobby.setMode("robot");
   for (const n of names) lobby.join(n);
-  const game = RobotGame.fromLobby(lobby.handoffFacts("robot"), { clock, rng: seeded(), onFinish: () => finished++ });
+  const game = robotMode.start(lobby.handoffFacts("robot"), startContext({ clock, rng: seeded(), onFinish: () => finished++ })).game;
   game.start();
   clock.advance(COUNTDOWN_MS);
-  expect(game.phase).toBe("quiz");
+  expect(game.session.phase).toBe("quiz");
   return { clock, game, finished: () => finished };
 }
 
-const byName = (game: RobotGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
+const byName = (game: RobotGame, name: string) => [...game.session.players.values()].find((p) => p.nickname === name)!;
 const tile = (p: { x: number; y: number }) => p.y * ROBOT_BOARD + p.x;
 
 function answer(game: RobotGame, clock: FakeClock, p: RobotPlayer, right: boolean) {
@@ -60,7 +60,7 @@ function answer(game: RobotGame, clock: FakeClock, p: RobotPlayer, right: boolea
 
 function toMove(game: RobotGame, clock: FakeClock) {
   clock.advance(game.phaseEndsAt - clock.now());
-  expect(game.phase).toBe("move");
+  expect(game.session.phase).toBe("move");
 }
 
 function place(game: RobotGame, p: RobotPlayer, safe: boolean) {
@@ -74,20 +74,20 @@ function place(game: RobotGame, p: RobotPlayer, safe: boolean) {
 }
 
 function playRoundHitting(game: RobotGame, clock: FakeClock, hit: string[]) {
-  if (game.phase !== "move") toMove(game, clock);
-  for (const p of game.players.values()) if (p.outRound === null) place(game, p, !hit.includes(p.nickname));
+  if (game.session.phase !== "move") toMove(game, clock);
+  for (const p of game.session.players.values()) if (p.outRound === null) place(game, p, !hit.includes(p.nickname));
   clock.advance(ROBOT_MOVE_MS);
-  expect(game.phase).toBe("attack");
+  expect(game.session.phase).toBe("attack");
   clock.advance(ROBOT_ATTACK_MS);
 }
 
 describe("Robot Attack", () => {
   test("players start spread out on distinct tiles with full lives", () => {
     const { game } = setup(["A", "B", "C", "D"]);
-    const tiles = new Set([...game.players.values()].map(tile));
+    const tiles = new Set([...game.session.players.values()].map(tile));
     expect(tiles.size).toBe(4);
-    for (const p of game.players.values()) expect(p.lives).toBe(ROBOT_LIVES);
-    const ps = [...game.players.values()];
+    for (const p of game.session.players.values()) expect(p.lives).toBe(ROBOT_LIVES);
+    const ps = [...game.session.players.values()];
     for (const a of ps) for (const b of ps) if (a !== b) expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeGreaterThanOrEqual(5);
   });
 
@@ -124,7 +124,7 @@ describe("Robot Attack", () => {
     expect(game.phaseDurationMs).toBe(30_000);
     playRoundHitting(game, clock, []);
     expect(game.round).toBe(2);
-    expect(game.phase).toBe("quiz");
+    expect(game.session.phase).toBe("quiz");
     expect(game.phaseDurationMs).toBe(28_000);
   });
 
@@ -136,7 +136,7 @@ describe("Robot Attack", () => {
     clock.advance(1);
     expect(game.marked.size).toBeGreaterThanOrEqual(108);
     expect(game.marked.size).toBeLessThanOrEqual(111);
-    for (const p of game.players.values()) expect(game.marked.has(tile(p))).toBe(true);
+    for (const p of game.session.players.values()) expect(game.marked.has(tile(p))).toBe(true);
     expect(game.playerView(byName(game, "A").id)!.board).toBeNull();
     toMove(game, clock);
     expect(game.playerView(byName(game, "A").id)!.board!.marked.length).toBe(game.marked.size);
@@ -145,7 +145,7 @@ describe("Robot Attack", () => {
   test("at the shortest quiz time, the Xs still appear 5 s before the end", () => {
     const { game, clock } = setup(["A", "B"]);
     while (robotQuizMs(game.round) > ROBOT_QUIZ_MIN_MS) playRoundHitting(game, clock, []);
-    expect(game.phase).toBe("quiz");
+    expect(game.session.phase).toBe("quiz");
     expect(game.marked.size).toBe(0);
     clock.advance(ROBOT_QUIZ_MIN_MS - ROBOT_WARN_MS);
     expect(game.inset).toBe(3);
@@ -246,7 +246,7 @@ describe("Robot Attack", () => {
     const { game, clock } = setup(["A", "B"]);
     toMove(game, clock);
     clock.advance(ROBOT_MOVE_MS);
-    for (const p of game.players.values()) expect(p.lives).toBe(ROBOT_LIVES - 1);
+    for (const p of game.session.players.values()) expect(p.lives).toBe(ROBOT_LIVES - 1);
   });
 
   test("out of lives: out of the game, can still answer for fun but not move", () => {
@@ -255,7 +255,7 @@ describe("Robot Attack", () => {
     const a = byName(game, "A");
     expect(a.lives).toBe(0);
     expect(a.outRound).toBe(3);
-    expect(game.phase).toBe("quiz");
+    expect(game.session.phase).toBe("quiz");
     answer(game, clock, a, true);
     expect(a.correct).toBe(1);
     expect(a.points).toBe(0);
@@ -268,7 +268,7 @@ describe("Robot Attack", () => {
   test("the last player standing wins", () => {
     const { game, clock, finished } = setup(["A", "B", "C"]);
     for (let i = 0; i < ROBOT_LIVES; i++) playRoundHitting(game, clock, ["A", "B"]);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     const s = game.hostView().standings!;
     expect(s.map((x) => [x.nickname, x.rank])).toEqual([
@@ -287,7 +287,7 @@ describe("Robot Attack", () => {
     playRoundHitting(game, clock, ["C"]);
     expect(byName(game, "C").outRound).toBe(3);
     for (let i = 0; i < ROBOT_LIVES; i++) playRoundHitting(game, clock, ["A", "B"]);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     const ranks = Object.fromEntries(game.hostView().standings!.map((s) => [s.nickname, s.rank]));
     expect(ranks).toEqual({ A: 1, B: 1, C: 3 });
   });
@@ -296,10 +296,10 @@ describe("Robot Attack", () => {
     const { game, clock } = setup(["Solo"]);
     playRoundHitting(game, clock, []);
     playRoundHitting(game, clock, ["Solo"]);
-    expect(game.phase).toBe("quiz");
+    expect(game.session.phase).toBe("quiz");
     playRoundHitting(game, clock, ["Solo"]);
     playRoundHitting(game, clock, ["Solo"]);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(game.hostView().standings![0]).toMatchObject({ nickname: "Solo", rank: 1, outRound: 4 });
   });
 
@@ -307,7 +307,7 @@ describe("Robot Attack", () => {
     const { game, clock, finished } = setup(["A", "B", "C"]);
     playRoundHitting(game, clock, ["A"]);
     game.session.end();
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.hostView().standings!.map((s) => [s.nickname, s.rank])).toEqual([
       ["B", 1],
@@ -364,7 +364,7 @@ describe("Robot Attack", () => {
     game.marked.delete(tile({ x: 1, y: 5 }));
     const safeAt = { x: c.x, y: c.y };
     clock.advance(ROBOT_MOVE_MS);
-    expect(game.phase).toBe("attack");
+    expect(game.session.phase).toBe("attack");
     expect(game.inset).toBe(1);
     expect(game.lastAttack!.hit.sort()).toEqual([a.id, b.id].sort());
     expect([a.lives, b.lives, c.lives]).toEqual([ROBOT_LIVES - 1, ROBOT_LIVES - 1, ROBOT_LIVES]);
@@ -383,7 +383,7 @@ describe("Robot Attack", () => {
     for (let r = 1; r <= 3; r++) playRoundHitting(game, clock, []);
     toMove(game, clock);
     const a = byName(game, "A");
-    for (const p of game.players.values()) place(game, p, true);
+    for (const p of game.session.players.values()) place(game, p, true);
     Object.assign(a, { x: 0, y: 0, lives: 1 });
     clock.advance(ROBOT_MOVE_MS);
     expect(a.outRound).toBe(4);
@@ -426,7 +426,7 @@ describe("Robot Attack", () => {
   test("kick removes the player", () => {
     const { game } = setup(["A", "B"]);
     expect(game.session.kick(byName(game, "A").id)?.nickname).toBe("A");
-    expect(game.players.size).toBe(1);
+    expect(game.session.players.size).toBe(1);
   });
 
   test("results sheet lists standings", () => {

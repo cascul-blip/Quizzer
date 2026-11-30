@@ -1,11 +1,11 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { ClassicGame } from "../src/server/game/classic.ts";
 import { AUTO_LEADERBOARD_MS, AUTO_REVEAL_MS, GameError, GRACE_MS, INTRO_MS, preparePlayOrder } from "../src/server/game/classic.ts";
-import { FightGame } from "../src/server/game/fight.ts";
-import { LandGame } from "../src/server/game/land.ts";
+import { fightMode } from "../src/server/game/fight.ts";
+import { landMode } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
-import { TowerGame } from "../src/server/game/tower.ts";
-import { classicGame, FakeClock, sampleQuiz } from "./helpers.ts";
+import { towerMode } from "../src/server/game/tower.ts";
+import { classicGame, FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function setup(opts: { pacing?: "manual" | "auto" } = {}) {
   const clock = new FakeClock();
@@ -480,11 +480,11 @@ describe("lobby teams", () => {
   test("the team games start with the host's arrangement", () => {
     const { game, clock, ids } = teamLobby(["A", "B", "C"], 2);
     game.setTeam(ids[2]!, 1);
-    expect([...TowerGame.fromLobby(game.handoffFacts("tower"), { clock }).players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
+    expect([...towerMode.start(game.handoffFacts("tower"), startContext({ clock })).game.session.players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
     game.setMode("fight");
-    expect([...FightGame.fromLobby(game.handoffFacts("fight"), { clock }).players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
+    expect([...fightMode.start(game.handoffFacts("fight"), startContext({ clock })).game.session.players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
     game.setMode("land");
-    expect([...LandGame.fromLobby(game.handoffFacts("land"), { clock }).players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
+    expect([...landMode.start(game.handoffFacts("land"), startContext({ clock })).game.session.players.values()].map((p) => p.team)).toEqual([0, 1, 1]);
   });
 });
 

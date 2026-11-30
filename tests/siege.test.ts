@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
-import type { SiegeMonster, SiegePlayer } from "../src/server/game/siege.ts";
-import { buildSiegeResults, FEEDBACK_MS, SIEGE_NO_GOLD, SiegeGame } from "../src/server/game/siege.ts";
+import type { SiegeGame, SiegeMonster, SiegePlayer } from "../src/server/game/siege.ts";
+import { buildSiegeResults, FEEDBACK_MS, SIEGE_NO_GOLD, siegeMode } from "../src/server/game/siege.ts";
 import { siegeRecordsPath } from "../src/server/paths.ts";
 import { loadSiegeRecord, saveSiegeRecord } from "../src/server/siege-records.ts";
+import type { SiegeRecord } from "../src/shared/modes/siege.ts";
 import { siegeWords } from "../src/shared/modes/siege.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
 import type { SiegeWaves } from "../src/shared/siege-rules.ts";
@@ -37,7 +38,7 @@ import {
   siegeWaveStrength,
 } from "../src/shared/siege-rules.ts";
 import type { SeasonTheme } from "../src/shared/themed-modes.ts";
-import { FakeClock, sampleQuiz, tempDir } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext, tempDir } from "./helpers.ts";
 
 function quiz(count = 5): Quiz {
   return sampleQuiz({
@@ -59,6 +60,14 @@ function seeded(seed = 42) {
 
 const NAMES = ["Ana", "Ben", "Cal", "Dee", "Eve", "Fay"];
 
+/** why: Endless reads its record from the data dir the hub passes in. */
+function recordDir(lobby: Lobby, record: SiegeRecord): string {
+  const { dir, cleanup } = tempDir();
+  afterEach(cleanup);
+  saveSiegeRecord(dir, lobby.quiz.id, record);
+  return dir;
+}
+
 function setup({ players = 3, waves = 5 as SiegeWaves, protect = false, seed = 42, theme = "classic" as SeasonTheme } = {}) {
   const clock = new FakeClock();
   let finished = 0;
@@ -66,26 +75,26 @@ function setup({ players = 3, waves = 5 as SiegeWaves, protect = false, seed = 4
   lobby.setMode("siege");
   lobby.setModeSettings("siege", { waves, theme });
   for (const n of NAMES.slice(0, players)) lobby.join(n);
-  const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded(seed), onFinish: () => finished++ });
+  const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded(seed), onFinish: () => finished++ })).game;
   game.start();
   clock.advance(SIEGE_COUNTDOWN_MS);
-  expect(game.phase).toBe("build");
+  expect(game.session.phase).toBe("build");
   return { clock, game, finished: () => finished };
 }
 
 function quietWave(opts: Parameters<typeof setup>[0] = {}) {
   const s = setup(opts);
   s.clock.advance(SIEGE_OPENING_MS);
-  expect(s.game.phase).toBe("wave");
+  expect(s.game.session.phase).toBe("wave");
   s.game.battlefield.pending = [];
   return s;
 }
 
 const withTwelveHealth = (m: SiegeMonster) => Object.assign(m, { health: 12, maxHealth: 12 });
 
-const byName = (game: SiegeGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
+const byName = (game: SiegeGame, name: string) => [...game.session.players.values()].find((p) => p.nickname === name)!;
 const fund = (game: SiegeGame, gold = 1000) => {
-  for (const p of game.players.values()) p.gold = gold;
+  for (const p of game.session.players.values()) p.gold = gold;
 };
 
 function answer(game: SiegeGame, clock: FakeClock, p: SiegePlayer, right: boolean) {
@@ -190,7 +199,7 @@ describe("gold and building", () => {
     const lobby = new Lobby(quiz());
     lobby.setMode("siege");
     lobby.join("Ana");
-    const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded() });
+    const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded() })).game;
     game.start();
     const ana = byName(game, "Ana");
     expect(game.playerView(ana.id)!.question).toBeNull();
@@ -275,10 +284,10 @@ describe("the battle", () => {
     lobby.setMode("siege");
     lobby.setModeSettings("siege", { waves: 5, theme: "classic" });
     for (const n of NAMES.slice(0, 3)) lobby.join(n);
-    const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded(), onChange: () => changes++, onTick: () => ticks++ });
+    const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded(), onChange: () => changes++, onTick: () => ticks++ })).game;
     game.start();
     clock.advance(SIEGE_COUNTDOWN_MS + SIEGE_OPENING_MS);
-    expect(game.phase).toBe("wave");
+    expect(game.session.phase).toBe("wave");
     game.battlefield.pending = [];
     fund(game);
     game.place(byName(game, "Ana").id, "archer", 1, 1);
@@ -549,7 +558,7 @@ describe("waves", () => {
     game.battlefield.pending = [];
     game.battlefield.monsters = [];
     game.battlefield.spawn("goblin", 0, 1);
-    for (let i = 0; i < 100 && game.phase === "wave"; i++) clock.advance(SIEGE_TICK_MS);
+    for (let i = 0; i < 100 && game.session.phase === "wave"; i++) clock.advance(SIEGE_TICK_MS);
     expect(first.heartsLost).toBe(1);
     clock.advance(SIEGE_BREAK_MS);
     expect(game.waveLog[1]!.boost).toBe(1.35);
@@ -654,15 +663,15 @@ describe("waves", () => {
     const log1 = game.waveLog[0]!;
     expect(log1.scale).toBe(100);
     expect(log1.budget).toBe(siegeWaveBudget(1, 3, 100));
-    const players = [...game.players.values()];
+    const players = [...game.session.players.values()];
     for (let i = 0; i < 4; i++) for (const p of players) answer(game, clock, p, true);
     game.battlefield.monsters = [];
     clock.advance(SIEGE_TICK_MS);
-    expect(game.phase).toBe("build");
+    expect(game.session.phase).toBe("build");
     expect(game.wave).toBe(2);
     game.session.setConnected(players[0]!.id, false);
     clock.advance(SIEGE_BREAK_MS);
-    expect(game.phase).toBe("wave");
+    expect(game.session.phase).toBe("wave");
     const log2 = game.waveLog[1]!;
     expect(log1.correct).toBe(12);
     expect(log1.answered).toBe(12);
@@ -690,14 +699,14 @@ describe("endings", () => {
       game.battlefield.monsters = [];
       clock.advance(SIEGE_TICK_MS);
       if (w < 5) {
-        expect(game.phase).toBe("build");
+        expect(game.session.phase).toBe("build");
         clock.advance(SIEGE_BREAK_MS);
       }
     }
-    expect(game.phase).toBe("stands");
+    expect(game.session.phase).toBe("stands");
     expect(game.result().headline).toBe("The kingdom stands with 10 of 10 hearts!");
     clock.advance(SIEGE_ENDING_MS);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     const r = game.result();
     expect(r.outcome).toBe("stands");
@@ -710,12 +719,12 @@ describe("endings", () => {
     game.battlefield.hearts = 2;
     game.battlefield.spawn("troll", 0, 1);
     clock.advance(4000);
-    expect(game.phase).toBe("fallen");
+    expect(game.session.phase).toBe("fallen");
     expect(game.hearts).toBe(0);
     expect(game.result().headline).toBe("The castle fell on wave 1 of 5.");
     expect(game.result().wavesSurvived).toBe(0);
     clock.advance(SIEGE_ENDING_MS);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
   });
 
@@ -724,12 +733,12 @@ describe("endings", () => {
     game.battlefield.hearts = 6;
     game.battlefield.spawn("goblin", 0);
     game.session.end();
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.result().outcome).toBe("ended");
     expect(game.result().headline).toBe("Ended on wave 1 with 6 hearts left.");
     clock.advance(10_000);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     game.session.end();
     expect(finished()).toBe(1);
   });
@@ -740,7 +749,10 @@ describe("endings", () => {
     lobby.setMode("siege");
     lobby.setModeSettings("siege", { waves: "endless" });
     lobby.join("Ana");
-    const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded(), record: { waves: 2, avgScale: 90, date: "2026-01-01" } });
+    const game = siegeMode.start(
+      lobby.handoffFacts("siege"),
+      startContext({ clock, rng: seeded(), dataDir: recordDir(lobby, { waves: 2, avgScale: 90, date: "2026-01-01" }) }),
+    ).game;
     game.start();
     clock.advance(SIEGE_COUNTDOWN_MS + SIEGE_OPENING_MS);
     for (let w = 1; w <= 3; w++) {
@@ -754,7 +766,7 @@ describe("endings", () => {
     game.battlefield.hearts = 1;
     game.battlefield.spawn("goblin", 0, 1);
     clock.advance(1000);
-    expect(game.phase).toBe("fallen");
+    expect(game.session.phase).toBe("fallen");
     const r = game.result();
     expect(r.wavesSurvived).toBe(3);
     expect(r.headline).toBe("Survived 3 waves");
@@ -770,7 +782,7 @@ describe("endings", () => {
     lobby.setModeSettings("siege", { waves: "endless" });
     lobby.join("Ana");
     const record = { waves: 12, avgScale: 108, date: "2026-01-01" };
-    const game = SiegeGame.fromLobby(lobby.handoffFacts("siege"), { clock, rng: seeded(), record });
+    const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded(), dataDir: recordDir(lobby, record) })).game;
     game.start();
     clock.advance(SIEGE_COUNTDOWN_MS + SIEGE_OPENING_MS);
     game.session.end();
@@ -821,7 +833,7 @@ describe("players", () => {
     game.battlefield.hearts = 1;
     game.battlefield.spawn("goblin", 0, 1);
     clock.advance(1000);
-    expect(game.phase).toBe("fallen");
+    expect(game.session.phase).toBe("fallen");
     const late = game.join("Late");
     expect(game.playerView(late.id)!.question).toBeNull();
   });
@@ -831,7 +843,7 @@ describe("players", () => {
     const ana = byName(game, "Ana");
     game.place(ana.id, "archer", 0, 2);
     game.session.kick(ana.id);
-    expect(game.players.has(ana.id)).toBe(false);
+    expect(game.session.players.has(ana.id)).toBe(false);
     expect(game.battlefield.defenderAt(0, 2)?.owner).toBe(ana);
     expect(game.everyone).toContain(ana);
     expect(game.hostView().gold).toBe(2 * SIEGE_START_GOLD);
@@ -839,7 +851,7 @@ describe("players", () => {
 
   test("if every phone disconnects, the monsters keep marching", () => {
     const { game, clock } = quietWave();
-    for (const p of game.players.values()) game.session.setConnected(p.id, false);
+    for (const p of game.session.players.values()) game.session.setConnected(p.id, false);
     const goblin = game.battlefield.spawn("goblin", 0);
     clock.advance(2000);
     expect(goblin.x).toBeCloseTo(7, 5);
@@ -849,9 +861,9 @@ describe("players", () => {
     for (const players of [1, 2, 3, 6]) {
       const { game, clock } = setup({ players, seed: players });
       const rng = seeded(players * 7);
-      for (let t = 0; t < 30 * 60_000 && game.phase !== "podium"; t += 500) {
+      for (let t = 0; t < 30 * 60_000 && game.session.phase !== "podium"; t += 500) {
         clock.advance(500);
-        for (const p of game.players.values()) {
+        for (const p of game.session.players.values()) {
           const view = game.playerView(p.id)!;
           if (!view.question || view.feedback || rng() < 0.6) continue;
           const right = rng() < 0.75;
@@ -861,7 +873,7 @@ describe("players", () => {
           if (game.place(p.id, type, lane, 1 + Math.floor(rng() * 7)) !== null) game.upgrade(p.id, lane, 1 + Math.floor(rng() * 7));
         }
       }
-      expect(game.phase).toBe("podium");
+      expect(game.session.phase).toBe("podium");
       expect(["stands", "fallen"]).toContain(game.result().outcome);
     }
   });
@@ -937,7 +949,7 @@ describe("views", () => {
     clock.advance(4000);
     expect(game.result().headline).toBe("The toybox fell on wave 1 of 5.");
     clock.advance(SIEGE_ENDING_MS);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(game.playerView(ana!.id)!.result!.awards).toContain("Top Elf Captain");
     expect(game.playerView(cal!.id)!.result!.awards).toContain("Master Wrapper");
     expect(siegeWords("christmas").home).toBe("toybox");

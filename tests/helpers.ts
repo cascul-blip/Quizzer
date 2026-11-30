@@ -3,6 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Clock } from "../src/server/game/classic.ts";
 import { ClassicGame } from "../src/server/game/classic.ts";
+import { Lobby } from "../src/server/game/lobby.ts";
+import type { LobbyFacts } from "../src/server/game/lobby-facts.ts";
+import type { StartContext } from "../src/server/game/mode-entry.ts";
+import type { GameMode } from "../src/shared/mode-entries.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
 
 export class FakeClock implements Clock {
@@ -59,4 +63,27 @@ export function sampleQuiz(overrides: Partial<Quiz> = {}): Quiz {
 
 export function classicGame(quiz: Quiz, opts?: ConstructorParameters<typeof ClassicGame>[1]): ClassicGame {
   return new ClassicGame(quiz, opts);
+}
+
+export interface LobbyFactsOptions {
+  quiz?: Quiz;
+  settings?: Record<string, unknown>;
+  shuffleAnswers?: boolean;
+  protect?: boolean;
+  players?: readonly string[];
+}
+
+/** why: tests start games from the same lobby facts the hub hands a mode entry's start. */
+export function lobbyFacts<M extends GameMode>(mode: M, opts: LobbyFactsOptions = {}): LobbyFacts<M> {
+  const lobby = new Lobby(opts.quiz ?? sampleQuiz());
+  lobby.setMode(mode);
+  if (opts.settings) lobby.setModeSettings(mode, { ...lobby.settings[mode], ...opts.settings });
+  if (opts.shuffleAnswers !== undefined) lobby.setShuffle({ questions: false, answers: opts.shuffleAnswers });
+  if (opts.protect !== undefined) lobby.setProtect(opts.protect);
+  for (const name of opts.players ?? ["Ana", "Ben"]) lobby.join(name);
+  return lobby.handoffFacts(mode);
+}
+
+export function startContext(over: Partial<StartContext> = {}): StartContext {
+  return { dataDir: tmpdir(), onChange: () => {}, onActivity: () => {}, onTick: () => {}, onFinish: () => {}, ...over };
 }

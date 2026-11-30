@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { CupPlayer } from "../src/server/game/cup.ts";
-import { buildCupResults, COUNTDOWN_MS, CupGame, FEEDBACK_MS } from "../src/server/game/cup.ts";
+import type { CupGame, CupPlayer } from "../src/server/game/cup.ts";
+import { buildCupResults, COUNTDOWN_MS, cupMode, FEEDBACK_MS } from "../src/server/game/cup.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
 import {
@@ -16,7 +16,7 @@ import {
   cupQuizMs,
 } from "../src/shared/modes/cup.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function quiz(): Quiz {
   return sampleQuiz({
@@ -48,14 +48,14 @@ function setup(names: string[], rng: () => number = seeded(), cups = CUP_DEFAULT
   lobby.setMode("cup");
   lobby.setModeSettings("cup", { cups, theme });
   for (const n of names) lobby.join(n);
-  const game = CupGame.fromLobby(lobby.handoffFacts("cup"), { clock, rng, onFinish: () => finished++ });
+  const game = cupMode.start(lobby.handoffFacts("cup"), startContext({ clock, rng, onFinish: () => finished++ })).game;
   game.start();
   clock.advance(COUNTDOWN_MS);
-  expect(game.phase).toBe("roll");
+  expect(game.session.phase).toBe("roll");
   return { clock, game, finished: () => finished };
 }
 
-const byName = (game: CupGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
+const byName = (game: CupGame, name: string) => [...game.session.players.values()].find((p) => p.nickname === name)!;
 
 function answer(game: CupGame, clock: FakeClock, p: CupPlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
@@ -70,7 +70,7 @@ function makeSafe(game: CupGame, clock: FakeClock, p: CupPlayer) {
 
 function toQuiz(game: CupGame, clock: FakeClock) {
   clock.advance(game.phaseEndsAt - clock.now());
-  expect(game.phase).toBe("quiz");
+  expect(game.session.phase).toBe("quiz");
 }
 
 function endQuiz(game: CupGame, clock: FakeClock) {
@@ -85,7 +85,7 @@ describe("Cup of Death", () => {
 
   test("everyone starts with 3 cups (the default) and rolls a die from 1 to 6 each round", () => {
     const { game, clock } = setup(["A", "B", "C", "D", "E", "F", "G", "H"]);
-    for (const p of game.players.values()) {
+    for (const p of game.session.players.values()) {
       expect(p.cups).toBe(CUP_DEFAULT_CUPS);
       expect(p.target).toBeGreaterThanOrEqual(1);
       expect(p.target).toBeLessThanOrEqual(6);
@@ -120,12 +120,12 @@ describe("Cup of Death", () => {
     const { game, clock } = setup(["A", "B"]);
     toQuiz(game, clock);
     makeSafe(game, clock, byName(game, "A"));
-    expect(game.phase).toBe("quiz");
+    expect(game.session.phase).toBe("quiz");
     makeSafe(game, clock, byName(game, "B"));
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(game.hostView().reveal).toMatchObject({ drinks: [], current: -1 });
     clock.advance(CUP_ALL_SAFE_MS);
-    expect(game.phase).toBe("roll");
+    expect(game.session.phase).toBe("roll");
     expect(game.round).toBe(2);
     expect(byName(game, "A").safeRounds).toBe(1);
     expect(byName(game, "A").cups).toBe(CUP_DEFAULT_CUPS);
@@ -139,7 +139,7 @@ describe("Cup of Death", () => {
     toQuiz(game, clock);
     makeSafe(game, clock, a);
     endQuiz(game, clock);
-    expect(game.phase).toBe("drink");
+    expect(game.session.phase).toBe("drink");
     expect(game.drinkers).toEqual([b.id]);
     expect(game.playerView(b.id)!.drink).toEqual({ picked: null });
     expect(game.playerView(a.id)!.drink).toBeNull();
@@ -150,7 +150,7 @@ describe("Cup of Death", () => {
     values.push(POISON_IN_LAST_CUP);
     values.push(0.9);
     expect(game.pick(b.id, 1)).toBe(true);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(game.pick(b.id, 0)).toBe(false);
     let r = game.hostView().reveal!;
     expect(r.current).toBe(0);
@@ -162,7 +162,7 @@ describe("Cup of Death", () => {
     expect(b.cups).toBe(CUP_DEFAULT_CUPS - 1);
     expect(b.drinksSurvived).toBe(1);
     clock.advance(CUP_VERDICT_MS);
-    expect(game.phase).toBe("roll");
+    expect(game.session.phase).toBe("roll");
     expect(b.outRound).toBeNull();
   });
 
@@ -185,7 +185,7 @@ describe("Cup of Death", () => {
       expect(b.poisonedFrom).toBe(CUP_DEFAULT_CUPS);
       expect(game.hostView().players.find((p) => p.id === b.id)!.out).toBe(true);
       clock.advance(CUP_VERDICT_MS);
-      expect(game.phase).toBe("roll");
+      expect(game.session.phase).toBe("roll");
       expect(game.playerView(b.id)!.question).not.toBeNull();
       answer(game, clock, b, true);
       expect(b.progress).toBe(0);
@@ -214,7 +214,7 @@ describe("Cup of Death", () => {
       lobby.setModeSettings("cup", { cups: 4, theme });
       lobby.setModeSettings("cup", { cups: 2 });
       expect(lobby.settings.cup).toEqual({ cups: 2, theme });
-      const game = CupGame.fromLobby(lobby.handoffFacts("cup"));
+      const game = cupMode.start(lobby.handoffFacts("cup"), startContext()).game;
       expect(game.hostView().theme).toBe(theme);
       expect(game.playerView(player.id)!.theme).toBe(theme);
       game.session.dispose();
@@ -237,7 +237,7 @@ describe("Cup of Death", () => {
         toQuiz(game, clock);
         makeSafe(game, clock, a);
         endQuiz(game, clock);
-        expect(game.phase).toBe(round < cups ? "drink" : "reveal");
+        expect(game.session.phase).toBe(round < cups ? "drink" : "reveal");
         if (round < cups) {
           const POISON_IN_LAST_CUP = 0.999;
           values.push(POISON_IN_LAST_CUP);
@@ -252,7 +252,7 @@ describe("Cup of Death", () => {
       }
       expect(b.outRound).toBe(cups);
       expect(b.poisonedFrom).toBe(1);
-      expect(game.phase).toBe("podium");
+      expect(game.session.phase).toBe("podium");
       expect(game.hostView().awards!.earliestFirstCupOut).toBeNull();
     });
   }
@@ -261,11 +261,11 @@ describe("Cup of Death", () => {
     const { game, clock } = setup(["A", "B", "C"]);
     toQuiz(game, clock);
     endQuiz(game, clock);
-    expect(game.phase).toBe("drink");
+    expect(game.session.phase).toBe("drink");
     expect(game.drinkers.length).toBe(3);
     game.pick(byName(game, "A").id, 2);
     clock.advance(CUP_DRINK_MS);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     const drinks = game.hostView().reveal!.drinks;
     expect(drinks.length).toBe(3);
     for (const d of drinks) {
@@ -296,10 +296,10 @@ describe("Cup of Death", () => {
     clock.advance(CUP_VERDICT_MS);
     r = game.hostView().reveal!;
     expect([r.current, r.drinks[1]!.verdict]).toEqual([1, null]);
-    expect(game.players.get(second!)!.outRound).toBeNull();
+    expect(game.session.players.get(second!)!.outRound).toBeNull();
     clock.advance(CUP_SIP_MS);
     expect(game.hostView().reveal!.drinks[1]!.verdict).toBe("poison");
-    expect(game.players.get(second!)!.outRound).toBe(1);
+    expect(game.session.players.get(second!)!.outRound).toBe(1);
   });
 
   test("last one standing wins", () => {
@@ -311,7 +311,7 @@ describe("Cup of Death", () => {
     values.push(0);
     game.pick(byName(game, "B").id, 0);
     clock.advance(CUP_SIP_MS + CUP_VERDICT_MS);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     const s = game.hostView().standings!;
     expect(s.map((x) => [x.nickname, x.rank])).toEqual([
@@ -328,12 +328,12 @@ describe("Cup of Death", () => {
     toQuiz(game, clock);
     endQuiz(game, clock);
     for (const id of game.drinkers) {
-      values.push(game.players.get(id) === c ? 0 : 0.999);
+      values.push(game.session.players.get(id) === c ? 0 : 0.999);
       game.pick(id, 0);
     }
     clock.advance(game.phaseEndsAt - clock.now());
     expect(c.outRound).toBe(1);
-    expect(game.phase).toBe("roll");
+    expect(game.session.phase).toBe("roll");
     toQuiz(game, clock);
     endQuiz(game, clock);
     values.push(0);
@@ -341,7 +341,7 @@ describe("Cup of Death", () => {
     values.push(0);
     game.pick(game.drinkers[1]!, 0);
     clock.advance(game.phaseEndsAt - clock.now());
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     const s = game.hostView().standings!;
     expect(
       s
@@ -365,13 +365,13 @@ describe("Cup of Death", () => {
     toQuiz(game, clock);
     makeSafe(game, clock, p);
     clock.advance(CUP_ALL_SAFE_MS);
-    expect(game.phase).toBe("roll");
+    expect(game.session.phase).toBe("roll");
     toQuiz(game, clock);
     endQuiz(game, clock);
     values.push(0);
     game.pick(p.id, 0);
     clock.advance(CUP_SIP_MS + CUP_VERDICT_MS);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(game.hostView().standings![0]).toMatchObject({ rank: 1, outRound: 2 });
   });
 
@@ -380,9 +380,9 @@ describe("Cup of Death", () => {
     toQuiz(game, clock);
     game.session.setConnected(byName(game, "B").id, false);
     endQuiz(game, clock);
-    expect(game.phase).toBe("drink");
+    expect(game.session.phase).toBe("drink");
     game.pick(byName(game, "A").id, 0);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(game.hostView().reveal!.drinks.find((d) => d.id === byName(game, "B").id)!.auto).toBe(true);
   });
 
@@ -395,9 +395,9 @@ describe("Cup of Death", () => {
     endQuiz(game, clock);
     values.push(0);
     game.pick(byName(game, "C").id, 0);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     game.session.end();
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(byName(game, "C").outRound).toBe(1);
   });
 

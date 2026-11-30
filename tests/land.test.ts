@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import type { LandPlayer } from "../src/server/game/land.ts";
-import { buildLandResults, CONQUEST_MS, COUNTDOWN_MS, FEEDBACK_MS, LandGame } from "../src/server/game/land.ts";
+import type { LandGame, LandPlayer } from "../src/server/game/land.ts";
+import { buildLandResults, CONQUEST_MS, COUNTDOWN_MS, FEEDBACK_MS, landMode } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { EMPTY, hexDistance, neighbors } from "../src/shared/land-board.ts";
 import { LAND_EMPTY_MS } from "../src/shared/modes/land.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function quiz(): Quiz {
   return sampleQuiz({
@@ -27,7 +27,7 @@ function setup(names: string[], opts: { teams?: number; minutes?: number } = {})
   lobby.setMode("land");
   lobby.setModeSettings("land", { teams: opts.teams ?? 2, minutes: opts.minutes ?? 5 });
   for (const n of names) lobby.join(n);
-  const game = LandGame.fromLobby(lobby.handoffFacts("land"), { clock, onFinish: () => finished++ });
+  const game = landMode.start(lobby.handoffFacts("land"), startContext({ clock, onFinish: () => finished++ })).game;
   return { clock, game, lobby, finished: () => finished };
 }
 
@@ -35,11 +35,11 @@ function play(names: string[], opts?: Parameters<typeof setup>[1]) {
   const s = setup(names, opts);
   s.game.start();
   s.clock.advance(COUNTDOWN_MS);
-  expect(s.game.phase).toBe("playing");
+  expect(s.game.session.phase).toBe("playing");
   return s;
 }
 
-const byName = (game: LandGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
+const byName = (game: LandGame, name: string) => [...game.session.players.values()].find((p) => p.nickname === name)!;
 
 function answer(game: LandGame, clock: FakeClock, p: LandPlayer, right: boolean) {
   const cur = game.playerView(p.id)!.question!;
@@ -76,14 +76,14 @@ describe("lobby → land", () => {
     lobby.setModeSettings("land", { teams: 2, minutes: 5, theme: "classic" });
     lobby.setModeSettings("land", { teams: 3, minutes: 7 });
     expect(lobby.settings.land.theme).toBe("classic");
-    const game = LandGame.fromLobby(lobby.handoffFacts("land"));
+    const game = landMode.start(lobby.handoffFacts("land"), startContext()).game;
     expect(game.hostView().theme).toBe("classic");
-    expect(game.playerView([...game.players.keys()][0]!)!.theme).toBe("classic");
+    expect(game.playerView([...game.session.players.keys()][0]!)!.theme).toBe("classic");
     expect(() => lobby.setModeSettings("land", { teams: 3, minutes: 7, theme: "invalid" as "classic" })).toThrow("Unknown Land Grab theme");
     lobby.setModeSettings("land", { teams: 3, minutes: 7, theme: "christmas" });
-    const winter = LandGame.fromLobby(lobby.handoffFacts("land"));
+    const winter = landMode.start(lobby.handoffFacts("land"), startContext()).game;
     expect(winter.hostView().theme).toBe("christmas");
-    expect(winter.playerView([...winter.players.keys()][0]!)!.theme).toBe("christmas");
+    expect(winter.playerView([...winter.session.players.keys()][0]!)!.theme).toBe("christmas");
   });
 
   test("board size follows the team count and each team owns its starting tile", () => {
@@ -308,7 +308,7 @@ describe("surrounding", () => {
     const blueFarTile = 1;
     expect(game.teamTiles(0)).toBe(ownStart + ring.length + blueStartAndNeighbours + blueFarTile);
     expect(game.hostView().lastCapture).toMatchObject({ team: 0, knockedOut: [1] });
-    expect(game.phase).toBe("playing");
+    expect(game.session.phase).toBe("playing");
     expect(finished()).toBe(0);
 
     const bv = game.playerView(b.id)!;
@@ -335,11 +335,11 @@ describe("surrounding", () => {
     const a = byName(game, "A");
     fund(a);
     for (const t of ringAround(game, game.teams[1]!.start, 2)) game.place(a.id, t);
-    expect(game.phase).toBe("conquered");
+    expect(game.session.phase).toBe("conquered");
     expect(finished()).toBe(0);
     expect(game.place(a.id, 0)).toBe(false);
     clock.advance(CONQUEST_MS);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     expect(game.playerView(a.id)!.result).toMatchObject({ teamRank: 1, teamCount: 2, won: true });
     expect(game.playerView(byName(game, "B").id)!.result).toMatchObject({ teamRank: 2, won: false });
@@ -366,7 +366,7 @@ describe("results", () => {
     ]);
     const nextQuestion = game.playerView(a.id)!.question!;
     clock.advance(3 * 60_000);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     const host = game.hostView();
     expect(host.phase).toBe("podium");
@@ -428,6 +428,6 @@ describe("results", () => {
     expect(game.session.answer(a.id, game.playerView(a.id)!.question!.seq, 1)).not.toBeNull();
     expect(game.session.kick(a.id)?.nickname).toBe("A");
     clock.advance(LAND_EMPTY_MS + FEEDBACK_MS);
-    expect(game.players.has(a.id)).toBe(false);
+    expect(game.session.players.has(a.id)).toBe(false);
   });
 });

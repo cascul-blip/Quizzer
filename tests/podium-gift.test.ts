@@ -6,7 +6,7 @@ const { ctx, running, finish, answerRight } = podiumHub();
 
 describe("Gift Grab podium", () => {
   test("the podium screen, the phone and the results sheet agree on each place and the award, and stay unchanged after the game finishes", async () => {
-    const player = (id: string) => (running() as GiftGame).players.get(id)!;
+    const player = (id: string) => (running() as GiftGame).session.players.get(id)!;
     const { view, phone, sheet } = await finish(
       "gift",
       (id) => {

@@ -159,15 +159,28 @@ type StreamedAnswerMode = { [K in GameMode]: StreamedAnswerMsg extends ModeMsg<K
 /** why: the messages a Streamed mode handles itself; its entry routes the Streamed answer. */
 export type StreamedModeMsg<M extends GameMode> = Exclude<ModeMsg<M>, StreamedAnswerMsg>;
 
-type StreamedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "handle"> & {
+/** why: the entry builds the game from the lobby facts and the start context, so the session adopts the lobby (#468). */
+type StreamedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "handle" | "start" | "session" | "teams"> & {
+  create(lobby: LobbyFacts<M>, ctx: StartContext): ModeGame[M];
+  startLog(game: ModeGame[M]): string;
+  session?: ModeEntry<M>["session"];
+  teams?: ModeEntry<M>["teams"];
   handle(game: ModeGame[M], playerId: string, msg: StreamedModeMsg<M>): "resend" | void;
 };
 
 /** why: a Streamed mode's entry routes the shared Streamed answer to its Streamed session (ADR-0002); the mode keeps only its own messages and scores answers in the session's onAnswer hook. */
 export function streamedModeEntry<M extends StreamedAnswerMode>(entry: StreamedModeEntryInput<M>): ModeEntry<M> {
+  const { create, startLog, ...rest } = entry;
   return {
-    ...entry,
-    handle(game, playerId, msg) {
+    // checked: StreamedAnswerMode admits only modes whose game is a StreamedGame, whose session is its lifecycle.
+    session: (game: ModeGame[M]) => (game as StreamedGame).session,
+    teams: () => null,
+    ...rest,
+    start(lobby: LobbyFacts<M>, ctx: StartContext) {
+      const game = create(lobby, ctx);
+      return { game, log: startLog(game) };
+    },
+    handle(game: ModeGame[M], playerId: string, msg: ModeMsg<M>) {
       // checked: every message but the Streamed answer is one the mode handles itself.
       if (msg.type !== "streamed.answer") return entry.handle(game, playerId, msg as StreamedModeMsg<M>);
       // checked: StreamedAnswerMode admits only modes whose game is a StreamedGame.
@@ -176,6 +189,6 @@ export function streamedModeEntry<M extends StreamedAnswerMode>(entry: StreamedM
       const answer = msg as StreamedAnswerMsg;
       return session.answer(playerId, Number(answer.seq), answerOf(answer)) ? undefined : "resend";
     },
-    // checked: the spread entry is ModeEntry<M> but for handle, which now takes every ModeMsg<M>.
-  } as ModeEntry<M>;
+    // checked: the spread entry is ModeEntry<M> but for start, session and teams, filled in above, and handle, which now takes every ModeMsg<M>; via unknown since ModeEntry<M> over a generic M intersects every mode's facts into never.
+  } as unknown as ModeEntry<M>;
 }

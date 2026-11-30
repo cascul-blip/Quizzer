@@ -2,15 +2,14 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { HostTowerState, MonsterAttack, MonsterEggs, PlayerTowerView, TowerAwardKey, TowerPhase, TowerSettings } from "../../shared/modes/tower.ts";
 import { BLOCKS_PER_BUILD, DROP_ZONES, EGG_LEVELS_ABOVE, MONSTER_DAMAGE, TOWER_MINUTES, towerShared } from "../../shared/modes/tower.ts";
 import { MAX_TEAMS } from "../../shared/protocol.ts";
-import type { Question, Quiz } from "../../shared/quiz-schema.ts";
+import type { Question } from "../../shared/quiz-schema.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
-import type { Clock } from "./common.ts";
 import { GameError, teamInfo } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, streamedModeEntry } from "./mode-entry.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
+import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import { pickTheme, streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
 import type { BasePlayer } from "./roster.ts";
@@ -49,19 +48,6 @@ export interface TowerPlayer extends BasePlayer, AnswerTotals {
   lastDropAt: number;
 }
 
-interface TowerOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: TowerGame) => void;
-}
-
-interface TowerGameSettings extends TowerSettings {
-  shuffleAnswers: boolean;
-  protect?: boolean;
-}
-
 type TowerTeamTotals = TowerTeam & { floors: number; placed: number };
 type TowerPodium = Podium<TowerTeamTotals, TowerPlayer, TowerAwardKey>;
 const TOWER_ORDER: RankKey<TowerTeamTotals>[] = [most((t) => t.floors), most((t) => t.placed)];
@@ -76,7 +62,7 @@ export class TowerGame {
   readonly title: string;
   readonly questions: Question[];
   readonly teams: TowerTeam[];
-  readonly settings: TowerGameSettings;
+  readonly settings: Readonly<TowerSettings>;
   dropCount = 0;
   egg: MonsterEggs | null = null;
   lastAttack: MonsterAttack | null = null;
@@ -85,23 +71,20 @@ export class TowerGame {
 
   readonly session: StreamedSession<TowerPlayer, TowerPhase, TowerPodium>;
 
-  constructor(quiz: Quiz, settings: TowerGameSettings, opts: TowerOptions = {}) {
+  constructor(lobby: LobbyFacts<"tower">, ctx: StartContext) {
+    const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.questions = quiz.questions;
     this.settings = settings;
     this.teams = Array.from({ length: settings.teams }, (_, i) => ({ ...teamInfo(i), columns: [0, 0, 0] }));
-    this.session = new StreamedSession({
-      questions: quiz.questions,
-      shuffleAnswers: settings.shuffleAnswers,
-      protect: settings.protect,
-      clock: opts.clock,
-      rng: opts.rng,
+    this.session = StreamedSession.fromLobby(lobby, ctx, this, {
+      minutes: lobby.settings.minutes,
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
-      minutes: settings.minutes,
-      canAnswer: (p) => this.phase === "playing" && p.state === "question",
+      canAnswer: (p) => this.session.phase === "playing" && p.state === "question",
+      lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),
       newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
       onAnswer: (p, correct) => {
         if (correct) p.blocksHeld++;
@@ -111,27 +94,9 @@ export class TowerGame {
       cleanup: () => {
         this.egg = null;
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(towerShared.awards) },
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: () => opts.onFinish?.(this) },
+      awards: towerShared.awards,
+      podium: { build: () => this.buildPodium() },
     });
-  }
-
-  static fromLobby(lobby: LobbyFacts<"tower">, opts: TowerOptions = {}): TowerGame {
-    const game = new TowerGame(lobby.quiz, { ...lobby.settings, shuffleAnswers: lobby.shuffle.answers, protect: lobby.protect }, opts);
-    game.session.adoptLobby(lobby, (base) => game.newPlayer(base, lobby.teams.get(base.id) ?? 0));
-    return game;
-  }
-
-  get choices(): LobbyChoices {
-    return this.session.choices;
-  }
-
-  get phase(): TowerPhase {
-    return this.session.phase;
-  }
-
-  get players(): Map<string, TowerPlayer> {
-    return this.session.players;
   }
 
   private newPlayer(base: BasePlayer, team: number): Omit<TowerPlayer, keyof AnswerTotals> {
@@ -152,10 +117,10 @@ export class TowerGame {
   }
 
   private beginPlaying(): void {
-    if (this.phase !== "countdown") return;
+    if (this.session.phase !== "countdown") return;
     const ms = this.settings.minutes * 60_000;
     this.session.startGameLength("playing");
-    for (const p of this.players.values()) this.session.stream.open(p);
+    for (const p of this.session.players.values()) this.session.stream.open(p);
     if (this.monsterEnabled) {
       MONSTER_AT.forEach((frac, i) => this.session.phases.after(monsterSlot(i), Math.round(ms * frac), () => this.announceMonster()));
     }
@@ -179,7 +144,7 @@ export class TowerGame {
   }
 
   private announceMonster(): void {
-    if (this.phase !== "playing") return;
+    if (this.session.phase !== "playing") return;
     if (!this.egg) {
       const seq = ++this.monsterSeq;
       const cells = this.teams.map((t) => {
@@ -214,13 +179,13 @@ export class TowerGame {
 
   private smallestTeam(): number {
     const sizes = this.teams.map(() => 0);
-    for (const p of this.players.values()) sizes[p.team]!++;
+    for (const p of this.session.players.values()) sizes[p.team]!++;
     return sizes.indexOf(Math.min(...sizes));
   }
 
   drop(playerId: string, zone: number): boolean | null {
-    const p = this.players.get(playerId);
-    if (!p || this.phase !== "playing" || p.state !== "build" || p.blocksHeld <= 0) return null;
+    const p = this.session.players.get(playerId);
+    if (!p || this.session.phase !== "playing" || p.state !== "build" || p.blocksHeld <= 0) return null;
     if (!Number.isInteger(zone) || zone < 0 || zone >= DROP_ZONES) return null;
     const now = this.session.clock.now();
     if (now < this.session.stream.feedbackEndsAt(p) || now - p.lastDropAt < DROP_COOLDOWN_MS) return null;
@@ -255,7 +220,7 @@ export class TowerGame {
 
   private buildPodium(): TowerPodium {
     const entries = this.teamTotals();
-    const players = [...this.players.values()].sort((a, b) => b.placed - a.placed || b.correct - a.correct);
+    const players = [...this.session.players.values()].sort((a, b) => b.placed - a.placed || b.correct - a.correct);
     return buildPodium({
       entries,
       order: TOWER_ORDER,
@@ -275,13 +240,13 @@ export class TowerGame {
   }
 
   hostView(): HostTowerState {
-    const podium = this.phase === "podium";
+    const podium = this.session.phase === "podium";
     const ranked = new Map(podium ? this.podium.places.map((t) => [t.index, t.place]) : this.rankedTeams().map((t) => [t.index, t.rank]));
-    const players = [...this.players.values()];
+    const players = [...this.session.players.values()];
     return {
       kind: "tower",
       theme: modeTheme("tower", this.settings.theme),
-      phase: this.phase,
+      phase: this.session.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       remainingMs: this.session.phases.remainingMs(),
       teams: this.teams.map((t) => ({
@@ -299,7 +264,7 @@ export class TowerGame {
             nickname: p.nickname,
             avatar: p.avatar,
             connected: p.connected,
-            building: p.state === "build" && this.phase === "playing",
+            building: p.state === "build" && this.session.phase === "playing",
           })),
       })),
       playerCount: players.length,
@@ -307,9 +272,9 @@ export class TowerGame {
       monster: this.monsterEnabled,
       egg: this.egg,
       lastAttack: this.lastAttack,
-      nextMonsterRemainingMs: this.phase === "playing" ? this.nextMonsterRemainingMs() : null,
+      nextMonsterRemainingMs: this.session.phase === "playing" ? this.nextMonsterRemainingMs() : null,
       awards: podium ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(this.phase === "podium"),
+      errors: this.session.stream.errorsWhen(this.session.phase === "podium"),
     };
   }
 
@@ -325,12 +290,12 @@ export class TowerGame {
   }
 
   playerView(playerId: string): PlayerTowerView | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return null;
     const team = this.teams[p.team]!;
-    const playing = this.phase === "playing";
+    const playing = this.session.phase === "playing";
     let result: PlayerTowerView["result"] = null;
-    if (this.phase === "podium") {
+    if (this.session.phase === "podium") {
       const mine = this.podium.result(p.id);
       const t = this.podiumTeam(p.team);
       if (mine && t) result = { teamRank: mine.place, teamCount: this.teams.length, floors: t.floors, placed: t.placed, awards: mine.awards };
@@ -338,7 +303,7 @@ export class TowerGame {
     return {
       kind: "tower",
       theme: modeTheme("tower", this.settings.theme),
-      phase: this.phase,
+      phase: this.session.phase,
       title: this.title,
       remainingMs: this.session.phases.remainingMs(),
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, placed: p.placed },
@@ -399,11 +364,8 @@ export const towerMode: ModeEntry<"tower"> = streamedModeEntry<"tower">({
     const theme = pickTheme(raw.theme, modeTheme("tower", current.theme), "tower");
     return { teams, minutes, monster: raw.monster === undefined ? current.monster : !!raw.monster, theme };
   },
-  start(lobby, ctx) {
-    const game = TowerGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started: ${game.teams.length} team(s), ${game.settings.minutes} min` };
-  },
-  session: (game) => game.session,
+  create: (lobby, ctx) => new TowerGame(lobby, ctx),
+  startLog: (game) => `${towerShared.name} started: ${game.teams.length} team(s), ${game.settings.minutes} min`,
   teams: (settings) => settings.teams,
   results: buildTowerResults,
   /** why: tower.drop is the only message Tallest Tower handles itself. */

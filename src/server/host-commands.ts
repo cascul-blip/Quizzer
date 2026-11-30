@@ -21,6 +21,11 @@ export interface HostCommandContext {
   handoff(lobby: Lobby, action: HandoffAction): void;
 }
 
+/** why: a Streamed game keeps its phase, players and choices on its Streamed session (#468); the Lobby and the paced games expose them themselves. */
+export function stateOf(game: Lobby | LiveGame) {
+  return "phase" in game ? game : game.session;
+}
+
 /** why: a running game's lifecycle commands go through its session; the Lobby answers them itself. */
 export function lifecycleOf(game: LiveGame): SessionLifecycle;
 export function lifecycleOf(game: Lobby | LiveGame): Lobby | SessionLifecycle;
