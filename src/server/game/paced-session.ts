@@ -243,6 +243,15 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     return this.paced.phases.remainingMs();
   }
 
+  phaseDurationMs(): number {
+    return this.paced.phases.durationMs;
+  }
+
+  /** why: Showdown's reveal animation resumes from here after a reconnect; zero outside the reveal. */
+  revealElapsedMs(): number {
+    return this.phase === "reveal" ? Math.max(0, this.clock.now() - this.paced.phases.enteredAtMs) : 0;
+  }
+
   /** why: a mode's own phase, with a countdown the views show unless hidden; the round's phases stay with the round. */
   schedule(phase: Extra, ms: number, then: () => void, { hidden = false }: { hidden?: boolean } = {}): void {
     this.paced.phases.set(phase, ms, then, { hidden });
