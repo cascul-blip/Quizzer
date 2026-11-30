@@ -366,7 +366,7 @@ type FakePlayer = BasePlayer & { answers: (PacedAnswer | undefined)[]; seat: str
 
 function fakeMode(opts: { lobbyPlayer?: boolean; pacing?: "auto" | "manual"; players?: string[] } = {}) {
   const lobby = lobbyFacts("memory", { players: opts.players ?? ["Ana", "Ben"] });
-  const facts = opts.pacing ? { ...lobby, pacing: opts.pacing, choices: { ...lobby.choices, pacing: opts.pacing } } : lobby;
+  const facts = opts.pacing ? { ...lobby, choices: { ...lobby.choices, pacing: opts.pacing } } : lobby;
   const seats: string[] = [];
   const calls = { change: 0, finished: [] as unknown[] };
   const sizes: number[] = [];

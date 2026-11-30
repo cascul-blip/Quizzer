@@ -179,7 +179,6 @@ export class Lobby {
       settings: this.modeSettings[mode],
       shuffle: { ...this.shuffle },
       protect: MODES[mode].flags.protect && this.protect,
-      pacing: this.pacing,
       choices: this.choices,
       players: [...this.players.values()],
       teams: this.teamCount() === null ? new Map([...this.players.keys()].map((id) => [id, 0])) : new Map(this.teams),
