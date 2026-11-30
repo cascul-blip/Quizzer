@@ -388,6 +388,27 @@ describe("Coding standards: private session parts", () => {
   });
 });
 
+const MODE_DEADLINE = /\b\w+(?:\.\w+)+\s*=\s*(?:(?:this\.session\.clock\.now\(\)|now)\s*\+|this\.session\.feedbackEndsAt\()/;
+const DEADLINE_EXCEPTION = "// why: not a deadline";
+const STREAMED_MODE_FILES = sources.filter((s) => s.path !== join(SERVER, "game/streamed-session.ts") && s.lines.some((l) => l.includes("StreamedSession")));
+
+describe("Coding standards: Streamed mode deadlines", () => {
+  test("finds a per-player deadline a Streamed mode stores itself", () => {
+    expect(MODE_DEADLINE.test("p.lockedUntil = now + TRAIL_WRONG_LOCK_MS;")).toBe(true);
+    expect(MODE_DEADLINE.test("bonus.endsAt = this.session.clock.now() + BONUS_MS;")).toBe(true);
+    expect(MODE_DEADLINE.test("p.boostReadyAt = this.session.feedbackEndsAt(p);")).toBe(true);
+    expect(MODE_DEADLINE.test("this.session.setSlot(lockSlot(p.id), TRAIL_WRONG_LOCK_MS, () => {});")).toBe(false);
+    expect(MODE_DEADLINE.test("const left = this.session.slotRemainingMs(bonusSlot(id));")).toBe(false);
+  });
+
+  test("Streamed modes keep per-player deadlines in a slot (setSlot, slotRemainingMs), not a field", () => {
+    const found = STREAMED_MODE_FILES.flatMap((s) =>
+      s.lines.flatMap((line, i) => (MODE_DEADLINE.test(line) && !line.includes(DEADLINE_EXCEPTION) ? [`${relative(ROOT, s.path)}:${i + 1}`] : [])),
+    );
+    expect(found).toEqual([]);
+  });
+});
+
 describe("Coding standards: comments", () => {
   test("finds a section divider", () => {
     expect(SECTION_DIVIDER.test("  // ---------- the battle ----------")).toBe(true);

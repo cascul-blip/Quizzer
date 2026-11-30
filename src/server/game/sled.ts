@@ -100,7 +100,7 @@ export class SledGame {
         if (correct && ++p.towardBoost >= CORRECT_PER_BOOST) {
           p.towardBoost = 0;
           p.state = "boost";
-          p.boostReadyAt = this.session.feedbackEndsAt(p);
+          p.boostReadyAt = this.session.feedbackEndsAt(p); // why: not a deadline: the boost hold is measured from when the answer wait ended
         }
         return "activity";
       },
