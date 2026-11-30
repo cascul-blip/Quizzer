@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
 import type { RobotGame, RobotPlayer } from "../src/server/game/robot.ts";
-import { buildRobotResults, COUNTDOWN_MS, FEEDBACK_MS, robotMode, spreadTile } from "../src/server/game/robot.ts";
+import { buildRobotResults, FEEDBACK_MS, robotMode, spreadTile } from "../src/server/game/robot.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import {
   ROBOT_ATTACK_MS,
   ROBOT_BOARD,

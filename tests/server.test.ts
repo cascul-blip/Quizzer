@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { COUNTDOWN_MS } from "../src/server/game/tower.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import type { RunningServer } from "../src/server/http.ts";
 import { startServer } from "../src/server/http.ts";
 import { isAdminRequest } from "../src/server/network.ts";

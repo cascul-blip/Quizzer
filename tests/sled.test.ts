@@ -8,7 +8,6 @@ import {
   BOOSTS_BASE,
   buildSledResults,
   CAUGHT_MS,
-  COUNTDOWN_MS,
   ESCAPED_MS,
   GAP_MAX,
   GAP_START,
@@ -22,6 +21,7 @@ import {
   TRAIL_WRONG_LOCK_MS,
 } from "../src/server/game/sled.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import { CHRISTMAS_GLYPHS, glyphId, parseGlyph } from "../src/shared/glyphs.ts";
 import { CORRECT_PER_BOOST } from "../src/shared/modes/sled.ts";
 import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";

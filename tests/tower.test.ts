@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import type { TowerGame, TowerPlayer } from "../src/server/game/tower.ts";
 import {
   buildTowerResults,
-  COUNTDOWN_MS,
   DROP_COOLDOWN_MS,
   FEEDBACK_MS,
   MONSTER_AT,

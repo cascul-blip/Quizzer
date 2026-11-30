@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { CupGame } from "../src/server/game/cup.ts";
-import { COUNTDOWN_MS } from "../src/server/game/cup.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import { CUP_DEFAULT_CUPS, CUP_ROLL_MS, cupAwardLabels } from "../src/shared/modes/cup.ts";
 import { NICKNAMES, podiumHub } from "./podium-hub.ts";
 

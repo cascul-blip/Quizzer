@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { LandGame, LandPlayer } from "../src/server/game/land.ts";
-import { buildLandResults, CONQUEST_MS, COUNTDOWN_MS, FEEDBACK_MS, landMode } from "../src/server/game/land.ts";
+import { buildLandResults, CONQUEST_MS, FEEDBACK_MS, landMode } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import { EMPTY, hexDistance, neighbors } from "../src/shared/land-board.ts";
 import { LAND_EMPTY_MS } from "../src/shared/modes/land.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
