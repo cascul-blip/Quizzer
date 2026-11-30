@@ -9,7 +9,6 @@ import type { ModeSettingsMap, PlayerMsg } from "../../shared/protocol.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { isSeasonTheme } from "../../shared/themed-modes.ts";
 import type { ClassicGame } from "./classic.ts";
-import type { Clock } from "./common.ts";
 import { GameError } from "./common.ts";
 import type { CupGame } from "./cup.ts";
 import type { DuelGame } from "./duel.ts";
@@ -24,6 +23,7 @@ import type { RobotGame } from "./robot.ts";
 import type { BasePlayer } from "./roster.ts";
 import type { SiegeGame } from "./siege.ts";
 import type { SledGame } from "./sled.ts";
+import type { GameStart } from "./start-context.ts";
 import type { TowerGame } from "./tower.ts";
 
 export interface ModeGame {
@@ -65,15 +65,7 @@ export type ModeMsg<M extends GameMode> = Extract<PlayerMsg, { type: { [T in Mod
 
 export type RawSettings = Readonly<Record<string, unknown>>;
 
-export interface StartContext {
-  clock?: Clock;
-  rng?: () => number;
-  dataDir: string;
-  onChange: () => void;
-  onActivity: (playerId: string) => void;
-  onTick: () => void;
-  onFinish: (game: LiveGame) => void;
-}
+export type StartContext = GameStart<LiveGame>;
 
 /** why: the hub reaches a running game's lifecycle commands through its session, not through the game class. */
 export interface SessionLifecycle {
@@ -156,7 +148,8 @@ type ModesWithPacedSession = { [K in GameMode]: ModeGame[K] extends PacedGame ? 
 
 type PacedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "start" | "session" | "teams" | "join"> & {
   create(lobby: LobbyFacts<M>, ctx: StartContext): ModeGame[M];
-  startLog(game: ModeGame[M]): string;
+  /** why: null for a mode whose start the host log never showed (Classic). */
+  startLog(game: ModeGame[M]): string | null;
   /** why: for modes whose pacing commands do more than the session's (Classic, Racer). */
   pacingCommands?(game: ModeGame[M]): Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">;
 };

@@ -170,7 +170,7 @@ export class MemoryGame {
   private beginQuestion(): void {
     const index = this.session.paced.qIndex + 1;
     if (index === this.questions.length) {
-      for (const question of preparePlayOrder(this.lobby.quiz.questions, this.session.shuffle, this.session.rng)) this.questions.push(question);
+      for (const question of preparePlayOrder(this.lobby.quiz.questions, this.lobby.shuffle, this.session.rng)) this.questions.push(question);
     }
     this.session.paced.intro(index);
   }

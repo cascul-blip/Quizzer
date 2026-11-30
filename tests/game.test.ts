@@ -340,7 +340,7 @@ describe("lobby shuffle options", () => {
     const clock = new FakeClock();
     const quiz = sampleQuiz({ settings: { shuffleQuestions: true, shuffleAnswers: false } });
     const game = classicGame(quiz, { clock, rng: () => 0 });
-    expect(game.shuffle).toEqual({ questions: true, answers: false });
+    expect(game.session.shuffle).toEqual({ questions: true, answers: false });
     expect(game.questions.map((q) => q.id)).toEqual(["q1", "q2", "q3"]);
     game.session.join("A");
     game.start();
@@ -350,7 +350,7 @@ describe("lobby shuffle options", () => {
   test("the host can change them in the lobby only", () => {
     const game = classicGame(sampleQuiz(), { clock: new FakeClock(), rng: () => 0 });
     game.setShuffle({ questions: false, answers: true });
-    expect(game.shuffle).toEqual({ questions: false, answers: true });
+    expect(game.session.shuffle).toEqual({ questions: false, answers: true });
     game.session.join("A");
     game.start();
     expect(game.questions.map((q) => q.id)).toEqual(["q1", "q2", "q3"]);

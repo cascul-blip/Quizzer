@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { classicMode } from "../src/server/game/classic-entry.ts";
 import type { MemoryGame } from "../src/server/game/memory.ts";
 import { memoryMode } from "../src/server/game/memory-entry.ts";
 import type { ModeGame } from "../src/server/game/mode-entry.ts";
@@ -43,6 +44,10 @@ describe("Paced mode entry", () => {
     const { game, log } = entry.start(lobbyFacts("memory"), startContext());
     expect(made).toEqual([game]);
     expect(log).toBe("log 2");
+  });
+
+  test("a null startLog logs nothing, as Classic's start did before the session adopted the lobby", () => {
+    expect(classicMode.start(lobbyFacts("classic"), startContext()).log).toBeNull();
   });
 
   test("session, join and teams come from the game's Paced session", () => {

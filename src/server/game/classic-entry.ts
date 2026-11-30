@@ -10,7 +10,7 @@ export const classicMode: ModeEntry<"classic"> = pacedModeEntry<"classic">({
   defaultSettings: {},
   readSettings: () => ({}),
   create: (lobby, ctx) => new ClassicGame(lobby, ctx),
-  startLog: (game) => `${classicShared.name} started with ${game.players.size} player(s)`,
+  startLog: () => null,
   pacingCommands: (game) => game,
   viewBatch: (game, send) => game.viewBatch(send),
   results: buildClassicResults,

@@ -40,7 +40,6 @@ export class ClassicGame {
   readonly quizId: string;
   readonly title: string;
   questions: Question[];
-  shuffle: ShuffleOptions;
   readonly runningMode = "classic" as const;
 
   private readonly source: Question[];
@@ -66,7 +65,6 @@ export class ClassicGame {
       awards: {},
       newJoiner: newPlayer,
     });
-    this.shuffle = { ...this.session.shuffle };
   }
 
   get phase(): ClassicPhase | "lobby" {
@@ -127,14 +125,14 @@ export class ClassicGame {
   start(pacing?: Pacing): void {
     if (this.phase === "lobby" && this.questions.length === 0) throw new GameError("This quiz has no questions");
     this.session.start(pacing, () => {
-      this.questions = preparePlayOrder(this.source, this.shuffle, this.session.rng);
+      this.questions = preparePlayOrder(this.source, this.session.shuffle, this.session.rng);
       this.enterIntro(0);
     });
   }
 
   setShuffle(opts: ShuffleOptions): void {
     if (this.phase !== "lobby") throw new GameError("Shuffle can only be changed before the game starts");
-    this.shuffle = { questions: !!opts.questions, answers: !!opts.answers };
+    this.session.shuffle = { questions: !!opts.questions, answers: !!opts.answers };
     this.session.changed();
   }
 

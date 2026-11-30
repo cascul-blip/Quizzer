@@ -44,7 +44,7 @@ function setup(onDeparted?: Departed) {
       onFinish: () => calls.finish++,
     },
   });
-  const join = (name: string) => session.addPlayer(name, null, (base) => ({ ...base, answers: [] }));
+  const join = (name: string) => session.join(name, null);
   const start = () => session.start(undefined, () => session.paced.intro(0));
   const open = () => {
     start();
