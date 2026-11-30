@@ -157,7 +157,6 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     return this.phases.phase;
   }
 
-  /** why: the view fields every Streamed mode shows; errors only once the game is on the podium. */
   viewFrame(): StreamedViewFrame<Ph | SessionPhase> {
     return { phase: this.phase, phaseRemainingMs: this.phases.remainingMs(), errors: this.stream.errorsWhen(this.phase === "podium") };
   }

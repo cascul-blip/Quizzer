@@ -737,8 +737,11 @@ describe("endings", () => {
     expect(finished()).toBe(1);
     expect(game.result().outcome).toBe("ended");
     expect(game.result().headline).toBe("Ended on wave 1 with 6 hearts left.");
+    expect(game.hostView().phaseRemainingMs).toBe(0);
+    expect(game.playerView(byName(game, "Ana").id)!.phaseRemainingMs).toBe(0);
     clock.advance(10_000);
     expect(game.session.phase).toBe("podium");
+    expect(game.hostView().phaseRemainingMs).toBe(0);
     game.session.end();
     expect(finished()).toBe(1);
   });

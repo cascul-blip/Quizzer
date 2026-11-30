@@ -428,10 +428,10 @@ export class SiegeGame {
     };
   }
 
-  /** why: a wave runs until it is cleared, so its timer shows no time left. */
+  /** why: a wave runs until it is cleared and the podium has no deadline, so neither shows time left. */
   private viewFrame(): StreamedViewFrame<SiegeGame["session"]["phase"]> {
     const frame = this.session.viewFrame();
-    return frame.phase === "wave" ? { ...frame, phaseRemainingMs: 0 } : frame;
+    return frame.phase === "wave" || frame.phase === "podium" ? { ...frame, phaseRemainingMs: 0 } : frame;
   }
 
   hostView(): HostSiegeState {

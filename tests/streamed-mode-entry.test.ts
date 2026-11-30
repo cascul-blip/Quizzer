@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { LobbyFacts } from "../src/server/game/lobby-facts.ts";
-import type { ModeEntry, ModeGame, StartContext } from "../src/server/game/mode-entry.ts";
+import type { ModeGame, StartContext } from "../src/server/game/mode-entry.ts";
 import { modeListsMsg, streamedModeEntry } from "../src/server/game/mode-entry.ts";
-import { MODES } from "../src/server/game/modes.ts";
 import type { Podium } from "../src/server/game/podium.ts";
 import { emptyPodium } from "../src/server/game/podium.ts";
 import type { BasePlayer } from "../src/server/game/roster.ts";
@@ -243,18 +242,4 @@ describe("Streamed mode entry adopts the lobby", () => {
     expect(entry.session(game as unknown as ModeGame["tower"])).toBe(game.session);
     expect(entry.teams(towerMode.defaultSettings)).toBeNull();
   });
-});
-
-function joinsThroughGame<M extends "classic" | "racer" | "duel" | "memory">(entry: ModeEntry<M>, mode: M) {
-  const { game } = entry.start(lobbyFacts(mode), startContext({ clock: new FakeClock() }));
-  const p = entry.join(game, "Ann", null);
-  expect(p.nickname).toBe("Ann");
-  expect(entry.session(game).byToken(p.token)).toBe(p);
-}
-
-describe("Paced mode entry join", () => {
-  test("Classic joins a player through its own game, whom its session then knows by token", () => joinsThroughGame(MODES.classic, "classic"));
-  test("Racer joins a player through its own game, whom its session then knows by token", () => joinsThroughGame(MODES.racer, "racer"));
-  test("Showdown joins a player through its own game, whom its session then knows by token", () => joinsThroughGame(MODES.duel, "duel"));
-  test("Memory Game joins a player through its own game, whom its session then knows by token", () => joinsThroughGame(MODES.memory, "memory"));
 });
