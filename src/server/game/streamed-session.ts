@@ -285,18 +285,18 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     return this.phases.slotRemainingMs(slot);
   }
 
-  /** why: once the game has finished no one answers, and a player missing from the Podium has no question state to read. */
+  /** why: once the game has finished every mode's canAnswer is false anyway, and a player missing from the Podium has no question state to read. */
   playerQuestion(player: P): PlayerQuestionView {
     if (this.finished) return { fragment: { question: null, feedback: null }, wait: { activityKey: 0, remainingMs: 0 } };
     return { fragment: this.stream.fragment(player), wait: this.stream.afterAnswerWaitView(player) };
   }
 
-  /** why: Tallest Tower refuses a drop until the After-answer wait is over. */
+  /** why: a mode that holds a player's next step starts it when the After-answer wait is over. */
   feedbackEndsAt(player: P): number {
     return this.stream.feedbackEndsAt(player);
   }
 
-  /** why: Tallest Tower hands a builder back to questions without cutting an After-answer wait short. */
+  /** why: a mode hands a player back to questions without cutting an After-answer wait short. */
   resume(player: P): void {
     this.stream.resume(player);
   }

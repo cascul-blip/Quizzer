@@ -239,7 +239,9 @@ describe("trail", () => {
     const wrong = game.session.players.get(d1!)!.grid.find((s) => s !== target)!;
     expect(game.tap(d1!, wrong)).toBe(false);
     expect(game.tap(d1!, target)).toBeNull();
-    clock.advance(TRAIL_WRONG_LOCK_MS);
+    clock.advance(TRAIL_WRONG_LOCK_MS - 1);
+    expect(game.tap(d1!, target)).toBeNull();
+    clock.advance(1);
     expect(game.tap(d1!, target)).toBe(true);
     expect(game.distance).toBe(distance0 + TRAIL_METERS_PER_HIT);
     expect(game.tap(d1!, target)).toBeNull();
@@ -366,6 +368,21 @@ describe("Streamed pins (#498)", () => {
     const game = sledMode.start(lobby.handoffFacts("sled"), startContext({ clock, onChange: () => changes++ })).game;
     return { clock, game, changes: () => changes };
   }
+
+  test("once the goblin catches the sled no timer fires before the podium or after it", () => {
+    const { game, clock, changes } = unstarted(["A"]);
+    game.start();
+    clock.advance(COUNTDOWN_MS + GAP_START * 1000);
+    expect(game.session.phase).toBe("caught");
+    const before = changes();
+    clock.advance(CAUGHT_MS - 1);
+    expect(changes()).toBe(before);
+    clock.advance(1);
+    expect(game.session.phase).toBe("podium");
+    const atPodium = changes();
+    clock.advance(10 * 60_000);
+    expect(changes()).toBe(atPodium);
+  });
 
   test("play begins when the countdown ends: the chase deals questions and shows no time left", () => {
     const { game, clock, changes } = unstarted(["A"]);

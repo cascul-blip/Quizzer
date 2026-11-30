@@ -52,7 +52,6 @@ export interface SledPlayer extends BasePlayer, AnswerTotals {
   trailHits: number;
   instructorRounds: number;
   grid: string[];
-  lockedUntil: number;
 }
 
 interface Instructor {
@@ -129,12 +128,15 @@ export class SledGame {
       trailHits: 0,
       instructorRounds: 0,
       grid: [],
-      lockedUntil: 0,
     };
   }
 
   start(): void {
     this.session.start(() => this.startChase());
+  }
+
+  private lockSlot(p: SledPlayer): string {
+    return `lock:${p.id}`;
   }
 
   private symbolSlot(ins: Instructor): string {
@@ -228,7 +230,6 @@ export class SledGame {
         solo,
       };
     });
-    for (const p of this.session.players.values()) p.lockedUntil = 0;
     this.session.schedule("trail", TRAIL_MAX_MS, () => this.nextLevel());
     for (const ins of this.instructors) this.beginSymbol(ins);
     this.session.changed();
@@ -273,11 +274,11 @@ export class SledGame {
   tap(playerId: string, symbol: string): boolean | null {
     const p = this.session.players.get(playerId);
     const ins = this.instructorOf(playerId);
-    const now = this.session.clock.now();
     if (!p || !ins || this.session.phase !== "trail" || ins.index >= TRAIL_SYMBOLS) return null;
-    if (ins.found.has(playerId) || now < p.lockedUntil || !p.grid.includes(symbol)) return null;
+    if (ins.found.has(playerId) || this.session.slotRemainingMs(this.lockSlot(p)) !== null || !p.grid.includes(symbol)) return null;
     if (symbol !== ins.symbols[ins.index]) {
-      p.lockedUntil = now + TRAIL_WRONG_LOCK_MS;
+      // why: the slot is the lock's only deadline owner, so its expiry needs no action.
+      this.session.setSlot(this.lockSlot(p), TRAIL_WRONG_LOCK_MS, () => {});
       this.session.activity(p.id);
       return false;
     }
@@ -388,7 +389,7 @@ export class SledGame {
       grid: p.grid,
       index: ins.index,
       total: TRAIL_SYMBOLS,
-      lockRemainingMs: Math.max(0, p.lockedUntil - this.session.clock.now()),
+      lockRemainingMs: this.session.slotRemainingMs(this.lockSlot(p)) ?? 0,
       done: ins.index >= TRAIL_SYMBOLS || ins.found.has(p.id),
       hint: ins.solo ? (ins.symbols[ins.index] ?? null) : null,
       ...timer(ins),

@@ -466,6 +466,33 @@ describe("results", () => {
     ]);
   });
 
+  test("a conquest cancels a pending message timer: no timer fires after it", () => {
+    const clock = new FakeClock();
+    let activity = 0;
+    const lobby = new Lobby(quiz());
+    lobby.setMode("land");
+    lobby.setModeSettings("land", { teams: 2, minutes: 5 });
+    for (const n of ["A", "B"]) lobby.join(n);
+    const game = landMode.start(lobby.handoffFacts("land"), startContext({ clock, onActivity: () => activity++ })).game;
+    game.start();
+    clock.advance(COUNTDOWN_MS);
+    const b = byName(game, "B");
+    for (let i = 0; i < 2; i++) answer(game, clock, b, false);
+    expect(game.session.answer(b.id, game.playerView(b.id)!.question!.seq, 1)).not.toBeNull();
+    expect(b.state).toBe("empty");
+    // why: B's message timer is due 1 s into the conquest.
+    clock.advance(FEEDBACK_MS + LAND_EMPTY_MS - 1000);
+    const a = byName(game, "A");
+    fund(a);
+    for (const t of ringAround(game, game.teams[1]!.start, 2)) game.place(a.id, t);
+    expect(game.session.phase).toBe("conquered");
+    const before = activity;
+    clock.advance(10 * 60_000);
+    expect(game.session.phase).toBe("podium");
+    expect(activity).toBe(before);
+    expect(b.state).toBe("empty");
+  });
+
   test("kicking a player on the message screen cancels their timer", () => {
     const { game, clock } = play(["A", "B"]);
     const a = byName(game, "A");

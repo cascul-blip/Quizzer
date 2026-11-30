@@ -292,7 +292,7 @@ export class TowerGame {
       if (mine && t) result = { teamRank: mine.place, teamCount: this.teams.length, floors: t.floors, placed: t.placed, awards: mine.awards };
     }
     const { phase, phaseRemainingMs } = this.session.viewFrame();
-    // why: outside play canAnswer hides the question, and a player missing from the Podium has no question state to read.
+    // why: outside play canAnswer hides the question.
     const question = playing ? this.session.playerQuestion(p) : null;
     return {
       kind: "tower",

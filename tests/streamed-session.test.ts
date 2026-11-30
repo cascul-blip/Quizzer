@@ -630,6 +630,40 @@ describe("Streamed session verbs", () => {
     expect(session.phase).toBe("podium");
   });
 
+  test("phases and slots can be set before the start, as the setup tests and lobby-less callers do", () => {
+    const { session, clock } = setup();
+    const runs: string[] = [];
+    session.setSlot("s", 1000, () => runs.push("slot"));
+    session.schedule("playing", 2000, () => runs.push("phase"));
+    expect(session.phase).toBe("playing");
+    clock.advance(2000);
+    expect(runs).toEqual(["slot", "phase"]);
+    session.enterPhase("playing");
+    expect(session.phaseRemainingMs()).toBe(0);
+  });
+
+  test("cancelPhase and cancelSlot after the finish do nothing", () => {
+    const { join, session, clock, calls } = setup();
+    join("Ann");
+    session.end();
+    const changes = calls.change;
+    session.cancelPhase();
+    session.cancelSlot("s");
+    clock.advance(60_000);
+    expect(session.phase).toBe("podium");
+    expect(calls).toMatchObject({ change: changes, finish: 1 });
+  });
+
+  test("a player on the Podium sees no question, as every mode's canAnswer is false there", () => {
+    const { join, start, session, clock } = setup();
+    const ann = join("Ann");
+    start();
+    clock.advance(COUNTDOWN_MS);
+    expect(session.playerQuestion(ann).fragment.question).not.toBeNull();
+    session.end();
+    expect(session.playerQuestion(ann).fragment).toEqual({ question: null, feedback: null });
+  });
+
   test("dispose cancels every slot", () => {
     const { session, clock } = setup();
     let ran = 0;

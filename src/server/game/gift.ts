@@ -29,11 +29,12 @@ import { StreamedSession } from "./streamed-session.ts";
 
 const COUNTDOWN_MS = 3_000;
 
+const GIFT_ORDER = [most((p: GiftPlayer) => p.score), most((p: GiftPlayer) => p.correct)];
+const GIFT_AWARD_VALUES: Record<GiftAwardKey, (p: GiftPlayer) => number> = { mostCorrect: (p) => p.correct };
+
 function bonusSlot(playerId: string): string {
   return `bonus:${playerId}`;
 }
-const GIFT_ORDER = [most((p: GiftPlayer) => p.score), most((p: GiftPlayer) => p.correct)];
-const GIFT_AWARD_VALUES: Record<GiftAwardKey, (p: GiftPlayer) => number> = { mostCorrect: (p) => p.correct };
 
 interface Bonus {
   start: number;
@@ -177,7 +178,7 @@ export class GiftGame {
     const item = bonus.items[itemId];
     const now = this.session.clock.now();
     const elapsed = now - bonus.start;
-    if (!item || !this.session.slotRemainingMs(bonusSlot(id)) || elapsed < item.from || elapsed >= item.until + GIFT_TAP_GRACE_MS) return false;
+    if (!item || (this.session.slotRemainingMs(bonusSlot(id)) ?? 0) === 0 || elapsed < item.from || elapsed >= item.until + GIFT_TAP_GRACE_MS) return false;
 
     const before = player.score;
     const points = GIFT_POINTS * bonus.multiplier;
