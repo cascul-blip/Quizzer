@@ -10,7 +10,7 @@ import { applyRacerTurn, newRacerCar, RACER_CONFIDENCE_LEVELS } from "../../shar
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
 import { pacedModeEntry, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
@@ -65,7 +65,6 @@ export class RacerGame {
     const quiz = lobby.quiz;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.theme = modeTheme("racer", lobby.settings.theme);
-    this.setup = lobby.choices;
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.session = PacedSession.fromLobby<RacerPlayer, "confidence", RacerPlayer, RacerAwardKey, RacerGame>(lobby, ctx, this, {
@@ -94,9 +93,6 @@ export class RacerGame {
     });
     this.questions = preparePlayOrder(quiz.questions, this.session.shuffle, this.session.rng);
   }
-
-  /** why: the lobby's choices as the game started; the hub reads the live pacing from the session. */
-  readonly setup: LobbyChoices;
 
   private newPlayer(base: BasePlayer): RacerPlayer {
     return { ...base, answers: [], correct: 0, wrong: 0, turnsDriven: 0, mphGained: 0, failsAsDriver: 0 };

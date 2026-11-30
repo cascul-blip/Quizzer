@@ -11,7 +11,7 @@ import {
 } from "../../shared/modes/memory.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
@@ -88,7 +88,6 @@ export class MemoryGame {
       onDeparted: (player, reason) => this.departed(player, reason),
     });
     this.boardSize = lobby.settings.boardSize;
-    this.setup = lobby.choices;
     const pairCount = this.boardSize ** 2 / 2;
     const faces = Array.from({ length: MEMORY_FACE_COUNT }, (_, face) => face);
     const chosenFaces = pairCount === faces.length ? faces : shuffle(faces, this.session.rng).slice(0, pairCount);
@@ -105,9 +104,6 @@ export class MemoryGame {
   get title(): string {
     return this.lobby.quiz.title;
   }
-
-  /** why: the lobby's choices as the game started; the hub reads the live pacing from the session. */
-  readonly setup: LobbyChoices;
 
   start(pacing?: Pacing): void {
     this.session.start(pacing, () => {

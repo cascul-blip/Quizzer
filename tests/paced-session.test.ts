@@ -23,7 +23,7 @@ function setup(onDeparted?: Departed) {
     clock,
     rng: () => 0,
     initial: "intro",
-    pacing: "manual",
+    choices: lobbyFacts("memory").choices,
     questions: () => questions,
     source: questions,
     settle: () => events.push("settle"),
@@ -366,7 +366,7 @@ type FakePlayer = BasePlayer & { answers: (PacedAnswer | undefined)[]; seat: str
 
 function fakeMode(opts: { lobbyPlayer?: boolean; pacing?: "auto" | "manual"; players?: string[] } = {}) {
   const lobby = lobbyFacts("memory", { players: opts.players ?? ["Ana", "Ben"] });
-  const facts = opts.pacing ? { ...lobby, pacing: opts.pacing } : lobby;
+  const facts = opts.pacing ? { ...lobby, pacing: opts.pacing, choices: { ...lobby.choices, pacing: opts.pacing } } : lobby;
   const seats: string[] = [];
   const calls = { change: 0, finished: [] as unknown[] };
   const sizes: number[] = [];
@@ -403,6 +403,14 @@ describe("Paced session from the lobby", () => {
     );
     expect(session.pacing).toBe("manual");
     expect(session.shuffle).toEqual(lobby.shuffle);
+  });
+
+  test("supplies the lobby's choices with the live pacing", () => {
+    const { lobby, session } = fakeMode({ pacing: "manual" });
+    expect(session.choices).toEqual({ ...lobby.choices, pacing: "manual" });
+    session.start(undefined, () => {});
+    session.setPacing("auto");
+    expect(session.choices).toEqual({ ...lobby.choices, pacing: "auto" });
   });
 
   test("lobby players get the lobbyPlayer state and do not run newJoiner", () => {
@@ -486,7 +494,7 @@ function hookedMode(opts: { nextHandled?: () => boolean; skipHandled?: () => boo
     clock,
     rng: () => 0,
     initial: "intro",
-    pacing: "manual",
+    choices: lobbyFacts("memory").choices,
     questions: () => questions,
     source: questions,
     afterReveal: ["bonus"],

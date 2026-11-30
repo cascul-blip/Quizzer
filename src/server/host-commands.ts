@@ -3,7 +3,7 @@ import type { ClientMsg } from "../shared/protocol.ts";
 import type { Quiz } from "../shared/quiz-schema.ts";
 import { GameError } from "./game/common.ts";
 import { Lobby } from "./game/lobby.ts";
-import type { LiveGame, SessionLifecycle } from "./game/mode-entry.ts";
+import type { LiveGame, PacedControls, SessionLifecycle } from "./game/mode-entry.ts";
 import { entryOf, MODES } from "./game/modes.ts";
 
 export type HandoffAction = { type: "start"; pacing?: Pacing } | { type: "next" | "end" };
@@ -21,12 +21,9 @@ export interface HostCommandContext {
   handoff(lobby: Lobby, action: HandoffAction): void;
 }
 
-/** why: a game keeps its phase and players on its session; a Streamed session also keeps the choices (#468), a Paced game keeps the choices it started with and the session the live pacing. */
+/** why: a game keeps its phase, players and choices on its session (#468, #505). */
 export function stateOf(game: Lobby | LiveGame) {
-  if (game instanceof Lobby) return game;
-  if (!("setup" in game)) return game.session;
-  const { phase, players, pacing } = game.session;
-  return { phase, players, choices: { ...game.setup, pacing } };
+  return game instanceof Lobby ? game : game.session;
 }
 
 /** why: a running game's lifecycle commands go through its session; the Lobby answers them itself. */
@@ -50,9 +47,9 @@ export function applyHostCommand(msg: ClientMsg, ctx: HostCommandContext): void 
   };
   const paced = (g: LiveGame) => {
     const entry = entryOf(g);
-    const session = entry.session(g);
-    if (!("next" in session)) throw new GameError(`Not available in ${entry.name}`);
-    return session;
+    if (!entry.flags.paced) throw new GameError(`Not available in ${entry.name}`);
+    // checked: a mode whose Shared mode entry is paced has a Paced session (SessionOf).
+    return entry.session(g) as PacedControls;
   };
   switch (msg.type) {
     case "host.hello":

@@ -201,4 +201,13 @@ describe("stateOf", () => {
     check(MODES.classic.start(lobbyFacts("classic", { players: ["Ana", "Ben"] }), ctx()).game, "classic");
     check(MODES.tower.start(lobbyFacts("tower", { players: ["Ana", "Ben"] }), ctx()).game, "tower");
   });
+
+  test("reads a Paced game's adopted choices with the pacing changed during play", () => {
+    const facts = lobbyFacts("classic", { players: ["Ana"] });
+    const game = MODES.classic.start(facts, startContext({ clock: new FakeClock() })).game;
+    game.start("manual");
+    game.session.setPacing("auto");
+    expect(stateOf(game).choices).toEqual({ ...facts.choices, pacing: "auto" });
+    lifecycleOf(game).dispose();
+  });
 });
