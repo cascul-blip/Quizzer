@@ -308,7 +308,7 @@ export class RobotGame {
       title: this.title,
       round: this.round,
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, lives: p.lives, out: p.outRound !== null, points: p.points, correct: p.correct, x: p.x, y: p.y },
-      ...this.session.playerQuestion(p).fragment,
+      ...(this.session.phase === "podium" ? { question: null, feedback: null } : this.session.playerQuestion(p).fragment),
       board: onBoard
         ? {
             marked: [...this.marked].sort((x, y) => x - y),

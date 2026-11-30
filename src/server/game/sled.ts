@@ -413,7 +413,7 @@ export class SledGame {
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, boosts: p.boosts, trailHits: p.trailHits },
       state: p.state,
       towardBoost: p.towardBoost,
-      ...this.session.playerQuestion(p).fragment,
+      ...(this.session.phase === "podium" ? { question: null, feedback: null } : this.session.playerQuestion(p).fragment),
       trail: this.trailView(p),
       result,
     };

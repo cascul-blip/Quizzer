@@ -490,7 +490,7 @@ export class SiegeGame {
       gold: p.gold,
       danger: this.playing ? this.battlefield.danger : [],
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, goldEarned: p.goldEarned },
-      ...this.session.playerQuestion(p).fragment,
+      ...(this.session.phase === "podium" ? { question: null, feedback: null } : this.session.playerQuestion(p).fragment),
       lastPlaced: p.lastPlaced,
       alert: this.playing ? this.battlefield.alert : null,
       map: p.mapOpen && this.playing ? this.battlefield.mapView() : null,
