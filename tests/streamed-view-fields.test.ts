@@ -56,10 +56,10 @@ const OTHER_TIME_KEY = { remainingMs: "phaseRemainingMs", phaseRemainingMs: "rem
 /** why: puts the session in a phase with a known timer, so each phase's time fields read against one length. */
 function force(phase: string, ms: number) {
   const session = h.running().session;
-  if (!("phases" in session)) throw new Error("expected a Streamed session");
-  // why: each mode's phase union differs; a method-shorthand type accepts any of their timers and takes the pinned phase name.
-  const timer: { set(phase: string, ms: number, onEnd: () => void): void } = session.phases;
-  timer.set(phase, ms, () => {});
+  if (!("schedule" in session)) throw new Error("expected a Streamed session");
+  // why: each mode's phase union differs; a method-shorthand type accepts any of their sessions and takes the pinned phase name.
+  const modeSession: { schedule(phase: string, ms: number, then: () => void): void } = session;
+  modeSession.schedule(phase, ms, () => {});
 }
 
 function lateJoin(nickname: string): ServerMsg[] {
@@ -93,16 +93,18 @@ describe.each(STREAMED_MODES)("%s view fields", (mode) => {
     expect(hostFields()[pin.timeKey]).toBe(3_000);
     expect(phoneFields()[pin.timeKey]).toBe(3_000);
     for (const phase of pin.phases) {
-      force(phase, 7_000);
+      // why: the game is already in the session's own countdown, which a mode cannot schedule.
+      const ms = phase === "countdown" ? 3_000 : 7_000;
+      if (phase !== "countdown") force(phase, ms);
       h.ctx.clock.advance(2_000);
-      const left = pin.untimed.includes(phase) ? 0 : 5_000;
+      const left = pin.untimed.includes(phase) ? 0 : ms - 2_000;
       for (const v of [hostFields(), phoneFields()]) {
         expect(v.phase).toBe(phase);
         expect(v[pin.timeKey]).toBe(left);
         expect(OTHER_TIME_KEY[pin.timeKey] in v).toBe(false);
       }
-      expect(hostFields().phaseDurationMs).toBe(pin.durationOnHost ? 7_000 : undefined);
-      expect(phoneFields().phaseDurationMs).toBe(pin.durationOnPhone ? 7_000 : undefined);
+      expect(hostFields().phaseDurationMs).toBe(pin.durationOnHost ? ms : undefined);
+      expect(phoneFields().phaseDurationMs).toBe(pin.durationOnPhone ? ms : undefined);
     }
   });
 
@@ -111,7 +113,7 @@ describe.each(STREAMED_MODES)("%s view fields", (mode) => {
     expect(hostFields().errors).toBeNull();
     answerWrong();
     for (const phase of pin.phases) {
-      force(phase, 7_000);
+      if (phase !== "countdown") force(phase, 7_000);
       expect(hostFields().errors).toBeNull();
       expect("errors" in phoneFields()).toBe(false);
     }

@@ -59,13 +59,11 @@ export interface FightPlayer extends BasePlayer, AnswerTotals {
   team: number;
   towardDecision: number;
   state: FightState;
-  deadline: number;
   shots: number;
   hits: number;
   friendlyHits: number;
   rebuilds: number;
   shotId: number | null;
-  repairEndsAt: number;
   lastRepair: { seq: number; repaired: boolean } | null;
 }
 
@@ -114,8 +112,7 @@ export class FightGame {
           p.towardDecision = 0;
           if (this.teams[p.team]!.damage > 0) {
             p.state = "decide";
-            p.deadline = this.session.clock.now() + DECISION_MS;
-            this.session.phases.after(this.playerSlot(p), DECISION_MS + DECISION_GRACE_MS, () => this.forfeit(p.id));
+            this.session.setSlot(this.playerSlot(p), DECISION_MS + DECISION_GRACE_MS, () => this.forfeit(p.id));
           } else {
             // why: nothing to repair, so straight to the catapult (no time limit there).
             p.state = "aim";
@@ -141,13 +138,11 @@ export class FightGame {
       team,
       towardDecision: 0,
       state: "question",
-      deadline: 0,
       shots: 0,
       hits: 0,
       friendlyHits: 0,
       rebuilds: 0,
       shotId: null,
-      repairEndsAt: 0,
       lastRepair: null,
     };
   }
@@ -158,15 +153,15 @@ export class FightGame {
 
   private beginPlaying(): void {
     if (this.session.phase !== "countdown") return;
-    this.session.phases.enter("playing");
-    for (const p of this.session.players.values()) this.session.stream.open(p);
+    this.session.enterPhase("playing");
+    this.session.beginPlay();
     this.session.changed();
   }
 
   private collapse(destroyed: number): void {
     this.outcome = { winner: this.teams.find((t) => t.index !== destroyed)!.index, reason: "destroyed" };
     for (const p of this.session.players.values()) this.clearPlayerTimer(p);
-    this.session.phases.set("collapse", COLLAPSE_MS, () => this.session.end());
+    this.session.schedule("collapse", COLLAPSE_MS, () => this.session.end());
     this.session.changed();
   }
 
@@ -202,14 +197,14 @@ export class FightGame {
   }
 
   private clearPlayerTimer(p: FightPlayer): void {
-    this.session.phases.cancel(this.playerSlot(p));
+    this.session.cancelSlot(this.playerSlot(p));
   }
 
   private backToQuestions(p: FightPlayer): void {
     this.clearPlayerTimer(p);
     p.state = "question";
     p.shotId = null;
-    this.session.stream.resume(p);
+    this.session.resume(p);
   }
 
   private forfeit(playerId: string): void {
@@ -221,7 +216,7 @@ export class FightGame {
 
   choose(playerId: string, action: "attack" | "rebuild"): boolean | null {
     const p = this.session.players.get(playerId);
-    if (!p || p.state !== "decide" || this.session.phase !== "playing" || this.session.clock.now() > p.deadline + DECISION_GRACE_MS) return null;
+    if (!p || p.state !== "decide" || this.session.phase !== "playing" || this.session.slotRemainingMs(this.playerSlot(p)) === null) return null;
     if (action === "attack") {
       this.clearPlayerTimer(p);
       p.state = "aim";
@@ -229,8 +224,7 @@ export class FightGame {
       if (this.teams[p.team]!.damage <= 0) return null;
       this.clearPlayerTimer(p);
       p.state = "repair";
-      p.repairEndsAt = this.session.clock.now() + REPAIR_MS;
-      this.session.phases.after(this.playerSlot(p), REPAIR_MS, () => this.finishRepair(p.id));
+      this.session.setSlot(this.playerSlot(p), REPAIR_MS, () => this.finishRepair(p.id));
       this.session.changed();
       return true;
     } else {
@@ -281,7 +275,7 @@ export class FightGame {
     p.state = "watch";
     p.shotId = shot.id;
     p.shots++;
-    this.session.phases.after(`shot:${shot.id}`, flight.durationMs, () => this.land(shot));
+    this.session.setSlot(`shot:${shot.id}`, flight.durationMs, () => this.land(shot));
     this.session.activity(p.id);
     return this.shotView(shot, now);
   }
@@ -306,7 +300,7 @@ export class FightGame {
       this.log("miss", p ?? shot);
     }
     if (p && p.shotId === shot.id) {
-      this.session.phases.after(this.playerSlot(p), RESULT_MS, () => {
+      this.session.setSlot(this.playerSlot(p), RESULT_MS, () => {
         if (p.state === "watch" && p.shotId === shot.id) {
           this.backToQuestions(p);
           this.session.activity(p.id);
@@ -380,6 +374,7 @@ export class FightGame {
   playerView(playerId: string): PlayerFightView | null {
     const p = this.session.players.get(playerId);
     if (!p) return null;
+    const question = this.session.playerQuestion(p);
     const now = this.session.clock.now();
     const playing = this.session.phase === "playing";
     const state: FightState = playing ? p.state : "question";
@@ -401,10 +396,10 @@ export class FightGame {
       teams: this.teams.map((t) => teamInfo(t.index)),
       state,
       towardDecision: p.towardDecision,
-      decisionRemainingMs: state === "decide" ? Math.max(0, p.deadline - now) : 0,
-      repairRemainingMs: state === "repair" ? Math.max(0, p.repairEndsAt - now) : 0,
+      decisionRemainingMs: state === "decide" ? Math.max(0, (this.session.slotRemainingMs(this.playerSlot(p)) ?? 0) - DECISION_GRACE_MS) : 0,
+      repairRemainingMs: state === "repair" ? (this.session.slotRemainingMs(this.playerSlot(p)) ?? 0) : 0,
       lastRepair: p.lastRepair,
-      ...this.session.stream.fragment(p),
+      ...question.fragment,
       damage: this.teams.map((t) => t.damage),
       terrain: this.terrain,
       shot: shot ? this.shotView(shot, now) : null,

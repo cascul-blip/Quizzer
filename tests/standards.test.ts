@@ -360,9 +360,31 @@ describe("Coding standards: single owner", () => {
     expect(internalForwards("get stream() {\n    return this.stream;\n  }")).toEqual([]);
   });
 
-  test("no server getter forwards another owner's internals; read the owner (session.paced, session.stream) instead", () => {
+  test("no server getter forwards another owner's internals; ask the owner instead", () => {
     const found = sources.flatMap(({ path, lines }) => internalForwards(lines.join("\n")).map((name) => `${relative(ROOT, path)}: get ${name}()`));
     expect(found).toEqual([]);
+  });
+});
+
+const PRIVATE_SESSION_PART = /\bsession\??\.(?:roster|stream|phases)\b|\bsession\[\s*["'`](?:roster|stream|phases)["'`]\s*\]/;
+const SESSION_FILES = new Set(["src/server/game/streamed-session.ts", "src/server/game/paced-session.ts", "tests/standards.test.ts"]);
+
+describe("Coding standards: private session parts", () => {
+  test("finds a reach into a session's Roster, QuestionStream or Phase timer", () => {
+    expect(PRIVATE_SESSION_PART.test("game.session.stream.open(p);")).toBe(true);
+    expect(PRIVATE_SESSION_PART.test("clock.advance(game.session.phases.endsAt - clock.now());")).toBe(true);
+    expect(PRIVATE_SESSION_PART.test('const timer = session["phases"];')).toBe(true);
+    expect(PRIVATE_SESSION_PART.test("this.session.roster.players")).toBe(true);
+    expect(PRIVATE_SESSION_PART.test("clock.advance(game.session.phaseRemainingMs());")).toBe(false);
+    expect(PRIVATE_SESSION_PART.test("this.session.playerQuestion(p).fragment")).toBe(false);
+  });
+
+  test("no mode or test reaches a session's Roster, QuestionStream or Phase timer; use the session's verbs", () => {
+    const files = ["src", "tests", "scripts"]
+      .flatMap((d) => codeFiles(join(ROOT, d)))
+      .filter((path) => !SESSION_FILES.has(relative(ROOT, path)))
+      .map(read);
+    expect(offending(PRIVATE_SESSION_PART, files)).toEqual([]);
   });
 });
 

@@ -170,6 +170,51 @@ describe("rounds of questions", () => {
   });
 });
 
+describe("when play begins", () => {
+  test("the countdown shows its time left and deals no questions; play begins at its end with the game length as time left", () => {
+    const { game, clock } = setup(["A", "B"], { minutes: 5 });
+    game.start();
+    const a = byName(game, "A");
+    expect(game.playerView(a.id)!).toMatchObject({ phase: "countdown", remainingMs: COUNTDOWN_MS, question: null });
+    expect(game.hostView()).toMatchObject({ phase: "countdown", remainingMs: COUNTDOWN_MS });
+    clock.advance(COUNTDOWN_MS - 1);
+    expect(game.playerView(a.id)!).toMatchObject({ phase: "countdown", remainingMs: 1, question: null });
+    clock.advance(1);
+    expect(game.playerView(a.id)!).toMatchObject({ phase: "playing", remainingMs: 5 * 60_000, state: "question" });
+    expect(game.playerView(a.id)!.question).not.toBeNull();
+    expect(game.hostView()).toMatchObject({ phase: "playing", remainingMs: 5 * 60_000 });
+  });
+
+  test("play beginning broadcasts a change", () => {
+    const clock = new FakeClock();
+    let changes = 0;
+    const lobby = new Lobby(quiz());
+    lobby.setMode("land");
+    lobby.join("A");
+    const game = landMode.start(lobby.handoffFacts("land"), startContext({ clock, onChange: () => changes++ })).game;
+    game.start();
+    const before = changes;
+    clock.advance(COUNTDOWN_MS);
+    expect(changes).toBeGreaterThan(before);
+  });
+
+  test("a player who joins during the countdown gets their first question when play begins, not on joining", () => {
+    const { game, clock } = setup(["A", "B"]);
+    game.start();
+    const z = game.session.join("Z");
+    expect(game.playerView(z.id)!.question).toBeNull();
+    clock.advance(COUNTDOWN_MS);
+    expect(game.playerView(z.id)!.question).not.toBeNull();
+  });
+
+  test("a player who joins after play begins gets a question on joining", () => {
+    const { game } = play(["A", "B"]);
+    const z = game.session.join("Z");
+    expect(game.playerView(z.id)!).toMatchObject({ state: "question", answered: 0 });
+    expect(game.playerView(z.id)!.question).not.toBeNull();
+  });
+});
+
 describe("placing tiles", () => {
   test("a tile costs one claim; the player returns to questions when they run out", () => {
     const { game, clock } = play(["A", "B"]);
@@ -419,6 +464,33 @@ describe("results", () => {
       ["Red", 1, 21, "", "A", 2, 1, 67, 13, 0, 7],
       ["Blue", 2, 0, "Red", "B", 0, 0, "", 0, 0, 0],
     ]);
+  });
+
+  test("a conquest cancels a pending message timer: no timer fires after it", () => {
+    const clock = new FakeClock();
+    let activity = 0;
+    const lobby = new Lobby(quiz());
+    lobby.setMode("land");
+    lobby.setModeSettings("land", { teams: 2, minutes: 5 });
+    for (const n of ["A", "B"]) lobby.join(n);
+    const game = landMode.start(lobby.handoffFacts("land"), startContext({ clock, onActivity: () => activity++ })).game;
+    game.start();
+    clock.advance(COUNTDOWN_MS);
+    const b = byName(game, "B");
+    for (let i = 0; i < 2; i++) answer(game, clock, b, false);
+    expect(game.session.answer(b.id, game.playerView(b.id)!.question!.seq, 1)).not.toBeNull();
+    expect(b.state).toBe("empty");
+    // why: B's message timer is due 1 s into the conquest.
+    clock.advance(FEEDBACK_MS + LAND_EMPTY_MS - 1000);
+    const a = byName(game, "A");
+    fund(a);
+    for (const t of ringAround(game, game.teams[1]!.start, 2)) game.place(a.id, t);
+    expect(game.session.phase).toBe("conquered");
+    const before = activity;
+    clock.advance(10 * 60_000);
+    expect(game.session.phase).toBe("podium");
+    expect(activity).toBe(before);
+    expect(b.state).toBe("empty");
   });
 
   test("kicking a player on the message screen cancels their timer", () => {

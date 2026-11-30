@@ -178,6 +178,67 @@ describe("rules", () => {
   });
 });
 
+describe("when play begins", () => {
+  test("the countdown shows its time left and deals no questions; play begins at its end with the build phase's opening time", () => {
+    const clock = new FakeClock();
+    let changes = 0;
+    const lobby = new Lobby(quiz());
+    lobby.setMode("siege");
+    lobby.join("Ana");
+    const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded(), onChange: () => changes++ })).game;
+    game.start();
+    const ana = byName(game, "Ana");
+    expect(game.playerView(ana.id)!).toMatchObject({
+      phase: "countdown",
+      phaseRemainingMs: SIEGE_COUNTDOWN_MS,
+      phaseDurationMs: SIEGE_COUNTDOWN_MS,
+      question: null,
+    });
+    expect(game.hostView()).toMatchObject({ phase: "countdown", phaseRemainingMs: SIEGE_COUNTDOWN_MS, phaseDurationMs: SIEGE_COUNTDOWN_MS });
+    clock.advance(SIEGE_COUNTDOWN_MS - 1);
+    expect(game.playerView(ana.id)!).toMatchObject({ phase: "countdown", phaseRemainingMs: 1, question: null });
+    const before = changes;
+    clock.advance(1);
+    expect(changes).toBeGreaterThan(before);
+    expect(game.playerView(ana.id)!).toMatchObject({ phase: "build", phaseRemainingMs: SIEGE_OPENING_MS, phaseDurationMs: SIEGE_OPENING_MS });
+    expect(game.playerView(ana.id)!.question).not.toBeNull();
+    expect(game.hostView()).toMatchObject({ phase: "build", phaseRemainingMs: SIEGE_OPENING_MS, phaseDurationMs: SIEGE_OPENING_MS });
+  });
+
+  test("phase durations shown: the opening build, a wave with no time left, then the break before the next wave", () => {
+    const { game, clock } = setup({ players: 1 });
+    const ana = byName(game, "Ana");
+    clock.advance(1000);
+    expect(game.playerView(ana.id)!).toMatchObject({ phase: "build", phaseRemainingMs: SIEGE_OPENING_MS - 1000, phaseDurationMs: SIEGE_OPENING_MS });
+    clock.advance(SIEGE_OPENING_MS - 1000);
+    game.battlefield.pending = [];
+    expect(game.playerView(ana.id)!).toMatchObject({ phase: "wave", phaseRemainingMs: 0 });
+    expect(game.hostView()).toMatchObject({ phase: "wave", phaseRemainingMs: 0 });
+    clock.advance(SIEGE_TICK_MS);
+    expect(game.playerView(ana.id)!).toMatchObject({ phase: "build", phaseRemainingMs: SIEGE_BREAK_MS, phaseDurationMs: SIEGE_BREAK_MS, wave: 2 });
+    expect(game.hostView()).toMatchObject({ phase: "build", phaseRemainingMs: SIEGE_BREAK_MS, phaseDurationMs: SIEGE_BREAK_MS });
+  });
+
+  test("a player who joins during the countdown gets their first question when play begins, not on joining", () => {
+    const clock = new FakeClock();
+    const lobby = new Lobby(quiz());
+    lobby.setMode("siege");
+    lobby.join("Ana");
+    const game = siegeMode.start(lobby.handoffFacts("siege"), startContext({ clock, rng: seeded() })).game;
+    game.start();
+    const zed = game.session.join("Zed");
+    expect(game.playerView(zed.id)!.question).toBeNull();
+    clock.advance(SIEGE_COUNTDOWN_MS);
+    expect(game.playerView(zed.id)!.question).not.toBeNull();
+  });
+
+  test("a player who joins during the opening build gets a question on joining", () => {
+    const { game } = setup({ players: 1 });
+    const zed = game.session.join("Zed");
+    expect(game.playerView(zed.id)!.question).not.toBeNull();
+  });
+});
+
 describe("gold and building", () => {
   test("every player has their own purse, and only their own correct answers add to it", () => {
     const { game, clock } = setup();

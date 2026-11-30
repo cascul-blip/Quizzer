@@ -429,3 +429,49 @@ describe("fight themes", () => {
     game.session.dispose();
   });
 });
+
+describe("when play begins", () => {
+  function unstarted(names: string[]) {
+    const clock = new FakeClock();
+    const lobby = new Lobby(quiz());
+    lobby.setMode("fight");
+    for (const n of names) lobby.join(n);
+    const game = fightMode.start(lobby.handoffFacts("fight"), startContext({ clock })).game;
+    return { clock, game };
+  }
+
+  test("play begins at the end of the countdown, dealing everyone a question", () => {
+    const { game, clock } = unstarted(["A", "B"]);
+    const a = byName(game, "A");
+    game.start();
+    expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", phaseRemainingMs: COUNTDOWN_MS, question: null });
+    clock.advance(COUNTDOWN_MS - 1);
+    expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", question: null });
+    clock.advance(1);
+    expect(game.playerView(a.id)!.phase).toBe("playing");
+    expect(game.playerView(a.id)!.question).not.toBeNull();
+    expect(game.playerView(byName(game, "B").id)!.question).not.toBeNull();
+  });
+
+  test("a player who joins during the countdown gets a first question when play begins; one who joins later gets one on joining", () => {
+    const { game, clock } = unstarted(["A"]);
+    game.start();
+    const early = game.session.join("Early");
+    expect(game.playerView(early.id)!.question).toBeNull();
+    clock.advance(COUNTDOWN_MS);
+    expect(game.playerView(early.id)!.question).not.toBeNull();
+    const late = game.session.join("Late");
+    expect(game.playerView(late.id)!.question).not.toBeNull();
+  });
+
+  test("timed phases: the countdown, an untimed playing phase, then the collapse", () => {
+    const { game, clock } = setup(["A", "B"]);
+    const a = byName(game, "A");
+    expect(game.hostView()).toMatchObject({ phase: "playing", phaseRemainingMs: 0 });
+    clock.advance(10 * 60_000);
+    expect(game.hostView()).toMatchObject({ phase: "playing", phaseRemainingMs: 0 });
+    for (let i = 0; i < FIGHT_MAX_DAMAGE; i++) shoot(game, clock, a, 1);
+    expect(game.hostView().phase).toBe("collapse");
+    expect(game.playerView(a.id)!.phaseRemainingMs).toBe(COLLAPSE_MS - RESULT_MS);
+  });
+});

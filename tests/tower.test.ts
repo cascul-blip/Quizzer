@@ -457,3 +457,73 @@ describe("monster", () => {
     expect(game.lastAttack).toBeNull();
   });
 });
+
+describe("Streamed pins (#498)", () => {
+  test("play begins when the countdown ends: phase, time left and the first question", () => {
+    let changes = 0;
+    const clock = new FakeClock();
+    const lobby = new Lobby(allYesQuiz());
+    lobby.setMode("tower");
+    lobby.setModeSettings("tower", { teams: 2, minutes: 3, monster: false });
+    const a = lobby.join("A");
+    const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock, onChange: () => changes++ })).game;
+    game.start();
+    expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", remainingMs: COUNTDOWN_MS, question: null, feedback: null, build: null });
+    expect(game.hostView()).toMatchObject({ phase: "countdown", remainingMs: COUNTDOWN_MS, nextMonsterRemainingMs: null });
+    clock.advance(COUNTDOWN_MS - 1);
+    expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", remainingMs: 1, question: null });
+    const before = changes;
+    clock.advance(1);
+    expect(changes).toBeGreaterThan(before);
+    const v = game.playerView(a.id)!;
+    expect(v).toMatchObject({ phase: "playing", remainingMs: 3 * 60_000, feedback: null });
+    expect(v.question!.seq).toBe(1);
+    expect(game.hostView().remainingMs).toBe(3 * 60_000);
+  });
+
+  test("a player who joins during the countdown gets their first question when play begins; a later joiner on joining", () => {
+    const { game, clock } = setup(["A"]);
+    game.start();
+    const early = game.session.join("Early");
+    expect(game.playerView(early.id)!.question).toBeNull();
+    clock.advance(COUNTDOWN_MS);
+    expect(game.playerView(early.id)!.question!.seq).toBe(1);
+    const late = game.session.join("Late");
+    expect(game.playerView(late.id)!.question!.seq).toBe(1);
+  });
+
+  test("the next monster announcement's time left counts down with the clock", () => {
+    const { game, clock } = play(["A", "B"], { minutes: 3, monster: true, rng: () => 0 });
+    clock.advance(10_000);
+    expect(game.hostView().nextMonsterRemainingMs).toBe(26_000);
+    clock.advance(26_000);
+    expect(game.hostView().nextMonsterRemainingMs).toBe(36_000);
+    clock.advance(36_000 * 3);
+    expect(game.hostView().nextMonsterRemainingMs).toBeNull();
+    game.session.end();
+    expect(game.hostView().nextMonsterRemainingMs).toBeNull();
+  });
+
+  test("building hides the question fragment and shows the After-answer wait counting down", () => {
+    const { game, clock } = play(["A"]);
+    const a = byName(game, "A");
+    for (let i = 0; i < 3; i++) answer(game, clock, a, true);
+    const cur = game.playerView(a.id)!.question!;
+    game.session.answer(a.id, cur.seq, cur.options.indexOf("yes"));
+    let v = game.playerView(a.id)!;
+    expect(v.question).toBeNull();
+    expect(v.feedback).toBeNull();
+    expect(v.build!.wait).toEqual({ activityKey: cur.seq, remainingMs: FEEDBACK_MS });
+    clock.advance(400);
+    expect(game.playerView(a.id)!.build!.wait).toEqual({ activityKey: cur.seq, remainingMs: FEEDBACK_MS - 400 });
+    clock.advance(FEEDBACK_MS);
+    for (let i = 0; i < 4; i++) {
+      expect(game.drop(a.id, 2)).toBe(true);
+      clock.advance(DROP_COOLDOWN_MS);
+    }
+    v = game.playerView(a.id)!;
+    expect(v.build).toBeNull();
+    expect(v.question!.seq).toBe(cur.seq + 1);
+    expect(v.feedback).toBeNull();
+  });
+});

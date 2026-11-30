@@ -20,7 +20,7 @@ interface StreamedGame {
   start(): void;
   readonly session: {
     readonly phase: string;
-    readonly phases: { readonly endsAt: number };
+    phaseRemainingMs(): number;
     readonly players: ReadonlyMap<string, unknown>;
     end(): void;
     answer(id: string, seq: number, option: number): object | null;
@@ -71,7 +71,7 @@ function answerUntilPhaseChangesWithFlashVisible(scenario: Scenario, answering: 
 }
 
 function answerThenQuizEnds({ clock, game, id }: Scenario) {
-  clock.advance(game.session.phases.endsAt - clock.now() - 500);
+  clock.advance(game.session.phaseRemainingMs() - 500);
   const question = game.playerView(id)!.question!;
   expect(answerIn(game, id, question.seq, WRONG)).toBe(true);
   expect(game.playerView(id)!.feedback).not.toBeNull();
@@ -104,7 +104,7 @@ const MODES: Record<string, StreamedMode> = {
     game: (clock) => cupMode.start(lobbyFor("cup").handoffFacts("cup"), startContext({ clock })).game,
     advanceToAnswering: (clock, game) => {
       clock.advance(3_000);
-      clock.advance(game.session.phases.endsAt - clock.now());
+      clock.advance(game.session.phaseRemainingMs());
     },
     advanceToBetweenRounds: answerThenQuizEnds,
   },

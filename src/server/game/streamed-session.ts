@@ -2,7 +2,7 @@ import type { AnswerValue } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
 import type { GameMode } from "../../shared/mode-entries.ts";
-import type { QuestionError } from "../../shared/mode-views.ts";
+import type { AfterAnswerWaitView, QuestionError } from "../../shared/mode-views.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { BroadcastHold } from "./broadcast-hold.ts";
 import type { Clock } from "./common.ts";
@@ -14,10 +14,17 @@ import { emptyPodium } from "./podium.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { Roster } from "./roster.ts";
 import type { HubStart } from "./start-context.ts";
-import type { AnswerTotals } from "./stream.ts";
+import type { AnswerTotals, StreamFragment } from "./stream.ts";
 import { QuestionStream } from "./stream.ts";
 
 type SessionPhase = "countdown" | "podium";
+const SESSION_PHASES: readonly string[] = ["countdown", "podium"] satisfies SessionPhase[];
+
+/** why: one player's Streamed question for their phone: the question fragment and the After-answer wait. */
+export interface PlayerQuestionView {
+  fragment: StreamFragment;
+  wait: AfterAnswerWaitView;
+}
 
 export interface StreamedViewFrame<Phase> {
   phase: Phase;
@@ -74,9 +81,9 @@ type LobbyAdoptionOptions<P extends BasePlayer & AnswerTotals, Ph extends string
 };
 
 export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends string, T = unknown> {
-  readonly roster = new Roster<P>();
-  readonly stream: QuestionStream<P>;
-  readonly phases: PhaseTimer<Ph | SessionPhase>;
+  private readonly roster = new Roster<P>();
+  private readonly stream: QuestionStream<P>;
+  private readonly phases: PhaseTimer<Ph | SessionPhase>;
   readonly clock: Clock;
   readonly rng: () => number;
   choices!: LobbyChoices;
@@ -225,6 +232,73 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.started = true;
     this.phases.set("countdown", this.countdownMs, beginPlaying);
     this.onChange();
+  }
+
+  /** why: Begin play: each mode deals every current player their first Streamed question when its play starts; later joiners get one on joining. */
+  beginPlay(): void {
+    for (const p of this.players.values()) this.stream.open(p);
+  }
+
+  /** why: a mode's own phase, with a countdown the views show unless hidden; the countdown and podium stay with the session. */
+  schedule(phase: Ph, ms: number, then: () => void, { hidden = false }: { hidden?: boolean } = {}): void {
+    this.assertModePhase(phase);
+    this.phases.set(phase, ms, then, { hidden });
+  }
+
+  enterPhase(phase: Ph): void {
+    this.assertModePhase(phase);
+    this.phases.enter(phase);
+  }
+
+  cancelPhase(): void {
+    this.phases.cancelPhase();
+  }
+
+  phaseRemainingMs(): number {
+    return this.phases.remainingMs();
+  }
+
+  phaseDurationMs(): number {
+    return this.phases.durationMs;
+  }
+
+  private assertNotFinished(): void {
+    if (this.finished) throw new GameError("This game has finished");
+  }
+
+  private assertModePhase(phase: string): void {
+    this.assertNotFinished();
+    if (SESSION_PHASES.includes(phase)) throw new GameError(`The session owns the ${phase} phase`);
+  }
+
+  /** why: a per-player or mode deadline lives only here; setting a slot again replaces it, and dispose cancels them all. */
+  setSlot(slot: string, ms: number, then: () => void): void {
+    this.assertNotFinished();
+    this.phases.after(slot, ms, then);
+  }
+
+  cancelSlot(slot: string): void {
+    this.phases.cancel(slot);
+  }
+
+  slotRemainingMs(slot: string): number | null {
+    return this.phases.slotRemainingMs(slot);
+  }
+
+  /** why: once the game has finished every mode's canAnswer is false anyway, and a player missing from the Podium has no question state to read. */
+  playerQuestion(player: P): PlayerQuestionView {
+    if (this.finished) return { fragment: { question: null, feedback: null }, wait: { activityKey: 0, remainingMs: 0 } };
+    return { fragment: this.stream.fragment(player), wait: this.stream.afterAnswerWaitView(player) };
+  }
+
+  /** why: a mode that holds a player's next step starts it when the After-answer wait is over. */
+  feedbackEndsAt(player: P): number {
+    return this.stream.feedbackEndsAt(player);
+  }
+
+  /** why: a mode hands a player back to questions without cutting an After-answer wait short. */
+  resume(player: P): void {
+    this.stream.resume(player);
   }
 
   startGameLength(playing: Ph, atDeadline?: () => void): void {

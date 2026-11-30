@@ -59,7 +59,7 @@ function answer(game: RobotGame, clock: FakeClock, p: RobotPlayer, right: boolea
 }
 
 function toMove(game: RobotGame, clock: FakeClock) {
-  clock.advance(game.session.phases.endsAt - clock.now());
+  clock.advance(game.hostView().phaseRemainingMs);
   expect(game.session.phase).toBe("move");
 }
 
@@ -121,11 +121,11 @@ describe("Robot Attack", () => {
   test("quiz time starts at 30 s and shrinks by 2 s a round down to 7 s", () => {
     expect([1, 2, 3, 12, 13, 30].map(robotQuizMs)).toEqual([30_000, 28_000, 26_000, 8000, 7000, 7000]);
     const { game, clock } = setup(["A", "B"]);
-    expect(game.session.phases.durationMs).toBe(30_000);
+    expect(game.hostView().phaseDurationMs).toBe(30_000);
     playRoundHitting(game, clock, []);
     expect(game.round).toBe(2);
     expect(game.session.phase).toBe("quiz");
-    expect(game.session.phases.durationMs).toBe(28_000);
+    expect(game.hostView().phaseDurationMs).toBe(28_000);
   });
 
   test("red Xs appear 5 s before the quiz ends: 3/4 of the board plus every occupied tile", () => {
@@ -177,7 +177,7 @@ describe("Robot Attack", () => {
     const a = byName(game, "A");
     answer(game, clock, a, true);
     answer(game, clock, a, false);
-    clock.advance(game.session.phases.endsAt - clock.now() - 1);
+    clock.advance(game.hostView().phaseRemainingMs - 1);
     const question = game.playerView(a.id)!.question!;
     expect(game.session.answer(a.id, question.seq, 1)).not.toBeNull();
     expect(game.playerView(a.id)!.feedback).toMatchObject({ remainingMs: 4000, penaltyDurationMs: 3000 });
@@ -421,6 +421,70 @@ describe("Robot Attack", () => {
       playRoundHitting(game, clock, []);
     }
     expect(game.inset).toBe(5);
+  });
+
+  test("play begins when the 3 s countdown ends: the quiz phase opens and every player gets a question", () => {
+    const clock = new FakeClock();
+    const lobby = new Lobby(quiz());
+    lobby.setMode("robot");
+    const { id } = lobby.join("A");
+    const game = robotMode.start(lobby.handoffFacts("robot"), startContext({ clock, rng: seeded() })).game;
+    game.start();
+    expect(game.hostView()).toMatchObject({ phase: "countdown", phaseRemainingMs: COUNTDOWN_MS, round: 0 });
+    expect(game.playerView(id)!.question).toBeNull();
+    clock.advance(COUNTDOWN_MS - 1);
+    expect(game.playerView(id)).toMatchObject({ phase: "countdown", phaseRemainingMs: 1, question: null });
+    clock.advance(1);
+    expect(game.hostView()).toMatchObject({ phase: "quiz", round: 1, phaseRemainingMs: robotQuizMs(1) });
+    expect(game.playerView(id)!.question).not.toBeNull();
+  });
+
+  test("a player who joins during the countdown gets a question when play begins; one who joins later gets one on joining", () => {
+    const clock = new FakeClock();
+    const lobby = new Lobby(quiz());
+    lobby.setMode("robot");
+    lobby.join("A");
+    const game = robotMode.start(lobby.handoffFacts("robot"), startContext({ clock, rng: seeded() })).game;
+    game.start();
+    const early = game.session.join("Early");
+    expect(game.playerView(early.id)!.question).toBeNull();
+    clock.advance(COUNTDOWN_MS);
+    expect(game.playerView(early.id)!.question).not.toBeNull();
+    const late = game.session.join("Late");
+    expect(game.playerView(late.id)!.question).not.toBeNull();
+  });
+
+  test("the round warning comes 5 s before the quiz ends, as a broadcast with the targets in the host view", () => {
+    const clock = new FakeClock();
+    let changes = 0;
+    const lobby = new Lobby(quiz());
+    lobby.setMode("robot");
+    lobby.join("A");
+    lobby.join("B");
+    const game = robotMode.start(lobby.handoffFacts("robot"), startContext({ clock, rng: seeded(), onChange: () => changes++ })).game;
+    game.start();
+    clock.advance(COUNTDOWN_MS + robotQuizMs(1) - ROBOT_WARN_MS - 1);
+    const before = changes;
+    expect(game.hostView()).toMatchObject({ phase: "quiz", marked: [], phaseRemainingMs: ROBOT_WARN_MS + 1 });
+    clock.advance(1);
+    expect(changes).toBe(before + 1);
+    expect(game.hostView().phase).toBe("quiz");
+    expect(game.hostView().marked.length).toBeGreaterThan(0);
+    clock.advance(ROBOT_WARN_MS);
+    expect(game.hostView().phase).toBe("move");
+  });
+
+  test("the views show each phase's full duration and its time left", () => {
+    const { game, clock } = setup(["A", "B"]);
+    const id = byName(game, "A").id;
+    expect(game.hostView()).toMatchObject({ phase: "quiz", phaseDurationMs: robotQuizMs(1), phaseRemainingMs: robotQuizMs(1) });
+    clock.advance(robotQuizMs(1));
+    expect(game.hostView()).toMatchObject({ phase: "move", phaseDurationMs: ROBOT_MOVE_MS, phaseRemainingMs: ROBOT_MOVE_MS });
+    expect(game.playerView(id)).toMatchObject({ phase: "move", phaseRemainingMs: ROBOT_MOVE_MS });
+    clock.advance(ROBOT_MOVE_MS);
+    expect(game.hostView()).toMatchObject({ phase: "attack", phaseDurationMs: ROBOT_ATTACK_MS, phaseRemainingMs: ROBOT_ATTACK_MS });
+    clock.advance(ROBOT_ATTACK_MS);
+    expect(game.hostView()).toMatchObject({ phase: "quiz", round: 2, phaseDurationMs: robotQuizMs(2), phaseRemainingMs: robotQuizMs(2) });
   });
 
   test("kick removes the player", () => {

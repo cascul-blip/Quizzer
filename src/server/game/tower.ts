@@ -119,16 +119,16 @@ export class TowerGame {
     if (this.session.phase !== "countdown") return;
     const ms = this.settings.minutes * 60_000;
     this.session.startGameLength("playing");
-    for (const p of this.session.players.values()) this.session.stream.open(p);
+    this.session.beginPlay();
     if (this.monsterEnabled) {
-      MONSTER_AT.forEach((frac, i) => this.session.phases.after(monsterSlot(i), Math.round(ms * frac), () => this.announceMonster()));
+      MONSTER_AT.forEach((frac, i) => this.session.setSlot(monsterSlot(i), Math.round(ms * frac), () => this.announceMonster()));
     }
     this.session.changed();
   }
 
   private nextMonsterRemainingMs(): number | null {
     for (let i = 0; i < MONSTER_AT.length; i++) {
-      const ms = this.session.phases.slotRemainingMs(monsterSlot(i));
+      const ms = this.session.slotRemainingMs(monsterSlot(i));
       if (ms !== null) return ms;
     }
     return null;
@@ -183,7 +183,7 @@ export class TowerGame {
     if (!p || this.session.phase !== "playing" || p.state !== "build" || p.blocksHeld <= 0) return null;
     if (!Number.isInteger(zone) || zone < 0 || zone >= DROP_ZONES) return null;
     const now = this.session.clock.now();
-    if (now < this.session.stream.feedbackEndsAt(p) || now - p.lastDropAt < DROP_COOLDOWN_MS) return null;
+    if (now < this.session.feedbackEndsAt(p) || now - p.lastDropAt < DROP_COOLDOWN_MS) return null;
     p.lastDropAt = now;
     const team = this.teams[p.team]!;
     const landed = zone >= 1 && zone <= 3;
@@ -198,7 +198,7 @@ export class TowerGame {
     p.blocksHeld--;
     if (p.blocksHeld === 0) {
       p.state = "question";
-      this.session.stream.resume(p, now);
+      this.session.resume(p);
     }
     this.dropCount++;
     this.session.activity(p.id);
@@ -292,6 +292,8 @@ export class TowerGame {
       if (mine && t) result = { teamRank: mine.place, teamCount: this.teams.length, floors: t.floors, placed: t.placed, awards: mine.awards };
     }
     const { phase, phaseRemainingMs } = this.session.viewFrame();
+    // why: outside play canAnswer hides the question.
+    const question = playing ? this.session.playerQuestion(p) : null;
     return {
       kind: "tower",
       theme: modeTheme("tower", this.settings.theme),
@@ -302,16 +304,16 @@ export class TowerGame {
       team: teamInfo(team.index),
       state: p.state,
       blocksHeld: p.blocksHeld,
-      ...this.session.stream.fragment(p),
+      ...(question?.fragment ?? { question: null, feedback: null }),
       egg: playing && this.egg ? { seq: this.egg.seq, ...this.egg.cells[p.team]! } : null,
       monsterEvent: this.monsterEventFor(p),
       build:
-        playing && p.state === "build"
+        question && p.state === "build"
           ? {
               columns: [...team.columns],
               floors: floorsOf(team),
               sweepDurationMs: sweepMsFor(floorsOf(team)),
-              wait: this.session.stream.afterAnswerWaitView(p),
+              wait: question.wait,
             }
           : null,
       result,

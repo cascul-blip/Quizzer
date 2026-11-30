@@ -204,4 +204,56 @@ describe("Gift Grab", () => {
       "Power-ups collected": 0,
     });
   });
+  test("play begins when the 3 s countdown ends, with the game length on the clock", () => {
+    const clock = new FakeClock();
+    const lobby = new Lobby(sampleQuiz(), { settings: { gift: { minutes: 3 } }, protect: false });
+    const { id } = lobby.join("Player 1");
+    const game = giftMode.start(lobby.handoffFacts("gift"), startContext({ clock })).game;
+    game.start();
+    expect(game.hostView()).toMatchObject({ phase: "countdown", remainingMs: 3_000 });
+    clock.advance(2_999);
+    expect(game.playerView(id)).toMatchObject({ phase: "countdown", remainingMs: 1, question: null });
+    clock.advance(1);
+    expect(game.hostView()).toMatchObject({ phase: "playing", remainingMs: 180_000 });
+    expect(game.playerView(id)!.question).not.toBeNull();
+  });
+
+  test("a player who joins during the countdown gets a question when play begins; one who joins later gets one on joining", () => {
+    const clock = new FakeClock();
+    const lobby = new Lobby(sampleQuiz(), { settings: { gift: { minutes: 3 } }, protect: false });
+    lobby.join("Player 1");
+    const game = giftMode.start(lobby.handoffFacts("gift"), startContext({ clock })).game;
+    game.start();
+    const early = game.session.join("Early");
+    expect(game.playerView(early.id)!.question).toBeNull();
+    clock.advance(3_000);
+    expect(game.playerView(early.id)!.question).not.toBeNull();
+    const late = game.session.join("Late");
+    expect(game.playerView(late.id)!.question).not.toBeNull();
+  });
+
+  test("a bonus round's time left counts down from feedback, ready and round time to zero, then the bonus ends", () => {
+    const { clock, game, players, earn } = setup(1);
+    const id = players[0]!.id;
+    const bonus = earn(id);
+    const total = FEEDBACK_MS + GIFT_READY_MS + GIFT_ROUND_MS;
+    expect(bonus.remainingMs).toBe(total);
+    clock.advance(5_000);
+    expect(game.playerView(id)!.bonus!.remainingMs).toBe(total - 5_000);
+    clock.advance(total - 5_000 - 1);
+    expect(game.playerView(id)!.bonus!.remainingMs).toBe(1);
+    clock.advance(1);
+    expect(game.playerView(id)!.bonus).toBeNull();
+  });
+
+  test("once time runs out, the finishing bonus rounds refuse new players", () => {
+    const { clock, game, players, earn } = setup(1);
+    const id = players[0]!.id;
+    clock.advance(180_000 - 5 * FEEDBACK_MS);
+    earn(id);
+    clock.advance(FEEDBACK_MS);
+    expect(game.hostView().phase).toBe("finishing");
+    expect(() => game.session.join("Late")).toThrow("This game has finished accepting players");
+    expect(game.hostView().standings).toHaveLength(1);
+  });
 });
