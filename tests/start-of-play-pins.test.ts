@@ -22,11 +22,7 @@ interface QuestionSession<P> {
   playerQuestion(p: P): { fragment: { question: { seq: number } | null } };
 }
 
-function begin<P, G extends { start(): void; session: QuestionSession<P> }>(
-  entry: { start(lobby: never, ctx: never): { game: G } },
-  mode: Parameters<typeof lobbyFacts>[0],
-  settings: Record<string, unknown> = {},
-) {
+function begin<P, G extends { start(): void; session: QuestionSession<P> }>(create: (ctx: StartContext) => G) {
   const clock = new FakeClock();
   let changes = 0;
   const onChange = () => {
