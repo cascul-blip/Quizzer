@@ -19,7 +19,6 @@ import { StreamedSession } from "./streamed-session.ts";
 
 export { FEEDBACK_MS } from "./stream.ts";
 
-export const COUNTDOWN_MS = 3000;
 export const SWEEP_START_MS = 2500;
 export const SWEEP_MIN_MS = 1200;
 export const SWEEP_STEP_MS = 130;
@@ -80,7 +79,6 @@ export class TowerGame {
     this.teams = Array.from({ length: settings.teams }, (_, i) => ({ ...teamInfo(i), columns: [0, 0, 0] }));
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       minutes: lobby.settings.minutes,
-      countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.session.phase === "playing" && p.state === "question",
       lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),

@@ -15,7 +15,6 @@ import { most } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
 
-export const COUNTDOWN_MS = 3000;
 const SLED_AWARD_VALUES: Record<SledAwardKey, (p: SledPlayer) => number> = {
   topBooster: (p) => p.boosts,
   sharpestEyes: (p) => p.trailHits,
@@ -91,7 +90,6 @@ export class SledGame {
     this.questionCount = quiz.questions.length;
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       minutes: null,
-      countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "chase",
       canAnswer: (p) => this.session.phase === "chase" && p.state === "question",
       lobbyPlayer: (base) => this.newPlayer(base),

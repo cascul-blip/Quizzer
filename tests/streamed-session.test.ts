@@ -5,7 +5,7 @@ import type { LobbyChoices } from "../src/server/game/lobby-facts.ts";
 import type { BasePlayer } from "../src/server/game/roster.ts";
 import { sledMode } from "../src/server/game/sled.ts";
 import type { AnswerTotals } from "../src/server/game/stream.ts";
-import { StreamedSession } from "../src/server/game/streamed-session.ts";
+import { STREAMED_COUNTDOWN_MS, StreamedSession } from "../src/server/game/streamed-session.ts";
 import { randomAvatar } from "../src/shared/avatars.ts";
 import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
@@ -13,7 +13,7 @@ type Phase = "countdown" | "playing" | "podium";
 type TestPlayer = BasePlayer & AnswerTotals;
 type Departed = (session: StreamedSession<TestPlayer, Phase>, player: TestPlayer, reason: "kicked" | "away") => void;
 
-const COUNTDOWN_MS = 3000;
+const COUNTDOWN_MS = STREAMED_COUNTDOWN_MS;
 
 function setup({
   minutes = 1 as number | null,
@@ -23,6 +23,7 @@ function setup({
   onDispose = undefined as (() => void) | undefined,
   onAnswer = (() => "activity") as (player: TestPlayer, correct: boolean) => "changed" | "activity",
   joinsClose = undefined as { phase: Phase; message: string } | undefined,
+  countdownMs = undefined as number | undefined,
 } = {}) {
   const departures: string[] = [];
   const clock = new FakeClock();
@@ -33,7 +34,7 @@ function setup({
     shuffleAnswers: false,
     clock,
     rng: () => 0,
-    countdownMs: COUNTDOWN_MS,
+    countdownMs,
     minutes: minutes ?? undefined,
     inPlay: (phase) => phase === "playing",
     canAnswer: () => true,
@@ -391,6 +392,28 @@ describe("Streamed session", () => {
     clock.advance(COUNTDOWN_MS);
     const late = join("Cat");
     expect(session.playerQuestion(late).fragment.question).toBeTruthy();
+  });
+
+  test("the countdown lasts 3000 ms when the mode gives no length", () => {
+    const { session, join, start, clock } = setup();
+    join("Ann");
+    start();
+    expect(session.phaseRemainingMs()).toBe(3000);
+    clock.advance(2999);
+    expect(session.phase).toBe("countdown");
+    clock.advance(1);
+    expect(session.phase).toBe("playing");
+  });
+
+  test("the countdown lasts the length the mode gives", () => {
+    const { session, join, start, clock } = setup({ countdownMs: 1500 });
+    join("Ann");
+    start();
+    expect(session.phaseRemainingMs()).toBe(1500);
+    clock.advance(1499);
+    expect(session.phase).toBe("countdown");
+    clock.advance(1);
+    expect(session.phase).toBe("playing");
   });
 
   test("start enters the countdown for its duration and broadcasts", () => {

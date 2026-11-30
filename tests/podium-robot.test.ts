@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RobotGame } from "../src/server/game/robot.ts";
-import { COUNTDOWN_MS } from "../src/server/game/robot.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import { robotShared } from "../src/shared/modes/robot.ts";
 import { NICKNAMES, podiumHub } from "./podium-hub.ts";
 

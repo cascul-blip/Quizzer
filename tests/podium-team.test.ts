@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { LandGame } from "../src/server/game/land.ts";
-import { COUNTDOWN_MS as LAND_COUNTDOWN_MS } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { entryOf } from "../src/server/game/modes.ts";
 import { records } from "../src/server/game/results.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import type { TowerGame } from "../src/server/game/tower.ts";
-import { DROP_COOLDOWN_MS, COUNTDOWN_MS as TOWER_COUNTDOWN_MS } from "../src/server/game/tower.ts";
+import { DROP_COOLDOWN_MS } from "../src/server/game/tower.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub } from "../src/server/ws.ts";
 import { hexDistance } from "../src/shared/land-board.ts";
@@ -139,7 +139,7 @@ describe("Podium in team modes", () => {
       "tower",
       (phones, ids) => {
         game = running() as TowerGame;
-        clock.advance(TOWER_COUNTDOWN_MS);
+        clock.advance(COUNTDOWN_MS);
         const noel = phones.get("Noel")!;
         answerRight(noel, ids.get("Noel")!, 4);
         for (const zone of [1, 2, 3]) {
@@ -188,7 +188,7 @@ describe("Podium in team modes", () => {
     const places = await finish(
       "land",
       (phones, ids) => {
-        clock.advance(LAND_COUNTDOWN_MS);
+        clock.advance(COUNTDOWN_MS);
         const game = running() as LandGame;
         const noel = game.session.players.get(ids.get("Noel")!)!;
         noel.claims = 99;
@@ -219,7 +219,7 @@ describe("Podium in team modes", () => {
     const places = await finish(
       "land",
       (phones, ids) => {
-        clock.advance(LAND_COUNTDOWN_MS);
+        clock.advance(COUNTDOWN_MS);
         game = running() as LandGame;
         const noel = game.session.players.get(ids.get("Noel")!)!;
         noel.claims = 99;

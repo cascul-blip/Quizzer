@@ -32,7 +32,6 @@ import { StreamedSession } from "./streamed-session.ts";
 
 export { FEEDBACK_MS } from "./stream.ts";
 
-export const COUNTDOWN_MS = 3000;
 const FIGHT_AWARD_VALUES: Record<FightAwardKey, (p: FightPlayer) => number> = {
   topGunner: (p) => p.hits,
   masterBuilder: (p) => p.rebuilds,
@@ -102,7 +101,6 @@ export class FightGame {
       onEnd: () => {
         this.outcome ??= this.judge();
       },
-      countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.session.phase === "playing" && p.state === "question",
       lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),

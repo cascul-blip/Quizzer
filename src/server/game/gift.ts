@@ -27,8 +27,6 @@ import { most, rankBy } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
 
-const COUNTDOWN_MS = 3_000;
-
 const GIFT_ORDER = [most((p: GiftPlayer) => p.score), most((p: GiftPlayer) => p.correct)];
 const GIFT_AWARD_VALUES: Record<GiftAwardKey, (p: GiftPlayer) => number> = { mostCorrect: (p) => p.correct };
 
@@ -100,7 +98,6 @@ export class GiftGame {
       onDispose: () => {
         for (const player of this.session.players.values()) player.bonus = null;
       },
-      countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (player) => !player.bonus && this.session.phase === "playing" && this.session.phaseRemainingMs() > 0,
       newJoiner: (base) => this.newPlayer(base),

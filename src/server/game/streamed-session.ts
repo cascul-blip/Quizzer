@@ -42,13 +42,17 @@ interface HubCallbacks {
   onFinish?: () => void;
 }
 
+/** why: the countdown length a Streamed mode gets when it names none; only Kingdom Siege names its own. */
+export const STREAMED_COUNTDOWN_MS = 3000;
+
 interface StreamedSessionOptions<P, Ph extends string, T> {
   questions: Question[];
   shuffleAnswers: boolean;
   protect?: boolean;
   clock?: Clock;
   rng?: () => number;
-  countdownMs: number;
+  /** why: a mode with its own countdown length (Kingdom Siege); the others get STREAMED_COUNTDOWN_MS. */
+  countdownMs?: number;
   minutes?: number;
   inPlay: (phase: Ph | SessionPhase) => boolean;
   canAnswer: (player: P) => boolean;
@@ -106,9 +110,9 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   constructor(opts: StreamedSessionOptions<P, Ph, T>) {
     this.clock = opts.clock ?? realClock;
     this.rng = opts.rng ?? Math.random;
-    this.countdownMs = opts.countdownMs;
+    this.countdownMs = opts.countdownMs ?? STREAMED_COUNTDOWN_MS;
     this.inPlay = opts.inPlay;
-    this.phases = new PhaseTimer<Ph | SessionPhase>(this.clock, "countdown", opts.countdownMs);
+    this.phases = new PhaseTimer<Ph | SessionPhase>(this.clock, "countdown", this.countdownMs);
     this.stream = new QuestionStream<P>(opts.questions, opts.shuffleAnswers, this.rng, this.clock, {
       penalizeGuessing: opts.protect,
       canAnswer: opts.canAnswer,
