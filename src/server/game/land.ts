@@ -58,7 +58,6 @@ export interface LandPlayer extends BasePlayer, AnswerTotals {
   state: LandState;
   claims: number;
   answered: number;
-  emptyEndsAt: number;
   placed: number;
   stolen: number;
   captured: number;
@@ -125,7 +124,6 @@ export class LandGame {
       state: "question",
       claims: 0,
       answered: 0,
-      emptyEndsAt: 0,
       placed: 0,
       stolen: 0,
       captured: 0,
@@ -144,13 +142,13 @@ export class LandGame {
   private beginPlaying(): void {
     if (this.session.phase !== "countdown") return;
     this.session.startGameLength("playing");
-    for (const p of this.session.players.values()) this.session.stream.open(p);
+    this.session.beginPlay();
     this.session.changed();
   }
 
   private conquer(): void {
-    this.session.phases.dispose();
-    this.session.phases.set("conquered", CONQUEST_MS, () => this.session.end());
+    for (const p of this.session.players.values()) this.session.cancelSlot(this.playerSlot(p));
+    this.session.schedule("conquered", CONQUEST_MS, () => this.session.end());
   }
 
   private playerSlot(p: LandPlayer): string {
@@ -164,13 +162,13 @@ export class LandGame {
   }
 
   private departed(p: LandPlayer, reason: DepartureReason): void {
-    if (reason === "kicked") this.session.phases.cancel(this.playerSlot(p));
+    if (reason === "kicked") this.session.cancelSlot(this.playerSlot(p));
   }
 
   private backToQuestions(p: LandPlayer): void {
-    this.session.phases.cancel(this.playerSlot(p));
+    this.session.cancelSlot(this.playerSlot(p));
     p.state = "question";
-    this.session.stream.resume(p);
+    this.session.resume(p);
   }
 
   private scoreAnswer(p: LandPlayer, correct: boolean): "activity" {
@@ -180,8 +178,7 @@ export class LandGame {
       if (p.claims === 0) {
         // why: the message starts once the ✗ flash is over.
         p.state = "empty";
-        p.emptyEndsAt = this.session.stream.feedbackEndsAt(p) + LAND_EMPTY_MS;
-        this.session.phases.after(this.playerSlot(p), p.emptyEndsAt - this.session.clock.now(), () => this.endEmpty(p.id));
+        this.session.setSlot(this.playerSlot(p), this.session.feedbackEndsAt(p) + LAND_EMPTY_MS - this.session.clock.now(), () => this.endEmpty(p.id));
       } else if (this.canPlace(p)) {
         p.state = "claim";
       }
@@ -210,7 +207,7 @@ export class LandGame {
 
   place(playerId: string, tile: number): boolean {
     const p = this.session.players.get(playerId);
-    if (!p || this.session.phase !== "playing" || p.state !== "claim" || this.session.clock.now() < this.session.stream.feedbackEndsAt(p)) return false;
+    if (!p || this.session.phase !== "playing" || p.state !== "claim" || this.session.clock.now() < this.session.feedbackEndsAt(p)) return false;
     const cost = this.costFor(p.team, tile);
     if (cost === null || cost > p.claims) return false;
     const stolen = this.owners[tile] !== EMPTY;
@@ -360,7 +357,7 @@ export class LandGame {
   playerView(playerId: string): PlayerLandView | null {
     const p = this.session.players.get(playerId);
     if (!p) return null;
-    const now = this.session.clock.now();
+    const question = this.session.playerQuestion(p);
     const playing = this.session.phase === "playing";
     const state: LandState = playing ? p.state : "question";
     let result: PlayerLandView["result"] = null;
@@ -382,10 +379,10 @@ export class LandGame {
       state,
       claims: p.claims,
       answered: p.answered,
-      emptyRemainingMs: state === "empty" ? Math.max(0, p.emptyEndsAt - now) : 0,
-      ...this.session.stream.fragment(p),
+      emptyRemainingMs: state === "empty" ? (this.session.slotRemainingMs(this.playerSlot(p)) ?? 0) : 0,
+      ...question.fragment,
       board: state === "claim" ? this.boardView() : null,
-      claimWait: state === "claim" ? this.session.stream.afterAnswerWaitView(p) : null,
+      claimWait: state === "claim" ? question.wait : null,
       conquered: p.conquered,
       result,
     };

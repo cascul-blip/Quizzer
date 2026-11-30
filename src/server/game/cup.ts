@@ -144,13 +144,13 @@ export class CupGame {
       p.safe = false;
       p.target = p.outRound === null ? this.rollDie() : 0;
     }
-    this.session.phases.set("roll", CUP_ROLL_MS, () => this.beginQuiz());
+    this.session.schedule("roll", CUP_ROLL_MS, () => this.beginQuiz());
     this.session.changed();
   }
 
   private beginQuiz(): void {
-    this.session.phases.set("quiz", cupQuizMs(this.round), () => this.endQuiz());
-    for (const p of this.session.players.values()) this.session.stream.open(p);
+    this.session.schedule("quiz", cupQuizMs(this.round), () => this.endQuiz());
+    this.session.beginPlay();
     this.session.changed();
   }
 
@@ -170,12 +170,12 @@ export class CupGame {
     );
     if (drinkers.length === 0) {
       this.reveal = { seq: ++this.reveals, round: this.round, drinks: [], step: 0 };
-      this.session.phases.set("reveal", CUP_ALL_SAFE_MS, () => this.afterReveal());
+      this.session.schedule("reveal", CUP_ALL_SAFE_MS, () => this.afterReveal());
       this.session.changed();
       return;
     }
     for (const p of drinkers) if (hasNoChoice(p)) p.pick = 0;
-    this.session.phases.set("drink", CUP_DRINK_MS, () => this.pour());
+    this.session.schedule("drink", CUP_DRINK_MS, () => this.pour());
     this.session.changed();
     this.maybeEndDrinkEarly();
   }
@@ -198,7 +198,7 @@ export class CupGame {
       drinks.push({ id, cup, cupsBefore: p.cups, auto, poisoned: cup === poison });
     }
     this.reveal = { seq: ++this.reveals, round: this.round, drinks, step: -1 };
-    this.session.phases.set("reveal", drinks.length * (CUP_SIP_MS + CUP_VERDICT_MS), () => this.afterReveal());
+    this.session.schedule("reveal", drinks.length * (CUP_SIP_MS + CUP_VERDICT_MS), () => this.afterReveal());
     this.nextStep();
   }
 
@@ -207,7 +207,7 @@ export class CupGame {
     if (!r || this.session.phase !== "reveal") return;
     r.step++;
     if (r.step % 2 === 1) this.applyVerdict(r.drinks[(r.step - 1) / 2]!);
-    if (r.step < r.drinks.length * 2 - 1) this.session.phases.after("step", r.step % 2 === 0 ? CUP_SIP_MS : CUP_VERDICT_MS, () => this.nextStep());
+    if (r.step < r.drinks.length * 2 - 1) this.session.setSlot("step", r.step % 2 === 0 ? CUP_SIP_MS : CUP_VERDICT_MS, () => this.nextStep());
     this.session.changed();
   }
 
@@ -226,7 +226,7 @@ export class CupGame {
   private afterReveal(): void {
     const r = this.reveal;
     if (r) while (r.step < r.drinks.length * 2 - 1) this.forceStep(r);
-    this.session.phases.cancel("step");
+    this.session.cancelSlot("step");
     if (this.isOver()) this.session.end();
     else this.beginRound();
   }
@@ -350,7 +350,7 @@ export class CupGame {
       ...this.session.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       round: this.round,
-      phaseDurationMs: this.session.phases.durationMs,
+      phaseDurationMs: this.session.phaseDurationMs(),
       players: [...this.session.players.values()].map((p) => ({
         id: p.id,
         nickname: p.nickname,
@@ -375,6 +375,7 @@ export class CupGame {
   playerView(playerId: string): PlayerCupView | null {
     const p = this.session.players.get(playerId);
     if (!p) return null;
+    const question = this.session.playerQuestion(p);
     let result: PlayerCupView["result"] = null;
     if (this.session.phase === "podium") {
       const mine = this.session.podium.result(p.id);
@@ -396,7 +397,7 @@ export class CupGame {
       phaseRemainingMs,
       title: this.title,
       round: this.round,
-      phaseDurationMs: this.session.phases.durationMs,
+      phaseDurationMs: this.session.phaseDurationMs(),
       me: {
         id: p.id,
         nickname: p.nickname,
@@ -409,7 +410,7 @@ export class CupGame {
         correct: p.correct,
       },
       startCups: this.startCups,
-      ...this.session.stream.fragment(p),
+      ...question.fragment,
       drink: this.session.phase === "drink" && this.drinkers.includes(p.id) ? { picked: p.pick } : null,
       myDrink: reveal && mineAt >= 0 ? { ...reveal.drinks[mineAt]!, seq: reveal.seq, turn: reveal.current === mineAt, waiting: reveal.current < mineAt } : null,
       alive: this.alive().length,
