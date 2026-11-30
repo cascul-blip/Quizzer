@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { GameFinish, GameLengthClock, PhaseTimer } from "../src/server/game/phase-timer.ts";
 import { robotMode } from "../src/server/game/robot.ts";
-import { COUNTDOWN_MS, towerMode } from "../src/server/game/tower.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
+import { towerMode } from "../src/server/game/tower.ts";
 import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 type Phase = "countdown" | "playing" | "podium";

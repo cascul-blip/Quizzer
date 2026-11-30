@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { LandGame, LandPlayer } from "../src/server/game/land.ts";
-import { buildLandResults, CONQUEST_MS, COUNTDOWN_MS, FEEDBACK_MS, landMode } from "../src/server/game/land.ts";
+import { buildLandResults, CONQUEST_MS, FEEDBACK_MS, landMode } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import { EMPTY, hexDistance, neighbors } from "../src/shared/land-board.ts";
 import { LAND_EMPTY_MS } from "../src/shared/modes/land.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
@@ -183,19 +184,6 @@ describe("when play begins", () => {
     expect(game.playerView(a.id)!).toMatchObject({ phase: "playing", remainingMs: 5 * 60_000, state: "question" });
     expect(game.playerView(a.id)!.question).not.toBeNull();
     expect(game.hostView()).toMatchObject({ phase: "playing", remainingMs: 5 * 60_000 });
-  });
-
-  test("play beginning broadcasts a change", () => {
-    const clock = new FakeClock();
-    let changes = 0;
-    const lobby = new Lobby(quiz());
-    lobby.setMode("land");
-    lobby.join("A");
-    const game = landMode.start(lobby.handoffFacts("land"), startContext({ clock, onChange: () => changes++ })).game;
-    game.start();
-    const before = changes;
-    clock.advance(COUNTDOWN_MS);
-    expect(changes).toBeGreaterThan(before);
   });
 
   test("a player who joins during the countdown gets their first question when play begins, not on joining", () => {

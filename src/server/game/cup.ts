@@ -31,8 +31,6 @@ import { StreamedSession } from "./streamed-session.ts";
 
 export { FEEDBACK_MS } from "./stream.ts";
 
-export const COUNTDOWN_MS = 3000;
-
 export interface CupPlayer extends BasePlayer, AnswerTotals {
   cups: number;
   outRound: number | null;
@@ -86,7 +84,6 @@ export class CupGame {
     this.theme = modeTheme("cup", settings.theme);
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       minutes: null,
-      countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase !== "countdown",
       canAnswer: (p) => this.answering(p),
       // why: lobby players arrive before the first roll, so (as with any pre-roll joiner) they are not yet safe or rolling.
@@ -131,7 +128,7 @@ export class CupGame {
   }
 
   start(): void {
-    this.session.start(() => this.beginRound());
+    this.session.startOwnPlay(() => this.beginRound());
   }
 
   private beginRound(): void {

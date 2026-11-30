@@ -2,17 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { INTRO_MS } from "../src/server/game/classic.ts";
 import { topErrors } from "../src/server/game/common.ts";
 import type { FightGame } from "../src/server/game/fight.ts";
-import { COUNTDOWN_MS as FIGHT_COUNTDOWN_MS, fightMode } from "../src/server/game/fight.ts";
+import { fightMode } from "../src/server/game/fight.ts";
 import type { LandGame } from "../src/server/game/land.ts";
-import { COUNTDOWN_MS as LAND_COUNTDOWN_MS, landMode } from "../src/server/game/land.ts";
+import { landMode } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import type { RobotGame } from "../src/server/game/robot.ts";
-import { COUNTDOWN_MS as ROBOT_COUNTDOWN_MS, robotMode } from "../src/server/game/robot.ts";
+import { robotMode } from "../src/server/game/robot.ts";
 import type { SledGame } from "../src/server/game/sled.ts";
-import { COUNTDOWN_MS as SLED_COUNTDOWN_MS, sledMode } from "../src/server/game/sled.ts";
+import { sledMode } from "../src/server/game/sled.ts";
 import { FEEDBACK_MS } from "../src/server/game/stream.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import type { TowerGame } from "../src/server/game/tower.ts";
-import { COUNTDOWN_MS as TOWER_COUNTDOWN_MS, towerMode } from "../src/server/game/tower.ts";
+import { towerMode } from "../src/server/game/tower.ts";
 import type { GameMode } from "../src/shared/mode-entries.ts";
 import type { QuestionError } from "../src/shared/mode-views.ts";
 import { ERRORS_SHOWN } from "../src/shared/protocol.ts";
@@ -118,11 +119,11 @@ describe("Classic", () => {
 describe("own-pace modes", () => {
   type Live = TowerGame | SledGame | FightGame | RobotGame | LandGame;
   const modes: [GameMode, number, (lobby: Lobby, clock: FakeClock) => Live][] = [
-    ["tower", TOWER_COUNTDOWN_MS, (l, clock) => towerMode.start(l.handoffFacts("tower"), startContext({ clock })).game],
-    ["sled", SLED_COUNTDOWN_MS, (l, clock) => sledMode.start(l.handoffFacts("sled"), startContext({ clock })).game],
-    ["fight", FIGHT_COUNTDOWN_MS, (l, clock) => fightMode.start(l.handoffFacts("fight"), startContext({ clock })).game],
-    ["robot", ROBOT_COUNTDOWN_MS, (l, clock) => robotMode.start(l.handoffFacts("robot"), startContext({ clock })).game],
-    ["land", LAND_COUNTDOWN_MS, (l, clock) => landMode.start(l.handoffFacts("land"), startContext({ clock })).game],
+    ["tower", COUNTDOWN_MS, (l, clock) => towerMode.start(l.handoffFacts("tower"), startContext({ clock })).game],
+    ["sled", COUNTDOWN_MS, (l, clock) => sledMode.start(l.handoffFacts("sled"), startContext({ clock })).game],
+    ["fight", COUNTDOWN_MS, (l, clock) => fightMode.start(l.handoffFacts("fight"), startContext({ clock })).game],
+    ["robot", COUNTDOWN_MS, (l, clock) => robotMode.start(l.handoffFacts("robot"), startContext({ clock })).game],
+    ["land", COUNTDOWN_MS, (l, clock) => landMode.start(l.handoffFacts("land"), startContext({ clock })).game],
   ];
 
   for (const [mode, countdown, make] of modes) {

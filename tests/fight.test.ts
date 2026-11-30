@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { FightGame, FightPlayer } from "../src/server/game/fight.ts";
-import { buildFightResults, COLLAPSE_MS, COUNTDOWN_MS, DECISION_GRACE_MS, FEEDBACK_MS, fightMode, RESULT_MS } from "../src/server/game/fight.ts";
+import { buildFightResults, COLLAPSE_MS, DECISION_GRACE_MS, FEEDBACK_MS, fightMode, RESULT_MS } from "../src/server/game/fight.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import { viewKey } from "../src/server/view-delivery.ts";
 import { launchVector, MAX_PULL, simulate } from "../src/shared/fight-physics.ts";
 import { CORRECT_PER_DECISION, DECISION_MS, FIGHT_MAX_DAMAGE, REPAIR_MS } from "../src/shared/modes/fight.ts";

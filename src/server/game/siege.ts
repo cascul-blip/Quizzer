@@ -204,7 +204,7 @@ export class SiegeGame {
   }
 
   start(): void {
-    this.session.start(() => this.beginOpening());
+    this.session.startOwnPlay(() => this.beginOpening());
   }
 
   private beginOpening(): void {

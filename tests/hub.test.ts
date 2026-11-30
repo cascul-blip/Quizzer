@@ -1,16 +1,14 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { ClassicGame } from "../src/server/game/classic.ts";
 import { AUTO_REVEAL_MS, INTRO_MS } from "../src/server/game/classic.ts";
-import { COUNTDOWN_MS as CUP_COUNTDOWN_MS } from "../src/server/game/cup.ts";
 import type { DuelGame } from "../src/server/game/duel.ts";
-import { COUNTDOWN_MS as FIGHT_COUNTDOWN_MS, RESULT_MS } from "../src/server/game/fight.ts";
-import { COUNTDOWN_MS as LAND_COUNTDOWN_MS } from "../src/server/game/land.ts";
+import { RESULT_MS } from "../src/server/game/fight.ts";
 import { entryOf, MODES } from "../src/server/game/modes.ts";
 import { RacerGame } from "../src/server/game/racer.ts";
-import { COUNTDOWN_MS as ROBOT_COUNTDOWN_MS } from "../src/server/game/robot.ts";
 import type { SiegeGame } from "../src/server/game/siege.ts";
-import { BOOST_MIN_HOLD_MS, COUNTDOWN_MS as SLED_COUNTDOWN_MS } from "../src/server/game/sled.ts";
-import { COUNTDOWN_MS, DROP_COOLDOWN_MS, FEEDBACK_MS } from "../src/server/game/tower.ts";
+import { BOOST_MIN_HOLD_MS } from "../src/server/game/sled.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
+import { DROP_COOLDOWN_MS, FEEDBACK_MS } from "../src/server/game/tower.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub } from "../src/server/ws.ts";
 import { OFFERED_ACCESSORIES, OFFERED_AVATARS } from "../src/shared/avatars.ts";
@@ -289,7 +287,7 @@ describe("Game mode: Sled Squad", () => {
     }
     host.sendMsg({ type: "host.start", pacing: "manual" });
     await host.hostState((v) => v.kind === "sled" && v.phase === "countdown");
-    clock.advance(SLED_COUNTDOWN_MS);
+    clock.advance(COUNTDOWN_MS);
     hub.broadcast();
     const chase = await host.hostState((v) => v.kind === "sled" && v.phase === "chase");
     expect(chase.view.kind === "sled" && chase.view.required).toBe(5);
@@ -353,7 +351,7 @@ describe("Game mode: Tower Fight", () => {
 
     host.sendMsg({ type: "host.start", pacing: "manual" });
     await host.hostState((v) => v.kind === "fight" && v.phase === "countdown" && v.hill === "low");
-    clock.advance(FIGHT_COUNTDOWN_MS);
+    clock.advance(COUNTDOWN_MS);
     hub.broadcast();
 
     const red = players[0]!;
@@ -425,7 +423,7 @@ describe("Game mode: Robot Attack", () => {
 
     host.sendMsg({ type: "host.start", pacing: "manual" });
     await host.hostState((v) => v.kind === "robot" && v.phase === "countdown");
-    clock.advance(ROBOT_COUNTDOWN_MS);
+    clock.advance(COUNTDOWN_MS);
     hub.broadcast();
 
     const ann = players[0]!;
@@ -506,7 +504,7 @@ describe("Game mode: Cup of Death", () => {
     host.sendMsg({ type: "host.start", pacing: "manual" });
     await host.hostState((v) => v.kind === "cup" && v.phase === "countdown" && v.theme === "christmas");
     await players[0]!.playerState((v) => v.kind === "cup" && v.theme === "christmas");
-    clock.advance(CUP_COUNTDOWN_MS);
+    clock.advance(COUNTDOWN_MS);
     hub.broadcast();
     const rolled = await host.hostState((v) => v.kind === "cup" && v.phase === "roll");
     for (const p of rolled.view.kind === "cup" ? rolled.view.players : []) {
@@ -711,7 +709,7 @@ describe("Game mode: Land Grab", () => {
     expect(started.view.kind === "land" && started.view.theme).toBe("christmas");
     host.sendMsg({ type: "host.next" });
     expect(await host.waitFor((m) => m.type === "error")).toMatchObject({ message: expect.stringContaining("Land Grab") });
-    clock.advance(LAND_COUNTDOWN_MS);
+    clock.advance(COUNTDOWN_MS);
     hub.broadcast();
 
     const ann = players[0]!;

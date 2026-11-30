@@ -30,7 +30,6 @@ import { StreamedSession } from "./streamed-session.ts";
 
 export { FEEDBACK_MS } from "./stream.ts";
 
-export const COUNTDOWN_MS = 3000;
 const ROBOT_AWARD_VALUES: Record<RobotAwardKey, (p: RobotPlayer) => number> = { mostCorrect: (p) => p.correct, mostMoves: (p) => p.moves };
 const TILES = ROBOT_BOARD * ROBOT_BOARD;
 const STEP: Record<RobotDir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -92,7 +91,6 @@ export class RobotGame {
     this.questions = quiz.questions;
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       minutes: null,
-      countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase !== "countdown",
       // why: only in the quiz phase, so a wrong-answer wait never covers the arrows in the move phase.
       canAnswer: () => this.session.phase === "quiz",
@@ -133,7 +131,7 @@ export class RobotGame {
   }
 
   start(): void {
-    this.session.start(() => this.beginRound());
+    this.session.startOwnPlay(() => this.beginRound());
   }
 
   private beginRound(): void {

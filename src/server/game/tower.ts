@@ -19,7 +19,6 @@ import { StreamedSession } from "./streamed-session.ts";
 
 export { FEEDBACK_MS } from "./stream.ts";
 
-export const COUNTDOWN_MS = 3000;
 export const SWEEP_START_MS = 2500;
 export const SWEEP_MIN_MS = 1200;
 export const SWEEP_STEP_MS = 130;
@@ -80,7 +79,6 @@ export class TowerGame {
     this.teams = Array.from({ length: settings.teams }, (_, i) => ({ ...teamInfo(i), columns: [0, 0, 0] }));
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       minutes: lobby.settings.minutes,
-      countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.session.phase === "playing" && p.state === "question",
       lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),
@@ -112,18 +110,13 @@ export class TowerGame {
   }
 
   start(): void {
-    this.session.start(() => this.beginPlaying());
+    this.session.start({ phase: "playing", timed: true, onPlay: () => this.scheduleMonster() });
   }
 
-  private beginPlaying(): void {
-    if (this.session.phase !== "countdown") return;
-    const ms = this.settings.minutes * 60_000;
-    this.session.startGameLength("playing");
-    this.session.beginPlay();
-    if (this.monsterEnabled) {
-      MONSTER_AT.forEach((frac, i) => this.session.setSlot(monsterSlot(i), Math.round(ms * frac), () => this.announceMonster()));
-    }
-    this.session.changed();
+  private scheduleMonster(): void {
+    if (!this.monsterEnabled) return;
+    const ms = this.session.gameLengthMs;
+    MONSTER_AT.forEach((frac, i) => this.session.setSlot(monsterSlot(i), Math.round(ms * frac), () => this.announceMonster()));
   }
 
   private nextMonsterRemainingMs(): number | null {

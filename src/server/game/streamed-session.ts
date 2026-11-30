@@ -34,6 +34,13 @@ export interface StreamedViewFrame<Phase> {
 
 export type AnswerBroadcast = "changed" | "activity";
 
+/** why: Start of play: the play phase a mode enters when its countdown ends, whether the Game-length clock times it (with an optional handler for when time runs out), and the mode's own work at that moment. */
+export type StartOfPlay<Ph extends string> = {
+  phase: Ph;
+  /** why: the mode's own work, after Begin play and before the one broadcast. */
+  onPlay?: () => void;
+} & ({ timed: false } | { timed: true; onTimeUp?: () => void });
+
 type NewPlayerState<P> = (base: BasePlayer) => Omit<P, keyof AnswerTotals>;
 
 interface HubCallbacks {
@@ -42,13 +49,17 @@ interface HubCallbacks {
   onFinish?: () => void;
 }
 
+/** why: the countdown length a Streamed mode gets when it names none; only Kingdom Siege names its own. */
+export const STREAMED_COUNTDOWN_MS = 3000;
+
 interface StreamedSessionOptions<P, Ph extends string, T> {
   questions: Question[];
   shuffleAnswers: boolean;
   protect?: boolean;
   clock?: Clock;
   rng?: () => number;
-  countdownMs: number;
+  /** why: a mode with its own countdown length (Kingdom Siege); the others get STREAMED_COUNTDOWN_MS. */
+  countdownMs?: number;
   minutes?: number;
   inPlay: (phase: Ph | SessionPhase) => boolean;
   canAnswer: (player: P) => boolean;
@@ -89,7 +100,8 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   choices!: LobbyChoices;
   private readonly gameFinish: GameFinish<Ph | SessionPhase, T>;
   private readonly gameLength: GameLengthClock<Ph | SessionPhase> | null;
-  private readonly gameLengthMs: number;
+  /** why: the lobby's game length in ms; 0 for a mode without a game-length clock. */
+  readonly gameLengthMs: number;
   private readonly countdownMs: number;
   private readonly inPlay: (phase: Ph | SessionPhase) => boolean;
   private readonly onChange: () => void;
@@ -106,9 +118,9 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   constructor(opts: StreamedSessionOptions<P, Ph, T>) {
     this.clock = opts.clock ?? realClock;
     this.rng = opts.rng ?? Math.random;
-    this.countdownMs = opts.countdownMs;
+    this.countdownMs = opts.countdownMs ?? STREAMED_COUNTDOWN_MS;
     this.inPlay = opts.inPlay;
-    this.phases = new PhaseTimer<Ph | SessionPhase>(this.clock, "countdown", opts.countdownMs);
+    this.phases = new PhaseTimer<Ph | SessionPhase>(this.clock, "countdown", this.countdownMs);
     this.stream = new QuestionStream<P>(opts.questions, opts.shuffleAnswers, this.rng, this.clock, {
       penalizeGuessing: opts.protect,
       canAnswer: opts.canAnswer,
@@ -226,11 +238,31 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.onActivity(playerId);
   }
 
-  start(beginPlaying: () => void): void {
+  /** why: the session runs the mode's Start of play when the countdown ends. */
+  start(play: StartOfPlay<Ph>): void {
+    this.startCountdown(() => this.startPlay(play));
+  }
+
+  /** why: for a mode whose play begins inside a later phase of its own (Sled, Robot, Cup, Siege): the session runs only the countdown, then hands over, and the mode calls Begin play itself. */
+  startOwnPlay(afterCountdown: () => void): void {
+    this.startCountdown(afterCountdown);
+  }
+
+  private startCountdown(afterCountdown: () => void): void {
+    this.assertNotFinished();
     if (this.started) throw new GameError("The game has already started");
     if (this.players.size === 0) throw new GameError("Wait for at least one player to join");
     this.started = true;
-    this.phases.set("countdown", this.countdownMs, beginPlaying);
+    this.phases.set("countdown", this.countdownMs, afterCountdown);
+    this.onChange();
+  }
+
+  private startPlay(play: StartOfPlay<Ph>): void {
+    if (this.phase !== "countdown") return;
+    if (play.timed) this.startGameLength(play.phase, play.onTimeUp);
+    else this.enterPhase(play.phase);
+    this.beginPlay();
+    play.onPlay?.();
     this.onChange();
   }
 

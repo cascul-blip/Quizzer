@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { CupGame, CupPlayer } from "../src/server/game/cup.ts";
-import { buildCupResults, COUNTDOWN_MS, cupMode, FEEDBACK_MS } from "../src/server/game/cup.ts";
+import { buildCupResults, cupMode, FEEDBACK_MS } from "../src/server/game/cup.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { records } from "../src/server/game/results.ts";
+import { STREAMED_COUNTDOWN_MS as COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import {
   CUP_ALL_SAFE_MS,
   CUP_DEFAULT_CUPS,
