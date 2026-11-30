@@ -127,13 +127,39 @@ function MemoryBoard({ view }: { view: MemoryView }) {
         <ol>
           {view.players.map((player) => (
             <li key={player.id} class={player.id === view.turn?.playerId ? "memory-active-score" : ""}>
-              <span title={player.nickname}>{player.nickname}</span>
-              <strong>{player.pairs}</strong>
+              <div class="memory-score-row">
+                <span title={player.nickname}>{player.nickname}</span>
+                <strong>{player.pairs}</strong>
+              </div>
+              <div class="memory-chips" aria-label={`${player.chips} ${player.chips === 1 ? "chip" : "chips"} left`}>
+                <PlayerChips chips={player.chips} />
+              </div>
             </li>
           ))}
         </ol>
       </aside>
     </main>
+  );
+}
+
+const MAX_CHIP_TOKENS = 5;
+
+function PlayerChips({ chips }: { chips: number }) {
+  if (chips === 0) return <span class="memory-no-chips">No chips</span>;
+  if (chips > MAX_CHIP_TOKENS) {
+    return (
+      <>
+        <span class="memory-chip" aria-hidden="true" />
+        <span class="memory-chip-count">×{chips}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      {Array.from({ length: chips }, (_, index) => (
+        <span key={index} class="memory-chip" aria-hidden="true" />
+      ))}
+    </>
   );
 }
 
