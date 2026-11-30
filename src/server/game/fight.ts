@@ -146,14 +146,7 @@ export class FightGame {
   }
 
   start(): void {
-    this.session.start(() => this.beginPlaying());
-  }
-
-  private beginPlaying(): void {
-    if (this.session.phase !== "countdown") return;
-    this.session.enterPhase("playing");
-    this.session.beginPlay();
-    this.session.changed();
+    this.session.start({ phase: "playing", timed: false });
   }
 
   private collapse(destroyed: number): void {

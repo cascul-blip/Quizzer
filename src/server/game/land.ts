@@ -134,14 +134,7 @@ export class LandGame {
   }
 
   start(): void {
-    this.session.start(() => this.beginPlaying());
-  }
-
-  private beginPlaying(): void {
-    if (this.session.phase !== "countdown") return;
-    this.session.startGameLength("playing");
-    this.session.beginPlay();
-    this.session.changed();
+    this.session.start({ phase: "playing", timed: true });
   }
 
   private conquer(): void {

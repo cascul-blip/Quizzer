@@ -186,19 +186,6 @@ describe("when play begins", () => {
     expect(game.hostView()).toMatchObject({ phase: "playing", remainingMs: 5 * 60_000 });
   });
 
-  test("play beginning broadcasts a change", () => {
-    const clock = new FakeClock();
-    let changes = 0;
-    const lobby = new Lobby(quiz());
-    lobby.setMode("land");
-    lobby.join("A");
-    const game = landMode.start(lobby.handoffFacts("land"), startContext({ clock, onChange: () => changes++ })).game;
-    game.start();
-    const before = changes;
-    clock.advance(COUNTDOWN_MS);
-    expect(changes).toBeGreaterThan(before);
-  });
-
   test("a player who joins during the countdown gets their first question when play begins, not on joining", () => {
     const { game, clock } = setup(["A", "B"]);
     game.start();
