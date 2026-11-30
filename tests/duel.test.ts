@@ -1,13 +1,13 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import type { DuelPlayer } from "../src/server/game/duel.ts";
-import { AUTO_REVEAL_MS, buildDuelResults, DuelGame, GRACE_MS, INTRO_MS } from "../src/server/game/duel.ts";
+import type { DuelGame, DuelPlayer } from "../src/server/game/duel.ts";
+import { AUTO_REVEAL_MS, buildDuelResults, duelMode, GRACE_MS, INTRO_MS } from "../src/server/game/duel.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { viewKey } from "../src/server/view-delivery.ts";
 import type { Pacing } from "../src/shared/mode-views.ts";
 import { DUEL_DEFAULT_ROUNDS, duelShared } from "../src/shared/modes/duel.ts";
 import type { ShuffleOptions } from "../src/shared/protocol.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function quiz(count = 20): Quiz {
   return sampleQuiz({
@@ -37,7 +37,7 @@ function setup(names: string[], opts: { questions?: number; rounds?: number; pac
   if (opts.rounds) lobby.setModeSettings("duel", { rounds: opts.rounds });
   if (opts.shuffle) lobby.setShuffle(opts.shuffle);
   for (const n of names) lobby.join(n);
-  const game = DuelGame.fromLobby(lobby.handoffFacts("duel"), { clock, rng: opts.rng ?? keepJoinOrder, onFinish: () => finished++ });
+  const game = duelMode.start(lobby.handoffFacts("duel"), startContext({ clock, rng: opts.rng ?? keepJoinOrder, onFinish: () => finished++ })).game;
   game.start();
   return { clock, game, lobby, finished: () => finished };
 }
@@ -110,7 +110,7 @@ describe("Showdown", () => {
     lobby.setModeSettings("duel", { rounds: 10, theme: "classic" });
     lobby.setModeSettings("duel", { rounds: 20 });
     expect(lobby.settings.duel).toEqual({ rounds: 20, theme: "classic" });
-    const classic = DuelGame.fromLobby(lobby.handoffFacts("duel"), { clock });
+    const classic = duelMode.start(lobby.handoffFacts("duel"), startContext({ clock })).game;
     expect(classic.theme).toBe("classic");
     expect(() => lobby.setModeSettings("duel", { rounds: 10, theme: "bogus" as never })).toThrow("Unknown Showdown theme");
     answerInOrderAndReveal(game, clock, [
@@ -218,8 +218,24 @@ describe("Showdown", () => {
     expect(answer(game, byName(game, "A"), true)).toBe(false);
   });
 
+  test("lobby players and joiners before the start stay off the ladder until it is shuffled", () => {
+    const lobby = new Lobby(quiz());
+    lobby.setMode("duel");
+    for (const n of ["A", "B"]) lobby.join(n);
+    const game = duelMode.start(lobby.handoffFacts("duel"), startContext({ rng: keepJoinOrder })).game;
+    expect(game.ladder).toEqual([]);
+    duelMode.join(game, "C");
+    expect(game.ladder).toEqual([]);
+    game.start();
+    expect(ladderNames(game)).toEqual(["A", "B", "C"]);
+    duelMode.join(game, "D");
+    expect(ladderNames(game)).toEqual(["A", "B", "C", "D"]);
+  });
+
   test("a game needs questions", () => {
-    expect(() => new DuelGame(quiz(0), { shuffle: { questions: false, answers: false } })).toThrow("no questions");
+    const lobby = new Lobby(quiz(0));
+    lobby.setMode("duel");
+    expect(() => duelMode.start(lobby.handoffFacts("duel"), startContext())).toThrow("no questions");
   });
 
   test("the faster correct answer wins a duel and a draw blocks ladder movement across that arena", () => {
@@ -361,9 +377,9 @@ describe("Showdown", () => {
     const lobby = new Lobby(quiz());
     lobby.setMode("duel");
     for (const n of ["A", "B"]) lobby.join(n);
-    const game = DuelGame.fromLobby(lobby.handoffFacts("duel"), { clock, rng: keepJoinOrder, onChange: () => changes++ });
+    const game = duelMode.start(lobby.handoffFacts("duel"), startContext({ clock, rng: keepJoinOrder, onChange: () => changes++ })).game;
     game.start();
-    const late = game.join("Late");
+    const late = duelMode.join(game, "Late");
     clock.advance(INTRO_MS);
     expect(game.answer(late.id, game.qIndex, 0)).toBe(false);
     answer(game, byName(game, "A"), true);
@@ -420,7 +436,8 @@ describe("Showdown", () => {
   test("late joiners wait at the bottom of the ladder and duel from the next round", () => {
     const { game, clock } = setup(["A", "B", "C", "D"]);
     clock.advance(INTRO_MS);
-    const late = game.join("Late");
+    duelMode.join(game, "Late");
+    const late = byName(game, "Late");
     expect(ladderNames(game)).toEqual(["A", "B", "C", "D", "Late"]);
     const lv = game.playerView(late.id)!;
     expect(lv).toMatchObject({ phase: "open", opponents: [], me: { rank: 1 } });
@@ -539,7 +556,7 @@ describe("Showdown", () => {
     expect(finished()).toBe(1);
     game.session.end();
     expect(finished()).toBe(1);
-    expect(game.join.bind(game, "Too late")).toThrow("finished");
+    expect(() => duelMode.join(game, "Too late")).toThrow("finished");
 
     const v = game.hostView();
     expect(v).toMatchObject({ phase: "podium", question: null, arenas: [], correct: null });
@@ -643,8 +660,8 @@ describe("Showdown", () => {
       ["C", 4, 0],
     ]);
     const late = setup(["A", "B", "C", "D"]);
-    late.game.join("E");
-    late.game.join("F");
+    duelMode.join(late.game, "E");
+    duelMode.join(late.game, "F");
     answerInOrderAndReveal(late.game, late.clock, [
       ["C", true],
       ["A", false],

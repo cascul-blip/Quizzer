@@ -1,6 +1,5 @@
 import type { AnswerValue } from "../../shared/answer-match.ts";
 import { answerOf } from "../../shared/answer-match.ts";
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import { arenaOf, arenaPoints, climbLadder, duelOutcome, pairArenas } from "../../shared/duel-rules.ts";
 import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
 import type {
@@ -15,20 +14,19 @@ import type {
   PlayerDuelView,
 } from "../../shared/modes/duel.ts";
 import { DUEL_DEFAULT_ROUNDS, DUEL_ROUNDS, duelShared } from "../../shared/modes/duel.ts";
-import type { ShuffleOptions } from "../../shared/protocol.ts";
-import type { Question, Quiz } from "../../shared/quiz-schema.ts";
+import type { Question } from "../../shared/quiz-schema.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
-import type { Clock } from "./common.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pickTheme, unhandled } from "./mode-entry.ts";
+import { pacedModeEntry, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
+import type { HubStart } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
@@ -53,21 +51,6 @@ export interface DuelPlayer extends BasePlayer {
   startArena: number;
 }
 
-interface DuelOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: DuelGame) => void;
-}
-
-interface DuelGameSettings {
-  theme?: SeasonTheme;
-  shuffle: ShuffleOptions;
-  rounds?: number;
-  pacing?: Pacing;
-}
-
 export class DuelGame {
   readonly runningMode = "duel" as const;
   readonly quizId: string;
@@ -90,52 +73,44 @@ export class DuelGame {
   private readonly source: Question[];
   readonly session: PacedSession<DuelPlayer, never, Podium<DuelPlayer, DuelPlayer, DuelAwardKey>, DuelGame>;
 
-  constructor(quiz: Quiz, settings: DuelGameSettings, opts: DuelOptions = {}) {
+  constructor(lobby: LobbyFacts<"duel">, ctx: HubStart<DuelGame>) {
+    const quiz = lobby.quiz;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
-    this.theme = modeTheme("duel", settings.theme);
+    this.theme = modeTheme("duel", lobby.settings.theme);
     this.quizId = quiz.id;
     this.title = quiz.title;
-    this.session = new PacedSession<DuelPlayer, never, Podium<DuelPlayer, DuelPlayer, DuelAwardKey>, DuelGame>({
-      game: this,
-      clock: opts.clock,
-      rng: opts.rng,
+    this.setup = lobby.choices;
+    this.session = PacedSession.fromLobby<DuelPlayer, never, DuelPlayer, DuelAwardKey, DuelGame>(lobby, ctx, this, {
       initial: "intro",
-      pacing: settings.pacing ?? "manual",
       questions: () => this.questions,
-      source: quiz.questions,
       asked: () => this.arenas.flat().map((id) => this.players.get(id)!),
       settle: () => this.settleRound(),
       advance: () => this.afterReveal(),
       cleanup: () => {
         this.arenas = [];
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(duelShared.awards) },
+      podium: { build: () => this.buildPodium() },
+      awards: duelShared.awards,
+      lobbyPlayer: (base) => this.newPlayer(base),
+      newJoiner: (base) => this.newJoiner(base),
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: opts.onFinish },
     });
-    const rounds = settings.rounds ?? DUEL_DEFAULT_ROUNDS;
+    const rounds = lobby.settings.rounds ?? DUEL_DEFAULT_ROUNDS;
     this.rounds = (DUEL_ROUNDS as readonly number[]).includes(rounds) ? rounds : DUEL_DEFAULT_ROUNDS;
     this.source = quiz.questions;
     this.questions = [];
     while (this.questions.length < this.rounds) {
-      for (const q of preparePlayOrder(quiz.questions, settings.shuffle, this.session.rng)) {
+      for (const q of preparePlayOrder(quiz.questions, this.session.shuffle, this.session.rng)) {
         if (this.questions.length >= this.rounds) break;
         this.questions.push(q);
       }
     }
   }
 
-  private setup!: LobbyChoices;
+  private readonly setup: LobbyChoices;
 
   get choices(): LobbyChoices {
     return { ...this.setup, pacing: this.session.pacing };
-  }
-
-  static fromLobby(lobby: LobbyFacts<"duel">, opts: DuelOptions = {}): DuelGame {
-    const game = new DuelGame(lobby.quiz, { shuffle: lobby.shuffle, rounds: lobby.settings.rounds, theme: lobby.settings.theme, pacing: lobby.pacing }, opts);
-    game.setup = lobby.choices;
-    game.session.adoptPlayers(lobby.players, (base) => game.newPlayer(base));
-    return game;
   }
 
   get phase(): DuelPhase {
@@ -189,10 +164,10 @@ export class DuelGame {
     return out;
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): DuelPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
+  /** why: a joiner after the ladder is shuffled waits at its bottom; before that, the start shuffles them in. */
+  private newJoiner(base: BasePlayer): DuelPlayer {
+    const player = this.newPlayer(base);
     if (this.qIndex >= 0) this.ladder.push(player.id);
-    this.session.changed();
     return player;
   }
 
@@ -503,7 +478,7 @@ export function buildDuelResults(game: DuelGame): ResultsSheet {
   );
 }
 
-export const duelMode: ModeEntry<"duel"> = {
+export const duelMode: ModeEntry<"duel"> = pacedModeEntry<"duel">({
   ...duelShared,
   defaultSettings: { rounds: DUEL_DEFAULT_ROUNDS, theme: THEMED_MODES.duel.default },
   readSettings(raw, current) {
@@ -511,14 +486,9 @@ export const duelMode: ModeEntry<"duel"> = {
     if (!(DUEL_ROUNDS as readonly number[]).includes(rounds)) throw new GameError("Unsupported number of rounds");
     return { rounds, theme: pickTheme(raw.theme, modeTheme("duel", current.theme), "Showdown") };
   },
-  start(lobby, ctx) {
-    const game = DuelGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.rounds} round(s)` };
-  },
-  session: (game) => game.session,
-  join: (game, nickname, avatar) => game.join(nickname, avatar),
+  create: (lobby, ctx) => new DuelGame(lobby, ctx),
+  startLog: (game) => `${duelShared.name} started with ${game.players.size} player(s), ${game.rounds} round(s)`,
   viewBatch: (game, send) => game.viewBatch(send),
-  teams: () => null,
   results: buildDuelResults,
   handle(game, playerId, msg) {
     switch (msg.type) {
@@ -530,4 +500,4 @@ export const duelMode: ModeEntry<"duel"> = {
         return unhandled(msg as never);
     }
   },
-};
+});
