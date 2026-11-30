@@ -91,6 +91,8 @@ export class RacerGame {
       // why: lobby players stay out of the bag until it is first shuffled.
       lobbyPlayer: (base) => this.newPlayer(base),
       onDeparted: (player, reason) => this.departed(player, reason),
+      onNext: () => this.interceptStep(),
+      onSkip: () => this.interceptStep(),
     });
     this.questions = preparePlayOrder(quiz.questions, this.session.shuffle, this.session.rng);
   }
@@ -109,14 +111,6 @@ export class RacerGame {
 
   get pacing(): Pacing {
     return this.session.paced.pacing;
-  }
-
-  get phaseEndsAt(): number {
-    return this.session.paced.phases.endsAt;
-  }
-
-  get phaseDurationMs(): number {
-    return this.session.paced.phases.durationMs;
   }
 
   get players(): Map<string, RacerPlayer> {
@@ -170,10 +164,7 @@ export class RacerGame {
   }
 
   answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {
-    const taken = this.session.paced.take(this.players.get(playerId), qIndex, answer, ({ msSinceOpen: _ms, ...a }): RacerAnswer => a);
-    if (!taken) return false;
-    this.session.answered(playerId);
-    return true;
+    return this.session.answer(playerId, qIndex, answer, ({ msSinceOpen: _ms, ...a }): RacerAnswer => a);
   }
 
   start(pacing?: Pacing): void {
@@ -182,26 +173,24 @@ export class RacerGame {
     });
   }
 
+  /** why: next or skip during the confidence step locks in the driver's lever; on the podium they do nothing. */
+  private interceptStep(): boolean {
+    if (this.phase === "podium") return true;
+    if (this.phase !== "confidence") return false;
+    this.lockIn();
+    return true;
+  }
+
   setPacing(pacing: Pacing): void {
     this.session.setPacing(pacing);
   }
 
   next(): void {
-    switch (this.phase) {
-      case "confidence":
-        return this.lockIn();
-      case "intro":
-      case "open":
-      case "reveal":
-        return this.session.paced.next();
-      case "podium":
-        return;
-    }
+    this.session.next();
   }
 
   skip(): void {
-    if (this.phase === "confidence") this.lockIn();
-    else this.session.paced.skip();
+    this.session.skip();
   }
 
   private beginTurn(index: number): void {
@@ -212,7 +201,7 @@ export class RacerGame {
     this.driver = driver && { id: driver.id, nickname: driver.nickname, avatar: driver.avatar };
     if (driver) {
       this.lever = RACER_CONFIDENCE_LEVELS[0]!;
-      this.session.paced.phases.set("confidence", CONFIDENCE_MS, () => this.lockIn());
+      this.session.schedule("confidence", CONFIDENCE_MS, () => this.lockIn());
       this.session.changed();
     } else {
       this.session.paced.intro(index);
@@ -294,6 +283,7 @@ export class RacerGame {
   }
 
   hostView(): HostRacerState {
+    const header = this.session.hostHeader();
     const q = this.currentQuestion;
     const podium = this.phase === "podium";
     const revealed = this.phase === "reveal" && !!q;
@@ -302,14 +292,13 @@ export class RacerGame {
     return {
       kind: "racer",
       theme: this.theme,
-      phase: this.phase,
+      ...header,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
-      pacing: this.pacing,
       question: this.questionView(),
       driver: this.driver,
       lever: this.lever,
       confidence: this.confidence,
-      answeredCount: answered.length,
+      answeredCount: answering ? header.answeredCount : 0,
       playerCount: this.players.size,
       players: [...this.players.values()].map((p) => ({
         id: p.id,
@@ -328,8 +317,8 @@ export class RacerGame {
       car: { ...this.car },
       lastTurn: this.lastTurn,
       ejected: revealed ? this.ejected : null,
-      phaseRemainingMs: this.session.paced.phases.remainingMs(),
-      phaseDurationMs: this.phaseDurationMs,
+      phaseRemainingMs: this.session.phaseRemainingMs(),
+      phaseDurationMs: this.session.phaseDurationMs(),
       result: podium ? this.result() : null,
       awards: podium ? this.podium.awards : null,
       errors: podium ? this.errors() : null,
@@ -348,7 +337,7 @@ export class RacerGame {
     return {
       kind: "racer",
       theme: this.theme,
-      phase: this.phase,
+      ...this.session.phoneHeader(),
       title: this.title,
       me: {
         id: p.id,
@@ -362,8 +351,8 @@ export class RacerGame {
       },
       playerCount: this.players.size,
       question: this.questionView(),
-      phaseRemainingMs: this.session.paced.phases.remainingMs(),
-      phaseDurationMs: this.phaseDurationMs,
+      phaseRemainingMs: this.session.phaseRemainingMs(),
+      phaseDurationMs: this.session.phaseDurationMs(),
       isDriver: this.driver?.id === p.id,
       driver: this.driver,
       lever: this.lever,
@@ -407,7 +396,6 @@ export const racerMode: ModeEntry<"racer"> = pacedModeEntry<"racer">({
   readSettings: (raw, current) => ({ theme: pickTheme(raw.theme, modeTheme("racer", current.theme), "racer") }),
   create: (lobby, ctx) => new RacerGame(lobby, ctx),
   startLog: (game) => `${racerShared.name} started with ${game.players.size} player(s), ${game.questions.length} question(s)`,
-  pacingCommands: (game) => game,
   results: buildRacerResults,
   handle(game, playerId, msg) {
     switch (msg.type) {

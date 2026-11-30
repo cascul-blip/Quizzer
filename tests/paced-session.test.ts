@@ -639,4 +639,27 @@ describe("Paced session hooks, answer, phases and header", () => {
     expect(session.phoneHeader()).toEqual({ phase: "open" });
     expect(session.qIndex).toBe(0);
   });
+
+  test("phase duration is the whole current countdown while its time runs down", () => {
+    const { session, join, clock } = setup();
+    join("Ada");
+    session.start(undefined, () => session.paced.intro(0));
+    session.paced.open();
+    clock.advance(5_000);
+    expect([session.phaseDurationMs(), session.phaseRemainingMs()]).toEqual([20_000, 15_000]);
+  });
+
+  test("reveal elapsed time counts from the reveal and is zero outside it", () => {
+    const { session, join, clock } = setup();
+    join("Ada");
+    session.start(undefined, () => session.paced.intro(0));
+    expect(session.revealElapsedMs()).toBe(0);
+    session.paced.open();
+    session.paced.close();
+    expect(session.phase).toBe("reveal");
+    clock.advance(1_200);
+    expect(session.revealElapsedMs()).toBe(1_200);
+    session.next();
+    expect(session.revealElapsedMs()).toBe(0);
+  });
 });

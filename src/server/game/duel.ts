@@ -121,18 +121,6 @@ export class DuelGame {
     return this.session.paced.qIndex;
   }
 
-  get openedAt(): number {
-    return this.session.paced.openedAt;
-  }
-
-  get phaseEndsAt(): number {
-    return this.session.paced.phases.endsAt;
-  }
-
-  get phaseDurationMs(): number {
-    return this.session.paced.phases.durationMs;
-  }
-
   get players(): Map<string, DuelPlayer> {
     return this.session.players;
   }
@@ -180,9 +168,7 @@ export class DuelGame {
 
   answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {
     if (this.arenaIndex(playerId) < 0) return false;
-    if (!this.session.paced.take(this.players.get(playerId), qIndex, answer, (a) => a)) return false;
-    this.session.answered(playerId);
-    return true;
+    return this.session.answer(playerId, qIndex, answer, (a) => a);
   }
 
   start(pacing?: Pacing): void {
@@ -334,22 +320,22 @@ export class DuelGame {
     }));
     return {
       kind: "duel",
-      phase: this.phase,
+      ...this.session.hostHeader(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.source.length },
-      pacing: this.session.pacing,
       round: Math.max(1, this.round),
       rounds: this.rounds,
       theme: this.theme,
-      revealElapsedMs: this.phase === "reveal" ? Math.max(0, this.session.clock.now() - this.session.paced.phases.enteredAtMs) : 0,
+      revealElapsedMs: this.session.revealElapsedMs(),
       question: this.questionView(),
       arenas,
+      // why: only duelists in an arena count, so a kicked duelist's answer drops out of the count.
       answeredCount: answering ? arenas.reduce((n, a) => n + a.duelists.filter((d) => d.answered).length, 0) : 0,
       playerCount: this.players.size,
       correct: this.phase === "reveal" && q ? q.correct : null,
       lastRound: this.lastRound,
       players,
-      phaseRemainingMs: this.session.paced.phases.remainingMs(),
-      phaseDurationMs: this.phaseDurationMs,
+      phaseRemainingMs: this.session.phaseRemainingMs(),
+      phaseDurationMs: this.session.phaseDurationMs(),
       awards: podium ? this.podium.awards : null,
       errors: podium ? this.errors() : null,
     };
@@ -397,17 +383,17 @@ export class DuelGame {
     }
     return {
       kind: "duel",
-      phase: this.phase,
+      ...this.session.phoneHeader(),
       title: this.title,
       me: { ...ref(p), arena: arenaNow, rank, points: p.points, wins: p.wins, losses: p.losses, draws: p.draws, reign: p.reign },
       playerCount: this.players.size,
       round: Math.max(1, this.round),
       rounds: this.rounds,
       theme: this.theme,
-      revealElapsedMs: this.phase === "reveal" ? Math.max(0, this.session.clock.now() - this.session.paced.phases.enteredAtMs) : 0,
+      revealElapsedMs: this.session.revealElapsedMs(),
       question: this.questionView(),
-      phaseRemainingMs: this.session.paced.phases.remainingMs(),
-      phaseDurationMs: this.phaseDurationMs,
+      phaseRemainingMs: this.session.phaseRemainingMs(),
+      phaseDurationMs: this.session.phaseDurationMs(),
       arena,
       arenaCount: this.phase === "podium" ? pairArenas(this.ladder).length : this.arenas.length,
       opponents,
