@@ -70,14 +70,14 @@ describe("Classic", () => {
   }
   function answerAll(s: ReturnType<typeof play>, picks: [string, boolean][]) {
     s.clock.advance(INTRO_MS);
-    const q = s.game.currentQuestion!;
+    const q = s.game.session.currentQuestion!;
     for (const [id, right] of picks) {
       const option = right ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i));
-      expect(s.game.answer(id, s.game.qIndex, option)).toBe(true);
+      expect(s.game.answer(id, s.game.session.qIndex, option)).toBe(true);
     }
-    if (s.game.phase === "open") s.game.next();
+    if (s.game.session.phase === "open") s.game.next();
     s.game.next();
-    if (s.game.phase === "leaderboard") s.game.next();
+    if (s.game.session.phase === "leaderboard") s.game.next();
   }
 
   test("wrong answers are counted per question; unanswered questions are not", () => {
@@ -97,7 +97,7 @@ describe("Classic", () => {
       [s.b.id, true],
       [s.c.id, true],
     ]);
-    expect(s.game.phase).toBe("podium");
+    expect(s.game.session.phase).toBe("podium");
     expect(s.game.hostView().errors).toEqual([
       { wrong: 3, text: "Question 1", answers: ["yes 1"] },
       { wrong: 1, text: "Question 0", answers: ["yes 0"] },

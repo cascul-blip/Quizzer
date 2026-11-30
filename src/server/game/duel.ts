@@ -6,7 +6,6 @@ import type {
   DuelArena,
   DuelArenaResult,
   DuelAwardKey,
-  DuelPhase,
   DuelPlayerRef,
   DuelRound,
   HostDuelPlayer,
@@ -83,7 +82,7 @@ export class DuelGame {
     this.session = PacedSession.fromLobby<DuelPlayer, never, DuelPlayer, DuelAwardKey, DuelGame>(lobby, ctx, this, {
       initial: "intro",
       questions: () => this.questions,
-      asked: () => this.arenas.flat().map((id) => this.players.get(id)!),
+      asked: () => this.arenas.flat().map((id) => this.session.players.get(id)!),
       settle: () => this.settleRound(),
       advance: () => this.afterReveal(),
       cleanup: () => {
@@ -113,24 +112,8 @@ export class DuelGame {
     return { ...this.setup, pacing: this.session.pacing };
   }
 
-  get phase(): DuelPhase {
-    return this.session.paced.phase;
-  }
-
-  get qIndex(): number {
-    return this.session.paced.qIndex;
-  }
-
-  get players(): Map<string, DuelPlayer> {
-    return this.session.players;
-  }
-
-  get currentQuestion(): Question | null {
-    return this.session.paced.currentQuestion;
-  }
-
   get round(): number {
-    return this.qIndex + 1;
+    return this.session.qIndex + 1;
   }
 
   private newPlayer(base: BasePlayer): DuelPlayer {
@@ -142,7 +125,7 @@ export class DuelGame {
   }
 
   private arenaIndexOnReveal(p: DuelPlayer): number {
-    if (this.phase === "podium") return -1;
+    if (this.session.phase === "podium") return -1;
     return this.batch ? (this.shared("arenaById", () => this.arenaIndexes()).get(p.id) ?? -1) : this.arenaIndex(p.id);
   }
 
@@ -155,7 +138,7 @@ export class DuelGame {
   /** why: a joiner after the ladder is shuffled waits at its bottom; before that, the start shuffles them in. */
   private newJoiner(base: BasePlayer): DuelPlayer {
     const player = this.newPlayer(base);
-    if (this.qIndex >= 0) this.ladder.push(player.id);
+    if (this.session.qIndex >= 0) this.ladder.push(player.id);
     return player;
   }
 
@@ -173,7 +156,7 @@ export class DuelGame {
 
   start(pacing?: Pacing): void {
     this.session.start(pacing, () => {
-      this.ladder = shuffle([...this.players.keys()], this.session.rng);
+      this.ladder = shuffle([...this.session.players.keys()], this.session.rng);
       this.beginRound(0);
     });
   }
@@ -182,17 +165,17 @@ export class DuelGame {
     this.arenas = pairArenas(this.ladder);
     this.arenas.forEach((arena, k) => {
       for (const id of arena) {
-        const p = this.players.get(id);
+        const p = this.session.players.get(id);
         if (p && !p.startArena) p.startArena = k + 1;
       }
     });
-    this.session.paced.intro(index);
+    this.session.intro(index);
   }
 
   private settleRound(): void {
-    const slot = this.qIndex;
+    const slot = this.session.qIndex;
     const results = this.arenas.map((arena) => {
-      const answers = arena.map((id) => this.players.get(id)!.answers[slot]);
+      const answers = arena.map((id) => this.session.players.get(id)!.answers[slot]);
       return duelOutcome(answers.map((a) => ({ correct: a ? a.correct : null, answerDurationMs: a ? a.msSinceOpen : null })));
     });
     this.ladder = climbLadder(
@@ -208,7 +191,7 @@ export class DuelGame {
         arena: k + 1,
         draw,
         duelists: arena.map((id, i) => {
-          const p = this.players.get(id)!;
+          const p = this.session.players.get(id)!;
           const a = p.answers[slot];
           const outcome = outcomes[i]!;
           const points = outcome === "win" ? arenaPoints(k + 1, arenaCount) : 0;
@@ -228,13 +211,13 @@ export class DuelGame {
   }
 
   private afterReveal(): void {
-    if (this.phase !== "reveal") return;
-    if (this.qIndex >= this.rounds - 1) return this.session.end();
-    this.beginRound(this.qIndex + 1);
+    if (this.session.phase !== "reveal") return;
+    if (this.session.qIndex >= this.rounds - 1) return this.session.end();
+    this.beginRound(this.session.qIndex + 1);
   }
 
   onLadder(): DuelPlayer[] {
-    return this.ladder.map((id) => this.players.get(id)).filter((p): p is DuelPlayer => !!p);
+    return this.ladder.map((id) => this.session.players.get(id)).filter((p): p is DuelPlayer => !!p);
   }
 
   ranked(): Ranked<DuelPlayer>[] {
@@ -280,11 +263,11 @@ export class DuelGame {
   }
 
   private questionView(): QuestionView | null {
-    return this.phase === "podium" ? null : this.session.paced.view();
+    return this.session.phase === "podium" ? null : this.session.questionView();
   }
 
   private arenaNow(playerId: string, ladderArenas: Map<string, number>): number {
-    if (this.phase === "intro" || this.phase === "open") {
+    if (this.session.phase === "intro" || this.session.phase === "open") {
       const i = this.arenaIndex(playerId);
       if (i >= 0) return i + 1;
     }
@@ -292,15 +275,15 @@ export class DuelGame {
   }
 
   hostView(): HostDuelState {
-    const q = this.currentQuestion;
-    const podium = this.phase === "podium";
-    const answering = this.phase === "open" || this.phase === "reveal";
+    const q = this.session.currentQuestion;
+    const podium = this.session.phase === "podium";
+    const answering = this.session.phase === "open" || this.session.phase === "reveal";
     const ladderArenas = this.ladderArenas();
     const arenas: DuelArena[] = this.arenas.map((arena, k) => ({
       arena: k + 1,
       duelists: arena.map((id) => {
-        const p = this.players.get(id)!;
-        return { ...ref(p), connected: p.connected, answered: answering && !!p.answers[this.qIndex] };
+        const p = this.session.players.get(id)!;
+        return { ...ref(p), connected: p.connected, answered: answering && !!p.answers[this.session.qIndex] };
       }),
     }));
     const ranked = podium ? this.podium.places.map((p) => ({ ...p, rank: p.place })) : this.ranked();
@@ -330,8 +313,8 @@ export class DuelGame {
       arenas,
       // why: only duelists in an arena count, so a kicked duelist's answer drops out of the count.
       answeredCount: answering ? arenas.reduce((n, a) => n + a.duelists.filter((d) => d.answered).length, 0) : 0,
-      playerCount: this.players.size,
-      correct: this.phase === "reveal" && q ? q.correct : null,
+      playerCount: this.session.players.size,
+      correct: this.session.phase === "reveal" && q ? q.correct : null,
       lastRound: this.lastRound,
       players,
       phaseRemainingMs: this.session.phaseRemainingMs(),
@@ -360,12 +343,12 @@ export class DuelGame {
   }
 
   playerView(playerId: string): PlayerDuelView | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return null;
-    const q = this.currentQuestion;
+    const q = this.session.currentQuestion;
     const ladderArenas = this.shared("ladderArenas", () => this.ladderArenas());
     const rank =
-      this.phase === "podium"
+      this.session.phase === "podium"
         ? (this.podium.result(p.id)?.place ?? 0)
         : this.batch
           ? (this.shared("rankById", () => new Map(this.rankedNow().map((x) => [x.id, x.rank]))).get(p.id) ?? 0)
@@ -373,11 +356,11 @@ export class DuelGame {
     const arenaNow = this.arenaNow(p.id, ladderArenas);
     const k = this.arenaIndexOnReveal(p);
     const arena = k >= 0 ? k + 1 : arenaNow;
-    const opponents = k >= 0 ? this.arenas[k]!.filter((id) => id !== p.id).map((id) => ref(this.players.get(id)!)) : [];
-    const ans = this.session.paced.shownAnswer(p);
-    const revealed = this.phase === "reveal" && !!q;
+    const opponents = k >= 0 ? this.arenas[k]!.filter((id) => id !== p.id).map((id) => ref(this.session.players.get(id)!)) : [];
+    const ans = this.session.shownAnswer(p);
+    const revealed = this.session.phase === "reveal" && !!q;
     let result: PlayerDuelView["result"] = null;
-    if (this.phase === "podium") {
+    if (this.session.phase === "podium") {
       const mine = this.podium.result(p.id);
       result = mine && { rank: mine.place, playerCount: mine.playerCount, awards: mine.awards };
     }
@@ -386,7 +369,7 @@ export class DuelGame {
       ...this.session.phoneHeader(),
       title: this.title,
       me: { ...ref(p), arena: arenaNow, rank, points: p.points, wins: p.wins, losses: p.losses, draws: p.draws, reign: p.reign },
-      playerCount: this.players.size,
+      playerCount: this.session.players.size,
       round: Math.max(1, this.round),
       rounds: this.rounds,
       theme: this.theme,
@@ -395,7 +378,7 @@ export class DuelGame {
       phaseRemainingMs: this.session.phaseRemainingMs(),
       phaseDurationMs: this.session.phaseDurationMs(),
       arena,
-      arenaCount: this.phase === "podium" ? pairArenas(this.ladder).length : this.arenas.length,
+      arenaCount: this.session.phase === "podium" ? pairArenas(this.ladder).length : this.arenas.length,
       opponents,
       myChoice: ans && ans.option >= 0 ? ans.option : null,
       myText: ans?.text ?? null,
@@ -473,7 +456,7 @@ export const duelMode: ModeEntry<"duel"> = pacedModeEntry<"duel">({
     return { rounds, theme: pickTheme(raw.theme, modeTheme("duel", current.theme), "Showdown") };
   },
   create: (lobby, ctx) => new DuelGame(lobby, ctx),
-  startLog: (game) => `${duelShared.name} started with ${game.players.size} player(s), ${game.rounds} round(s)`,
+  startLog: (game) => `${duelShared.name} started with ${game.session.players.size} player(s), ${game.rounds} round(s)`,
   viewBatch: (game, send) => game.viewBatch(send),
   results: buildDuelResults,
   handle(game, playerId, msg) {

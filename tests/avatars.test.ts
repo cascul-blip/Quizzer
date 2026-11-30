@@ -80,7 +80,7 @@ describe("in the lobby", () => {
     expect(p.avatar.accessory).toBe(X2);
 
     const game = classicMode.start(lobby.handoffFacts("classic"), startContext({ clock: new FakeClock() })).game;
-    expect(game.players.get(p.id)!.avatar).toEqual({ avatar: A2, accessory: X2 });
+    expect(game.session.players.get(p.id)!.avatar).toEqual({ avatar: A2, accessory: X2 });
     game.start();
     expect(() => game.setAvatar(p.id, A1, "none")).toThrow(/already started/);
   });

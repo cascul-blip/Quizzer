@@ -42,34 +42,34 @@ function setup(names: string[], opts: { questions?: number; rounds?: number; pac
   return { clock, game, lobby, finished: () => finished };
 }
 
-const byName = (game: DuelGame, name: string) => [...game.players.values()].find((p) => p.nickname === name)!;
+const byName = (game: DuelGame, name: string) => [...game.session.players.values()].find((p) => p.nickname === name)!;
 const ladderNames = (game: DuelGame) => game.onLadder().map((p) => p.nickname);
-const arenaNames = (game: DuelGame) => game.arenas.map((a) => a.map((id) => game.players.get(id)!.nickname));
+const arenaNames = (game: DuelGame) => game.arenas.map((a) => a.map((id) => game.session.players.get(id)!.nickname));
 
 function answer(game: DuelGame, p: DuelPlayer, right: boolean): boolean {
-  const q = game.currentQuestion!;
+  const q = game.session.currentQuestion!;
   const option = right ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i));
-  return game.answer(p.id, game.qIndex, option);
+  return game.answer(p.id, game.session.qIndex, option);
 }
 
 const ANSWER_SPACING_MS = 100;
 
 function answerInOrderAndReveal(game: DuelGame, clock: FakeClock, orderedAnswers: [name: string, right: boolean][]) {
-  expect(game.phase).toBe("intro");
+  expect(game.session.phase).toBe("intro");
   clock.advance(INTRO_MS);
-  expect(game.phase).toBe("open");
+  expect(game.session.phase).toBe("open");
   for (const [name, right] of orderedAnswers) {
     clock.advance(ANSWER_SPACING_MS);
     expect(answer(game, byName(game, name), right)).toBe(true);
   }
-  if (game.phase === "open") game.session.next();
-  expect(game.phase).toBe("reveal");
+  if (game.session.phase === "open") game.session.next();
+  expect(game.session.phase).toBe("reveal");
 }
 
 describe("Showdown", () => {
   test("a batch of views (one broadcast) ranks the ladder once and matches views built one by one", () => {
     const { game, clock } = setup(["A", "B", "C", "D", "E"], { rounds: 10 });
-    const ids = [...game.players.keys()];
+    const ids = [...game.session.players.keys()];
     const batched = () => {
       const ranked = spyOn(game, "ranked");
       const views = game.viewBatch(() => ids.map((id) => game.playerView(id)));
@@ -85,7 +85,7 @@ describe("Showdown", () => {
     ]);
     expect(batched()).toEqual(ids.map((id) => game.playerView(id)));
     game.session.end();
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(batched()).toEqual(ids.map((id) => game.playerView(id)));
   });
 
@@ -145,7 +145,7 @@ describe("Showdown", () => {
 
   test("starts straight into round 1: the ladder in arenas, options hidden", () => {
     const { game } = setup(["A", "B", "C", "D", "E", "F"]);
-    expect(game.phase).toBe("intro");
+    expect(game.session.phase).toBe("intro");
     expect(arenaNames(game)).toEqual([
       ["A", "B"],
       ["C", "D"],
@@ -307,7 +307,7 @@ describe("Showdown", () => {
     expect(d.myDuel!.arena).toBe(2);
 
     game.session.next();
-    expect(game.phase).toBe("intro");
+    expect(game.session.phase).toBe("intro");
     expect(game.round).toBe(2);
     expect(arenaNames(game)).toEqual([
       ["A", "D"],
@@ -356,10 +356,10 @@ describe("Showdown", () => {
     expect(answer(game, byName(game, "A"), true)).toBe(true);
     expect(answer(game, byName(game, "A"), false)).toBe(false);
     expect(answer(game, byName(game, "B"), true)).toBe(true);
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     expect(game.hostView().answeredCount).toBe(2);
     expect(answer(game, byName(game, "C"), true)).toBe(true);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(game.lastRound!.arenas.map((a) => [a.draw, a.duelists.map((d) => d.outcome)])).toEqual([
       [true, ["stay", "stay"]],
       [false, ["win", "lose"]],
@@ -381,12 +381,12 @@ describe("Showdown", () => {
     game.start();
     const late = duelMode.join(game, "Late");
     clock.advance(INTRO_MS);
-    expect(game.answer(late.id, game.qIndex, 0)).toBe(false);
+    expect(game.answer(late.id, game.session.qIndex, 0)).toBe(false);
     answer(game, byName(game, "A"), true);
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     changes = 0;
     game.session.setConnected(byName(game, "B").id, false);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(changes).toBe(1);
   });
 
@@ -394,24 +394,24 @@ describe("Showdown", () => {
     const { game, clock } = setup(["A", "B"]);
     clock.advance(INTRO_MS);
     answer(game, byName(game, "A"), true);
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     game.session.setConnected(byName(game, "B").id, false);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(ladderNames(game)).toEqual(["A", "B"]);
   });
 
   test("the timer: intro → open → closes after the time limit plus grace; auto pacing moves on", () => {
     const { game, clock } = setup(["A", "B"], { pacing: "auto" });
     clock.advance(INTRO_MS - 1);
-    expect(game.phase).toBe("intro");
+    expect(game.session.phase).toBe("intro");
     clock.advance(1);
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     expect(game.hostView()).toMatchObject({ phaseRemainingMs: 20_000, phaseDurationMs: 20_000 });
     clock.advance(20_000);
     expect(answer(game, byName(game, "B"), true)).toBe(true);
     expect(game.lastRound).toBeNull();
     clock.advance(GRACE_MS);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(game.lastRound!.arenas[0]!.duelists.map((d) => [d.nickname, d.answerDurationMs, d.outcome])).toEqual([
       ["A", null, "lose"],
       ["B", 20_000, "win"],
@@ -419,17 +419,17 @@ describe("Showdown", () => {
     expect(ladderNames(game)).toEqual(["B", "A"]);
     expect(game.hostView().phaseRemainingMs).toBe(AUTO_REVEAL_MS);
     clock.advance(AUTO_REVEAL_MS);
-    expect(game.phase).toBe("intro");
+    expect(game.session.phase).toBe("intro");
     expect(arenaNames(game)).toEqual([["B", "A"]]);
     game.session.setPacing("manual");
     answerInOrderAndReveal(game, clock, []);
     clock.advance(60_000);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     game.session.skip();
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     game.session.setPacing("auto");
     clock.advance(AUTO_REVEAL_MS);
-    expect(game.phase).toBe("intro");
+    expect(game.session.phase).toBe("intro");
     expect(game.round).toBe(3);
   });
 
@@ -444,9 +444,9 @@ describe("Showdown", () => {
     expect(lv.arena).toBe(2);
     expect(answer(game, late, true)).toBe(false);
     for (const n of ["A", "B", "C"]) answer(game, byName(game, n), true);
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     answer(game, byName(game, "D"), false);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(game.lastRound!.arenas.flatMap((a) => a.duelists.map((d) => d.nickname))).not.toContain("Late");
     expect(game.hostView().players.find((p) => p.nickname === "Late")).toMatchObject({ rank: 4, arena: 2, startArena: 2, wins: 0 });
     game.session.next();
@@ -465,9 +465,9 @@ describe("Showdown", () => {
       clock.advance(100);
       answer(game, byName(game, n), n !== "B");
     }
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     expect(game.session.kick(byName(game, "D").id)!.nickname).toBe("D");
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(game.lastRound!.arenas.map((a) => [a.draw, a.duelists.map((d) => [d.nickname, d.outcome])])).toEqual([
       [
         false,
@@ -513,14 +513,14 @@ describe("Showdown", () => {
     const seen: string[] = [];
     for (let r = 0; r < 10; r++) {
       expect(game.hostView().question).toMatchObject({ index: r, total: 10 });
-      seen.push(game.currentQuestion!.id);
+      seen.push(game.session.currentQuestion!.id);
       answerInOrderAndReveal(game, clock, [
         ["A", false],
-        ["B", game.currentQuestion!.id !== "q0"],
+        ["B", game.session.currentQuestion!.id !== "q0"],
       ]);
       game.session.next();
     }
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     const q0 = seen.filter((id) => id === "q0").length;
     const errors = game.errors();
     expect(errors.find((e) => e.text === "Question 0")).toEqual({ wrong: 2 * q0, text: "Question 0", answers: ["yes"] });
@@ -552,7 +552,7 @@ describe("Showdown", () => {
     game.session.next();
     expect(game.hostView().round).toBe(3);
     game.session.end();
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     game.session.end();
     expect(finished()).toBe(1);
@@ -690,7 +690,7 @@ describe("Showdown", () => {
     clock.advance(INTRO_MS);
     answer(game, byName(game, "B"), true);
     game.session.end();
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(game.played).toBe(1);
     expect(ladderNames(game)).toEqual(["B", "A"]);
     expect(game.hostView().awards).toEqual({

@@ -2,7 +2,7 @@ import type { AnswerValue } from "../../shared/answer-match.ts";
 import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
-import type { HostRacerState, PlayerRacerView, RacerAwardKey, RacerDriver, RacerPhase, RacerResult, RacerTurn } from "../../shared/modes/racer.ts";
+import type { HostRacerState, PlayerRacerView, RacerAwardKey, RacerDriver, RacerResult, RacerTurn } from "../../shared/modes/racer.ts";
 import { racerShared } from "../../shared/modes/racer.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import type { RacerCar, RacerConfidence } from "../../shared/racer-rules.ts";
@@ -98,27 +98,7 @@ export class RacerGame {
   }
 
   get choices(): LobbyChoices {
-    return { ...this.lobby.choices, pacing: this.pacing };
-  }
-
-  get phase(): RacerPhase {
-    return this.session.paced.phase;
-  }
-
-  get qIndex(): number {
-    return this.session.paced.qIndex;
-  }
-
-  get pacing(): Pacing {
-    return this.session.paced.pacing;
-  }
-
-  get players(): Map<string, RacerPlayer> {
-    return this.session.players;
-  }
-
-  get currentQuestion(): Question | null {
-    return this.session.paced.currentQuestion;
+    return { ...this.lobby.choices, pacing: this.session.pacing };
   }
 
   private newPlayer(base: BasePlayer): RacerPlayer {
@@ -132,23 +112,23 @@ export class RacerGame {
   }
 
   private isChoosing(playerId: string): boolean {
-    return this.phase === "confidence" && this.driver?.id === playerId;
+    return this.session.phase === "confidence" && this.driver?.id === playerId;
   }
 
   /** why: take connected players from the bag without removing absent players who may return before the next refill. */
   private pickDriver(): RacerPlayer | null {
-    const connected = (id: string) => !!this.players.get(id)?.connected;
+    const connected = (id: string) => !!this.session.players.get(id)?.connected;
     let i = this.bag.findIndex(connected);
     if (i < 0) {
-      this.bag = shuffle([...this.players.keys()], this.session.rng);
+      this.bag = shuffle([...this.session.players.keys()], this.session.rng);
       i = this.bag.findIndex(connected);
       if (i < 0) return null;
     }
-    return this.players.get(this.bag.splice(i, 1)[0]!)!;
+    return this.session.players.get(this.bag.splice(i, 1)[0]!)!;
   }
 
   setLever(playerId: string, level: RacerConfidence): boolean {
-    if (this.phase !== "confidence" || this.driver?.id !== playerId || !this.players.has(playerId)) return false;
+    if (this.session.phase !== "confidence" || this.driver?.id !== playerId || !this.session.players.has(playerId)) return false;
     if (!RACER_CONFIDENCE_LEVELS.includes(level)) return false;
     if (this.lever !== level) {
       this.lever = level;
@@ -158,7 +138,7 @@ export class RacerGame {
   }
 
   go(playerId: string): boolean {
-    if (this.phase !== "confidence" || this.driver?.id !== playerId || !this.players.has(playerId)) return false;
+    if (this.session.phase !== "confidence" || this.driver?.id !== playerId || !this.session.players.has(playerId)) return false;
     this.lockIn();
     return true;
   }
@@ -175,8 +155,8 @@ export class RacerGame {
 
   /** why: next or skip during the confidence step locks in the driver's lever; on the podium they do nothing. */
   private interceptStep(): boolean {
-    if (this.phase === "podium") return true;
-    if (this.phase !== "confidence") return false;
+    if (this.session.phase === "podium") return true;
+    if (this.session.phase !== "confidence") return false;
     this.lockIn();
     return true;
   }
@@ -194,7 +174,7 @@ export class RacerGame {
   }
 
   private beginTurn(index: number): void {
-    this.session.paced.begin(index);
+    this.session.begin(index);
     this.lever = null;
     this.confidence = null;
     const driver = this.car.crashed ? null : this.pickDriver();
@@ -204,24 +184,24 @@ export class RacerGame {
       this.session.schedule("confidence", CONFIDENCE_MS, () => this.lockIn());
       this.session.changed();
     } else {
-      this.session.paced.intro(index);
+      this.session.intro(index);
     }
   }
 
   // why: this also settles a departing driver's choice using the last position they sent.
   private lockIn(): void {
-    if (this.phase !== "confidence") return;
+    if (this.session.phase !== "confidence") return;
     this.confidence = this.lever;
-    this.session.paced.open();
+    this.session.open();
   }
 
   private settleQuestion(): void {
-    const players = [...this.players.values()];
+    const players = [...this.session.players.values()];
     let correct = 0;
     let total = 0;
     this.ejected = [];
     for (const p of players) {
-      const ans = p.answers[this.qIndex];
+      const ans = p.answers[this.session.qIndex];
       const participated = p.connected || !!ans;
       // why: a connected player who skips the question is ejected without adding a wrong answer to their record.
       const failed = participated && !ans?.correct;
@@ -237,20 +217,20 @@ export class RacerGame {
     }
     const { car, summary } = applyRacerTurn(this.car, { confidence: this.confidence, correct, total });
     this.car = car;
-    const driver = this.driver ? this.players.get(this.driver.id) : undefined;
+    const driver = this.driver ? this.session.players.get(this.driver.id) : undefined;
     if (driver) {
       driver.turnsDriven++;
       driver.mphGained += summary.gainMph;
       driver.failsAsDriver += summary.fails;
     }
-    this.lastTurn = { index: this.qIndex, driver: this.driver, ...summary };
+    this.lastTurn = { index: this.session.qIndex, driver: this.driver, ...summary };
     this.turns++;
   }
 
   private afterReveal(): void {
-    if (this.phase !== "reveal") return;
-    if (this.qIndex >= this.questions.length - 1) return this.session.end();
-    this.beginTurn(this.qIndex + 1);
+    if (this.session.phase !== "reveal") return;
+    if (this.session.qIndex >= this.questions.length - 1) return this.session.end();
+    this.beginTurn(this.session.qIndex + 1);
   }
 
   result(): RacerResult {
@@ -259,7 +239,7 @@ export class RacerGame {
 
   /** why: the class shares one result, so every player shares one place. */
   private buildPodium(): Podium<RacerPlayer, RacerPlayer, RacerAwardKey> {
-    const players = [...this.players.values()];
+    const players = [...this.session.players.values()];
     return buildPodium({
       entries: players,
       order: [],
@@ -279,16 +259,16 @@ export class RacerGame {
   }
 
   private questionView(): QuestionView | null {
-    return this.phase === "podium" ? null : this.session.paced.view();
+    return this.session.phase === "podium" ? null : this.session.questionView();
   }
 
   hostView(): HostRacerState {
     const header = this.session.hostHeader();
-    const q = this.currentQuestion;
-    const podium = this.phase === "podium";
-    const revealed = this.phase === "reveal" && !!q;
-    const answering = this.phase === "open" || this.phase === "reveal";
-    const answered = answering ? [...this.players.values()].map((p) => p.answers[this.qIndex]).filter((a): a is RacerAnswer => !!a) : [];
+    const q = this.session.currentQuestion;
+    const podium = this.session.phase === "podium";
+    const revealed = this.session.phase === "reveal" && !!q;
+    const answering = this.session.phase === "open" || this.session.phase === "reveal";
+    const answered = answering ? [...this.session.players.values()].map((p) => p.answers[this.session.qIndex]).filter((a): a is RacerAnswer => !!a) : [];
     return {
       kind: "racer",
       theme: this.theme,
@@ -299,13 +279,13 @@ export class RacerGame {
       lever: this.lever,
       confidence: this.confidence,
       answeredCount: answering ? header.answeredCount : 0,
-      playerCount: this.players.size,
-      players: [...this.players.values()].map((p) => ({
+      playerCount: this.session.players.size,
+      players: [...this.session.players.values()].map((p) => ({
         id: p.id,
         nickname: p.nickname,
         avatar: p.avatar,
         connected: p.connected,
-        answered: answering && !!p.answers[this.qIndex],
+        answered: answering && !!p.answers[this.session.qIndex],
         correct: p.correct,
         wrong: p.wrong,
         turnsDriven: p.turnsDriven,
@@ -326,12 +306,12 @@ export class RacerGame {
   }
 
   playerView(playerId: string): PlayerRacerView | null {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return null;
-    const q = this.currentQuestion;
-    const ans = this.session.paced.shownAnswer(p);
+    const q = this.session.currentQuestion;
+    const ans = this.session.shownAnswer(p);
     let result: PlayerRacerView["result"] = null;
-    if (this.phase === "podium") {
+    if (this.session.phase === "podium") {
       result = { ...this.result(), awards: this.podium.result(p.id)?.awards ?? [] };
     }
     return {
@@ -349,7 +329,7 @@ export class RacerGame {
         mphGained: p.mphGained,
         failsAsDriver: p.failsAsDriver,
       },
-      playerCount: this.players.size,
+      playerCount: this.session.players.size,
       question: this.questionView(),
       phaseRemainingMs: this.session.phaseRemainingMs(),
       phaseDurationMs: this.session.phaseDurationMs(),
@@ -359,7 +339,8 @@ export class RacerGame {
       confidence: this.confidence,
       myChoice: ans && ans.option >= 0 ? ans.option : null,
       myText: ans?.text ?? null,
-      reveal: this.phase === "reveal" && q ? { choice: ans && ans.option >= 0 ? ans.option : null, correct: q.correct, wasCorrect: !!ans?.correct } : null,
+      reveal:
+        this.session.phase === "reveal" && q ? { choice: ans && ans.option >= 0 ? ans.option : null, correct: q.correct, wasCorrect: !!ans?.correct } : null,
       car: { ...this.car },
       lastTurn: this.lastTurn,
       result,
@@ -395,7 +376,7 @@ export const racerMode: ModeEntry<"racer"> = pacedModeEntry<"racer">({
   defaultSettings: { theme: THEMED_MODES.racer.default },
   readSettings: (raw, current) => ({ theme: pickTheme(raw.theme, modeTheme("racer", current.theme), "racer") }),
   create: (lobby, ctx) => new RacerGame(lobby, ctx),
-  startLog: (game) => `${racerShared.name} started with ${game.players.size} player(s), ${game.questions.length} question(s)`,
+  startLog: (game) => `${racerShared.name} started with ${game.session.players.size} player(s), ${game.questions.length} question(s)`,
   results: buildRacerResults,
   handle(game, playerId, msg) {
     switch (msg.type) {

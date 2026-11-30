@@ -1,7 +1,7 @@
 import type { AnswerValue } from "../../shared/answer-match.ts";
 import { cleanAvatar } from "../../shared/avatars.ts";
 import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
-import type { ClassicPhase, HostClassicState, RankedEntry } from "../../shared/modes/classic.ts";
+import type { HostClassicState, RankedEntry } from "../../shared/modes/classic.ts";
 import type { PlayerView, ShuffleOptions } from "../../shared/protocol.ts";
 import type { Question, Quiz } from "../../shared/quiz-schema.ts";
 import { GameError, preparePlayOrder } from "./common.ts";
@@ -69,40 +69,16 @@ export class ClassicGame {
     });
   }
 
-  get phase(): ClassicPhase | "lobby" {
-    return this.session.paced.phase;
-  }
-
-  get qIndex(): number {
-    return this.session.paced.qIndex;
-  }
-
-  get pacing(): Pacing {
-    return this.session.paced.pacing;
-  }
-
   readonly setup: LobbyChoices;
 
   get choices(): LobbyChoices {
-    return { ...this.setup, pacing: this.pacing };
-  }
-
-  get openedAt(): number {
-    return this.session.paced.openedAt;
-  }
-
-  get players(): Map<string, Player> {
-    return this.session.players;
-  }
-
-  get currentQuestion(): Question | null {
-    return this.session.paced.currentQuestion;
+    return { ...this.setup, pacing: this.session.pacing };
   }
 
   setAvatar(playerId: string, avatar: unknown, accessory: unknown): void {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     if (!p) return;
-    if (this.phase !== "lobby") throw new GameError("The game has already started");
+    if (this.session.phase !== "lobby") throw new GameError("The game has already started");
     const choice = cleanAvatar(avatar, accessory);
     if (!choice) throw new GameError("Unknown avatar");
     p.avatar = choice;
@@ -110,12 +86,12 @@ export class ClassicGame {
   }
 
   answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {
-    const limitSec = this.currentQuestion?.timeLimitSec ?? 0;
+    const limitSec = this.session.currentQuestion?.timeLimitSec ?? 0;
     return this.session.answer(playerId, qIndex, answer, (a) => ({ ...a, points: scoreAnswer(a.correct, a.msSinceOpen, limitSec) }));
   }
 
   start(pacing?: Pacing): void {
-    if (this.phase === "lobby" && this.questions.length === 0) throw new GameError("This quiz has no questions");
+    if (this.session.phase === "lobby" && this.questions.length === 0) throw new GameError("This quiz has no questions");
     this.session.start(pacing, () => {
       this.questions = preparePlayOrder(this.source, this.session.shuffle, this.session.rng);
       this.enterIntro(0);
@@ -139,19 +115,19 @@ export class ClassicGame {
   }
 
   private onSetPacing(): void {
-    if (this.phase !== "leaderboard") return;
+    if (this.session.phase !== "leaderboard") return;
     this.session.cancelPhase();
     this.scheduleLeaderboardAuto();
   }
 
   /** why: true when Classic handled next itself (start from the lobby, leave the leaderboard). */
   private interceptNext(): boolean {
-    switch (this.phase) {
+    switch (this.session.phase) {
       case "lobby":
         this.start();
         return true;
       case "leaderboard":
-        this.enterIntro(this.qIndex + 1);
+        this.enterIntro(this.session.qIndex + 1);
         return true;
       default:
         return false;
@@ -159,12 +135,12 @@ export class ClassicGame {
   }
 
   private enterIntro(index: number): void {
-    this.session.paced.intro(index);
+    this.session.intro(index);
   }
 
   private settleQuestion(): void {
-    for (const p of this.players.values()) {
-      const ans = p.answers[this.qIndex];
+    for (const p of this.session.players.values()) {
+      const ans = p.answers[this.session.qIndex];
       p.score += ans?.points ?? 0;
       p.lastQuestionPoints = ans?.points ?? 0;
       p.streak = ans?.correct ? p.streak + 1 : 0;
@@ -172,33 +148,33 @@ export class ClassicGame {
   }
 
   private afterReveal(): void {
-    if (this.qIndex >= this.questions.length - 1) return this.session.end();
+    if (this.session.qIndex >= this.questions.length - 1) return this.session.end();
     this.session.enterPhase("leaderboard");
     this.scheduleLeaderboardAuto();
     this.session.changed();
   }
 
   private scheduleLeaderboardAuto(): void {
-    if (this.pacing === "auto" && this.phase === "leaderboard") {
+    if (this.session.pacing === "auto" && this.session.phase === "leaderboard") {
       // why: auto pacing advances the leaderboard without putting a countdown on that screen.
-      this.session.schedule("leaderboard", AUTO_LEADERBOARD_MS, () => this.enterIntro(this.qIndex + 1), { hidden: true });
+      this.session.schedule("leaderboard", AUTO_LEADERBOARD_MS, () => this.enterIntro(this.session.qIndex + 1), { hidden: true });
     }
   }
 
   ranked(): (Player & { rank: number })[] {
-    return rankBy([...this.players.values()], [most((p) => p.score)]);
+    return rankBy([...this.session.players.values()], [most((p) => p.score)]);
   }
 
   private answerAvatars(optionCount: number): HostClassicState["answerAvatars"] {
-    const picks = [...this.players.values()]
-      .map((p) => ({ p, a: p.answers[this.qIndex] }))
+    const picks = [...this.session.players.values()]
+      .map((p) => ({ p, a: p.answers[this.session.qIndex] }))
       .filter((x): x is { p: Player; a: Answer } => !!x.a)
       .sort((x, y) => x.a.msSinceOpen - y.a.msSinceOpen);
     return Array.from({ length: optionCount }, (_, i) => picks.filter((x) => x.a.option === i).map((x) => x.p.avatar));
   }
 
   private buildPodium(): Podium<Player, Player, never> {
-    const players = [...this.players.values()];
+    const players = [...this.session.players.values()];
     return buildPodium({ entries: players, order: [most((p) => p.score)], players, entryOf: (p) => p, awards: { labels: {}, values: {} } });
   }
 
@@ -207,7 +183,7 @@ export class ClassicGame {
   }
 
   leaderboard(limit = LEADERBOARD_SIZE): RankedEntry[] {
-    const ranked = this.phase === "podium" ? this.podium.places.map((p) => ({ ...p, rank: p.place })) : this.rankedNow();
+    const ranked = this.session.phase === "podium" ? this.podium.places.map((p) => ({ ...p, rank: p.place })) : this.rankedNow();
     return ranked.slice(0, limit).map((p) => ({
       id: p.id,
       nickname: p.nickname,
@@ -224,18 +200,14 @@ export class ClassicGame {
   }
 
   private questionView(): QuestionView | null {
-    return this.phase === "lobby" || this.phase === "podium" ? null : this.session.paced.view();
-  }
-
-  private get revealed(): boolean {
-    return this.session.paced.revealed;
+    return this.session.phase === "lobby" || this.session.phase === "podium" ? null : this.session.questionView();
   }
 
   hostView(): HostClassicState {
     const header = this.session.hostHeader();
     if (header.phase === "lobby") throw new GameError("The game has not started");
-    const q = this.currentQuestion;
-    const answered = [...this.players.values()].map((p) => p.answers[this.qIndex]).filter((a): a is Answer => !!a);
+    const q = this.session.currentQuestion;
+    const answered = [...this.session.players.values()].map((p) => p.answers[this.session.qIndex]).filter((a): a is Answer => !!a);
     const hostPlayer = (p: Player) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, score: p.score, connected: p.connected });
     return {
       kind: "classic",
@@ -243,13 +215,13 @@ export class ClassicGame {
       // why: restates the phase narrowed past "lobby" above, which the spread alone does not carry.
       phase: header.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
-      players: [...this.players.values()].map(hostPlayer),
+      players: [...this.session.players.values()].map(hostPlayer),
       question: this.questionView(),
-      correct: this.revealed && q ? q.correct : null,
-      answerCounts: this.revealed && q ? q.options.map((_, i) => answered.filter((a) => a.option === i).length) : null,
-      answerAvatars: this.revealed && q ? this.answerAvatars(q.options.length) : null,
+      correct: this.session.revealed && q ? q.correct : null,
+      answerCounts: this.session.revealed && q ? q.options.map((_, i) => answered.filter((a) => a.option === i).length) : null,
+      answerAvatars: this.session.revealed && q ? this.answerAvatars(q.options.length) : null,
       leaderboard: this.leaderboard(),
-      errors: this.phase === "podium" ? this.errors() : null,
+      errors: this.session.phase === "podium" ? this.errors() : null,
     };
   }
 
@@ -268,19 +240,19 @@ export class ClassicGame {
   }
 
   private rankOf(playerId: string): number {
-    if (this.phase === "podium") return this.podium.result(playerId)?.place ?? this.players.size;
+    if (this.session.phase === "podium") return this.podium.result(playerId)?.place ?? this.session.players.size;
     if (!this.batch) return this.ranked().find((r) => r.id === playerId)!.rank;
     this.batch.rankById ??= new Map(this.rankedNow().map((r) => [r.id, r.rank]));
     return this.batch.rankById.get(playerId)!;
   }
 
   playerView(playerId: string): PlayerView {
-    const p = this.players.get(playerId);
+    const p = this.session.players.get(playerId);
     const header = this.session.phoneHeader();
     if (header.phase === "lobby") throw new GameError("The game has not started");
     if (!p) return { kind: "none", game: { title: this.title, phase: header.phase } };
-    const q = this.currentQuestion;
-    const ans = this.session.paced.shownAnswer(p);
+    const q = this.session.currentQuestion;
+    const ans = this.session.shownAnswer(p);
     return {
       kind: "classic",
       ...header,
@@ -288,15 +260,15 @@ export class ClassicGame {
       phase: header.phase,
       title: this.title,
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, score: p.score, rank: this.rankOf(p.id), streak: p.streak },
-      playerCount: this.players.size,
+      playerCount: this.session.players.size,
       question: this.questionView(),
       myChoice: ans && ans.option >= 0 ? ans.option : null,
       myText: ans?.text ?? null,
       result:
-        this.revealed && q
+        this.session.revealed && q
           ? { choice: ans && ans.option >= 0 ? ans.option : null, correct: q.correct, wasCorrect: !!ans?.correct, points: ans?.points ?? 0 }
           : null,
-      podium: this.phase === "podium" ? this.leaderboard(5) : null,
+      podium: this.session.phase === "podium" ? this.leaderboard(5) : null,
     };
   }
 }

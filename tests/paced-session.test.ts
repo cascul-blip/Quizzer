@@ -27,7 +27,7 @@ function setup(onDeparted?: Departed) {
     questions: () => questions,
     source: questions,
     settle: () => events.push("settle"),
-    advance: () => session.paced.intro(session.paced.qIndex + 1),
+    advance: () => session.intro(session.qIndex + 1),
     cleanup: () => events.push("cleanup"),
     podium: { build: () => [...events], empty: () => [] },
     newJoiner: (base) => ({ ...base, answers: [] }),
@@ -45,14 +45,13 @@ function setup(onDeparted?: Departed) {
     },
   });
   const join = (name: string) => session.join(name, null);
-  const start = () => session.start(undefined, () => session.paced.intro(0));
+  const start = () => session.start(undefined, () => session.intro(0));
   const open = () => {
     start();
-    session.paced.open();
+    session.open();
   };
   const answer = (p: TestPlayer) => {
-    if (!session.paced.take(p, session.paced.qIndex, 0, (a) => a)) throw new Error("refused");
-    session.answered(p.id);
+    if (!session.answer(p.id, session.qIndex, 0, (a) => a)) throw new Error("refused");
   };
   return { clock, calls, events, seen, departures, session, join, start, open, answer };
 }
@@ -82,7 +81,7 @@ describe("Paced session", () => {
     join("Ann");
     session.end();
     const changes = calls.change;
-    expect(() => session.start(undefined, () => session.paced.intro(0))).toThrow("This game has finished");
+    expect(() => session.start(undefined, () => session.intro(0))).toThrow("This game has finished");
     expect(session.phase).toBe("podium");
     expect(calls.change).toBe(changes);
   });
@@ -227,7 +226,7 @@ describe("Paced session", () => {
   test("a departure broadcasts once even when the hook moves the game on", () => {
     const { join, open, session, calls, seen } = setup((s) => {
       s.changed();
-      s.paced.close();
+      s.skip();
       s.changed();
     });
     const ann = join("Ann");
@@ -333,7 +332,7 @@ describe("Paced session", () => {
       phases.push(session.phase);
     }
     expect(phases).toEqual(["intro", "open", "reveal", "intro"]);
-    expect(session.paced.qIndex).toBe(1);
+    expect(session.qIndex).toBe(1);
   });
 
   test("skip opens and closes the question but does not move on from the reveal", () => {
@@ -352,7 +351,7 @@ describe("Paced session", () => {
     const { join, open, session, calls, clock } = setup();
     join("Ann");
     open();
-    session.paced.close();
+    session.skip();
     calls.change = 0;
     session.setPacing("auto");
     expect(session.pacing).toBe("auto");
@@ -507,7 +506,7 @@ function hookedMode(opts: { nextHandled?: () => boolean; skipHandled?: () => boo
   });
   const ann = session.join("Ann", null);
   const bob = session.join("Bob", null);
-  session.start(undefined, () => session.paced.intro(0));
+  session.start(undefined, () => session.intro(0));
   calls.change = 0;
   const scored = (a: PacedAnswer) => ({ ...a, points: a.correct ? 10 : 0 });
   return { clock, calls, session, ann, bob, scored };
@@ -643,8 +642,8 @@ describe("Paced session hooks, answer, phases and header", () => {
   test("phase duration is the whole current countdown while its time runs down", () => {
     const { session, join, clock } = setup();
     join("Ada");
-    session.start(undefined, () => session.paced.intro(0));
-    session.paced.open();
+    session.start(undefined, () => session.intro(0));
+    session.open();
     clock.advance(5_000);
     expect([session.phaseDurationMs(), session.phaseRemainingMs()]).toEqual([20_000, 15_000]);
   });
@@ -652,14 +651,43 @@ describe("Paced session hooks, answer, phases and header", () => {
   test("reveal elapsed time counts from the reveal and is zero outside it", () => {
     const { session, join, clock } = setup();
     join("Ada");
-    session.start(undefined, () => session.paced.intro(0));
+    session.start(undefined, () => session.intro(0));
     expect(session.revealElapsedMs()).toBe(0);
-    session.paced.open();
-    session.paced.close();
+    session.open();
+    session.skip();
     expect(session.phase).toBe("reveal");
     clock.advance(1_200);
     expect(session.revealElapsedMs()).toBe(1_200);
     session.next();
     expect(session.revealElapsedMs()).toBe(0);
+  });
+});
+
+describe("Paced session question verbs", () => {
+  test("begin sets the question without its intro; intro then open shows the question", () => {
+    const { session, join } = setup();
+    join("Ada");
+    session.start(undefined, () => session.begin(1));
+    expect([session.phase, session.qIndex]).toEqual(["intro", 1]);
+    expect(session.currentQuestion?.text).toBe(sampleQuiz().questions[1]!.text);
+    session.intro(0);
+    expect(session.questionView()?.options).toEqual([]);
+    session.open();
+    expect(session.questionView()?.options).toEqual(sampleQuiz().questions[0]!.options);
+  });
+
+  test("a player's answer shows while open and after the reveal, but not before it opens", () => {
+    const { session, join, start, answer } = setup();
+    const ada = join("Ada");
+    join("Bob");
+    start();
+    expect(session.shownAnswer(ada)).toBeUndefined();
+    session.open();
+    answer(ada);
+    expect(session.shownAnswer(ada)?.option).toBe(0);
+    expect(session.revealed).toBe(false);
+    session.skip();
+    expect(session.revealed).toBe(true);
+    expect(session.shownAnswer(ada)?.option).toBe(0);
   });
 });
