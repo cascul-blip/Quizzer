@@ -131,7 +131,7 @@ export class RobotGame {
   }
 
   start(): void {
-    this.session.start(() => this.beginRound());
+    this.session.startOwnPlay(() => this.beginRound());
   }
 
   private beginRound(): void {

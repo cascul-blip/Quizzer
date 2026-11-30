@@ -211,7 +211,7 @@ describe("Streamed mode entry adopts the lobby", () => {
 
   test("ends play at the lobby's game length", () => {
     const { game, clock } = startFake({ settings: { minutes: 3 } });
-    game.session.start(() => game.session.startGameLength("playing"));
+    game.session.startOwnPlay(() => game.session.startGameLength("playing"));
     clock.advance(1000 + 3 * 60_000 - 1);
     expect(game.session.phase).toBe("playing");
     clock.advance(1);

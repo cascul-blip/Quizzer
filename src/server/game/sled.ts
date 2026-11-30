@@ -130,7 +130,7 @@ export class SledGame {
   }
 
   start(): void {
-    this.session.start(() => this.startChase());
+    this.session.startOwnPlay(() => this.startChase());
   }
 
   private lockSlot(p: SledPlayer): string {

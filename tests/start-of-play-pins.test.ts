@@ -7,7 +7,9 @@ import type { StartContext } from "../src/server/game/mode-entry.ts";
 import { robotMode } from "../src/server/game/robot.ts";
 import { siegeMode } from "../src/server/game/siege.ts";
 import { sledMode } from "../src/server/game/sled.ts";
+import { FEEDBACK_MS } from "../src/server/game/stream.ts";
 import { towerMode } from "../src/server/game/tower.ts";
+import { GIFT_CORRECT_TO_PLAY, GIFT_READY_MS, GIFT_ROUND_MS } from "../src/shared/gift-rules.ts";
 import { SIEGE_COUNTDOWN_MS } from "../src/shared/siege-rules.ts";
 import { FakeClock, lobbyFacts, startContext } from "./helpers.ts";
 
@@ -70,17 +72,23 @@ describe("Start of play pins: all four modes", () => {
 });
 
 describe("Start of play pins: Tower", () => {
-  test("monster slots are scheduled at Start of play at their fractions of the game length, before the broadcast", () => {
+  test("monster slots are scheduled at Start of play at 1/5, 2/5, 3/5 and 4/5 of the game length, before the broadcast", () => {
     const s = modes.tower();
     expect(s.game.hostView().nextMonsterRemainingMs).toBeNull();
     s.clock.advance(COUNTDOWN - 1);
     expect(s.game.hostView().nextMonsterRemainingMs).toBeNull();
     let atBroadcast: number | null | undefined;
-    s.onBroadcast(() => (atBroadcast = s.game.hostView().nextMonsterRemainingMs));
+    s.onBroadcast(() => (atBroadcast ??= s.game.hostView().nextMonsterRemainingMs));
     s.clock.advance(1);
-    expect(atBroadcast).toBe(GAME_MS / 5);
-    s.clock.advance(GAME_MS / 5);
-    expect(s.game.hostView().nextMonsterRemainingMs).toBe(GAME_MS / 5);
+    const slot = GAME_MS / 5;
+    expect(atBroadcast).toBe(slot);
+    // why: each slot that fires leaves the next one exactly a fifth of the game length away, so the slots sit at 2/5, 3/5 and 4/5 too.
+    for (let k = 1; k <= 3; k++) {
+      s.clock.advance(slot);
+      expect(s.game.hostView().nextMonsterRemainingMs).toBe(slot);
+    }
+    s.clock.advance(slot);
+    expect(s.game.hostView().nextMonsterRemainingMs).toBeNull();
   });
 
   test("with the monster turned off there are no slots", () => {
@@ -132,19 +140,25 @@ describe("Start of play pins: game length", () => {
     s.clock.advance(COUNTDOWN);
     expect(s.game.session.phase).toBe("playing");
     expect(s.game.session.phaseRemainingMs()).toBe(0);
-    s.clock.advance(60 * 60_000);
-    expect(s.game.session.phase).toBe("playing");
+    expect(s.game.hostView().phaseRemainingMs).toBe(0);
+    expect(() => s.game.session.startGameLength("playing")).toThrow("This game has no game length");
   });
 
   test("Gift Grab: when the game length runs out the game enters its finishing phase, and bonus rounds still play out", () => {
     const s = modes.gift();
     s.clock.advance(COUNTDOWN);
     const ana = [...s.game.session.players.values()][0]!;
-    ana.bonus = { start: s.clock.now(), multiplier: 1, items: [], hits: new Map(), power: null };
-    s.clock.advance(GAME_MS);
+    s.clock.advance(GAME_MS - 5 * FEEDBACK_MS);
+    for (let i = 0; i < GIFT_CORRECT_TO_PLAY; i++) {
+      const question = s.game.playerView(ana.id)!.question!;
+      expect(s.game.session.answer(ana.id, question.seq, question.text === "2 + 2?" ? 1 : 0)?.correct).toBe(true);
+      s.clock.advance(FEEDBACK_MS);
+    }
     expect(s.game.session.phase).toBe("finishing");
-    ana.bonus = null;
-    s.game.session.kick(ana.id);
+    expect(s.game.playerView(ana.id)!.bonus).not.toBeNull();
+    s.clock.advance(GIFT_READY_MS + GIFT_ROUND_MS - 1);
+    expect(s.game.session.phase).toBe("finishing");
+    s.clock.advance(1);
     expect(s.game.session.phase).toBe("podium");
   });
 });

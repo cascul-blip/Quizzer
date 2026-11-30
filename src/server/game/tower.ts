@@ -115,7 +115,7 @@ export class TowerGame {
 
   private scheduleMonster(): void {
     if (!this.monsterEnabled) return;
-    const ms = this.settings.minutes * 60_000;
+    const ms = this.session.gameLengthMs;
     MONSTER_AT.forEach((frac, i) => this.session.setSlot(monsterSlot(i), Math.round(ms * frac), () => this.announceMonster()));
   }
 

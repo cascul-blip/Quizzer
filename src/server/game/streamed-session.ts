@@ -100,7 +100,8 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
   choices!: LobbyChoices;
   private readonly gameFinish: GameFinish<Ph | SessionPhase, T>;
   private readonly gameLength: GameLengthClock<Ph | SessionPhase> | null;
-  private readonly gameLengthMs: number;
+  /** why: the lobby's game length in ms; 0 for a mode without a game-length clock. */
+  readonly gameLengthMs: number;
   private readonly countdownMs: number;
   private readonly inPlay: (phase: Ph | SessionPhase) => boolean;
   private readonly onChange: () => void;
@@ -237,12 +238,22 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.onActivity(playerId);
   }
 
-  /** why: given Start of play, the session runs it when the countdown ends; a mode whose play begins inside a later phase of its own passes its own continuation and calls Begin play itself. */
-  start(then: StartOfPlay<Ph> | (() => void)): void {
+  /** why: the session runs the mode's Start of play when the countdown ends. */
+  start(play: StartOfPlay<Ph>): void {
+    this.startCountdown(() => this.startPlay(play));
+  }
+
+  /** why: for a mode whose play begins inside a later phase of its own (Sled, Robot, Cup, Siege): the session runs only the countdown, then hands over, and the mode calls Begin play itself. */
+  startOwnPlay(afterCountdown: () => void): void {
+    this.startCountdown(afterCountdown);
+  }
+
+  private startCountdown(afterCountdown: () => void): void {
+    this.assertNotFinished();
     if (this.started) throw new GameError("The game has already started");
     if (this.players.size === 0) throw new GameError("Wait for at least one player to join");
     this.started = true;
-    this.phases.set("countdown", this.countdownMs, typeof then === "function" ? then : () => this.startPlay(then));
+    this.phases.set("countdown", this.countdownMs, afterCountdown);
     this.onChange();
   }
 
