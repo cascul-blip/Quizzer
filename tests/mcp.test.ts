@@ -121,11 +121,45 @@ describe("MCP over HTTP", () => {
   afterAll(() => srv.stop());
 
   test("Streamable HTTP endpoint works on localhost", async () => {
+    let resolveGet!: (status: number) => void;
+    const getStatus = new Promise<number>((r) => {
+      resolveGet = r;
+    });
+    const errors: Error[] = [];
     const c = new Client({ name: "http-test", version: "1" });
-    await c.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${srv.port}/mcp`)));
+    c.onerror = (err) => errors.push(err);
+    const transport = new StreamableHTTPClientTransport(new URL(`http://localhost:${srv.port}/mcp`), {
+      fetch: async (url, init) => {
+        const res = await fetch(url, init);
+        if (init?.method === "GET") resolveGet(res.status);
+        return res;
+      },
+    });
+    await c.connect(transport);
     const r = (await c.callTool({ name: "create_quiz", arguments: { title: "Via HTTP" } })) as ToolResult;
     expect(r.isError).toBeFalsy();
     expect(store.list().some((q) => q.title === "Via HTTP")).toBe(true);
+    expect(await getStatus).toBe(405);
+    expect(errors).toEqual([]);
     await c.close();
+  });
+
+  test("GET and DELETE return 405 Method Not Allowed with Allow: POST", async () => {
+    const getRes = await fetch(`http://localhost:${srv.port}/mcp`, {
+      method: "GET",
+      headers: { Accept: "text/event-stream", "MCP-Protocol-Version": "2025-03-26" },
+    });
+    expect(getRes.status).toBe(405);
+    expect(getRes.headers.get("allow")).toBe("POST");
+    expect(getRes.headers.get("content-type")).toContain("application/json");
+    expect(await getRes.json()).toEqual({
+      jsonrpc: "2.0",
+      error: { code: -32000, message: "Method not allowed." },
+      id: null,
+    });
+
+    const delRes = await fetch(`http://localhost:${srv.port}/mcp`, { method: "DELETE" });
+    expect(delRes.status).toBe(405);
+    expect(delRes.headers.get("allow")).toBe("POST");
   });
 });
