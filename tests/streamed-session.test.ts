@@ -64,7 +64,7 @@ function setup({
   const start = () =>
     session.start(() => {
       session.startGameLength("playing");
-      for (const p of session.players.values()) session.stream.open(p);
+      session.beginPlay();
     });
   return { clock, calls, session, join, start, newPlayer, departures };
 }
@@ -504,5 +504,151 @@ describe("Streamed answer", () => {
     expect(session.answer(ann.id, q.seq, 0)).toBeNull();
     expect(scored).toEqual([]);
     expect(calls).toEqual(after);
+  });
+});
+
+describe("Streamed session verbs", () => {
+  const question = (session: StreamedSession<TestPlayer, Phase>, p: TestPlayer) => session.playerQuestion(p).fragment.question;
+
+  test("Begin play deals a question to everyone who joined before it, not on joining", () => {
+    const { join, session } = setup();
+    const ann = join("Ann");
+    expect(question(session, ann)).toBeNull();
+    session.start(() => {});
+    session.enterPhase("playing");
+    expect(question(session, ann)).toBeNull();
+    session.beginPlay();
+    expect(question(session, ann)).not.toBeNull();
+  });
+
+  test("a player joining after Begin play gets a question on joining", () => {
+    const { join, start, session, clock } = setup();
+    join("Ann");
+    start();
+    clock.advance(COUNTDOWN_MS);
+    expect(question(session, join("Bob"))).not.toBeNull();
+  });
+
+  test("Begin play keeps a player's current question", () => {
+    const { join, start, session, clock } = setup();
+    const ann = join("Ann");
+    start();
+    clock.advance(COUNTDOWN_MS);
+    const first = question(session, ann);
+    session.beginPlay();
+    expect(question(session, ann)).toEqual(first);
+  });
+
+  test("schedule enters a mode phase with its time left and duration, then runs the continuation", () => {
+    const { join, session, clock } = setup();
+    join("Ann");
+    let ran = 0;
+    session.schedule("playing", 5000, () => ran++);
+    expect(session.phase).toBe("playing");
+    clock.advance(2000);
+    expect(session.phaseRemainingMs()).toBe(3000);
+    expect(session.phaseDurationMs()).toBe(5000);
+    clock.advance(3000);
+    expect(ran).toBe(1);
+  });
+
+  test("a hidden phase shows no countdown but still runs its continuation", () => {
+    const { session, clock } = setup();
+    let ran = 0;
+    session.schedule("playing", 5000, () => ran++, { hidden: true });
+    expect(session.phaseRemainingMs()).toBe(0);
+    clock.advance(5000);
+    expect(ran).toBe(1);
+  });
+
+  test("cancelPhase stops the pending continuation; enterPhase enters without a countdown", () => {
+    const { session, clock } = setup();
+    let ran = 0;
+    session.schedule("playing", 5000, () => ran++);
+    session.cancelPhase();
+    clock.advance(5000);
+    expect(ran).toBe(0);
+    session.enterPhase("playing");
+    expect(session.phase).toBe("playing");
+    expect(session.phaseRemainingMs()).toBe(0);
+  });
+
+  test("refuses to schedule or enter the countdown or the podium", () => {
+    const { session } = setup();
+    for (const phase of ["countdown", "podium"] as const) {
+      expect(() => session.schedule(phase, 1000, () => {})).toThrow();
+      expect(() => session.enterPhase(phase)).toThrow();
+    }
+    expect(session.phase).toBe("countdown");
+  });
+
+  test("a slot reports its time left, runs once and then reports none", () => {
+    const { session, clock } = setup();
+    let ran = 0;
+    session.setSlot("bonus:ann", 4000, () => ran++);
+    clock.advance(1500);
+    expect(session.slotRemainingMs("bonus:ann")).toBe(2500);
+    clock.advance(2500);
+    expect(ran).toBe(1);
+    expect(session.slotRemainingMs("bonus:ann")).toBeNull();
+  });
+
+  test("setting a slot again replaces it, and cancelSlot stops it", () => {
+    const { session, clock } = setup();
+    const runs: string[] = [];
+    session.setSlot("s", 1000, () => runs.push("old"));
+    session.setSlot("s", 3000, () => runs.push("new"));
+    expect(session.slotRemainingMs("s")).toBe(3000);
+    clock.advance(3000);
+    expect(runs).toEqual(["new"]);
+    session.setSlot("s", 1000, () => runs.push("cancelled"));
+    session.cancelSlot("s");
+    clock.advance(1000);
+    expect(runs).toEqual(["new"]);
+    expect(session.slotRemainingMs("s")).toBeNull();
+  });
+
+  test("refuses phases and slots once the game has finished", () => {
+    const { join, session } = setup();
+    join("Ann");
+    session.end();
+    expect(() => session.schedule("playing", 1000, () => {})).toThrow("This game has finished");
+    expect(() => session.enterPhase("playing")).toThrow("This game has finished");
+    expect(() => session.setSlot("s", 1000, () => {})).toThrow("This game has finished");
+    expect(session.phase).toBe("podium");
+  });
+
+  test("dispose cancels every slot", () => {
+    const { session, clock } = setup();
+    let ran = 0;
+    session.setSlot("a", 1000, () => ran++);
+    session.setSlot("b", 2000, () => ran++);
+    session.dispose();
+    clock.advance(2000);
+    expect(ran).toBe(0);
+  });
+
+  test("the player view gives the question, then feedback and the After-answer wait once answered", () => {
+    const { join, start, session, clock } = setup();
+    const ann = join("Ann");
+    start();
+    clock.advance(COUNTDOWN_MS);
+    const before = session.playerQuestion(ann);
+    expect(before.fragment.question).not.toBeNull();
+    expect(before.fragment.feedback).toBeNull();
+    expect(before.wait).toEqual({ activityKey: 0, remainingMs: 0 });
+    const q = before.fragment.question!;
+    session.answer(ann.id, q.seq, 0);
+    const after = session.playerQuestion(ann);
+    expect(after.fragment.feedback).not.toBeNull();
+    expect(after.wait.activityKey).toBeGreaterThan(0);
+    expect(after.wait.remainingMs).toBeGreaterThan(0);
+    expect(session.feedbackEndsAt(ann)).toBe(clock.now() + after.wait.remainingMs);
+    const endsAt = session.feedbackEndsAt(ann);
+    session.resume(ann);
+    expect(session.feedbackEndsAt(ann)).toBe(endsAt);
+    clock.advance(after.wait.remainingMs);
+    session.resume(ann);
+    expect(session.feedbackEndsAt(ann)).toBe(clock.now());
   });
 });
