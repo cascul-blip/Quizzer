@@ -59,7 +59,7 @@ function answer(game: RobotGame, clock: FakeClock, p: RobotPlayer, right: boolea
 }
 
 function toMove(game: RobotGame, clock: FakeClock) {
-  clock.advance(game.session.phases.endsAt - clock.now());
+  clock.advance(game.hostView().phaseRemainingMs);
   expect(game.session.phase).toBe("move");
 }
 
@@ -121,11 +121,11 @@ describe("Robot Attack", () => {
   test("quiz time starts at 30 s and shrinks by 2 s a round down to 7 s", () => {
     expect([1, 2, 3, 12, 13, 30].map(robotQuizMs)).toEqual([30_000, 28_000, 26_000, 8000, 7000, 7000]);
     const { game, clock } = setup(["A", "B"]);
-    expect(game.session.phases.durationMs).toBe(30_000);
+    expect(game.hostView().phaseDurationMs).toBe(30_000);
     playRoundHitting(game, clock, []);
     expect(game.round).toBe(2);
     expect(game.session.phase).toBe("quiz");
-    expect(game.session.phases.durationMs).toBe(28_000);
+    expect(game.hostView().phaseDurationMs).toBe(28_000);
   });
 
   test("red Xs appear 5 s before the quiz ends: 3/4 of the board plus every occupied tile", () => {
@@ -177,7 +177,7 @@ describe("Robot Attack", () => {
     const a = byName(game, "A");
     answer(game, clock, a, true);
     answer(game, clock, a, false);
-    clock.advance(game.session.phases.endsAt - clock.now() - 1);
+    clock.advance(game.hostView().phaseRemainingMs - 1);
     const question = game.playerView(a.id)!.question!;
     expect(game.session.answer(a.id, question.seq, 1)).not.toBeNull();
     expect(game.playerView(a.id)!.feedback).toMatchObject({ remainingMs: 4000, penaltyDurationMs: 3000 });

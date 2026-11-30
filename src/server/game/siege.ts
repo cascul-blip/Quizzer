@@ -209,8 +209,8 @@ export class SiegeGame {
 
   private beginOpening(): void {
     this.wave = 1;
-    for (const p of this.session.players.values()) this.session.stream.open(p);
-    this.session.phases.set("build", SIEGE_OPENING_MS, () => this.beginWave(1));
+    this.session.beginPlay();
+    this.session.schedule("build", SIEGE_OPENING_MS, () => this.beginWave(1));
     this.scheduleTick();
     this.session.changed();
   }
@@ -241,7 +241,7 @@ export class SiegeGame {
     );
     this.battlefield.beginWave({ wave, budget, toughness, giantPace: siegeGiantPace(boost) });
     this.waveLog.push({ wave, scale: this.scale, defense, boost, budget, toughness, sent: 0, correct: 0, answered: 0, heartsLost: 0 });
-    this.session.phases.enter("wave");
+    this.session.enterPhase("wave");
     this.session.changed();
   }
 
@@ -250,7 +250,7 @@ export class SiegeGame {
   }
 
   private scheduleTick(): void {
-    this.session.phases.after("tick", SIEGE_TICK_MS, () => this.tick());
+    this.session.setSlot("tick", SIEGE_TICK_MS, () => this.tick());
   }
 
   private tick(): void {
@@ -277,7 +277,7 @@ export class SiegeGame {
     this.battlefield.endWave();
     const next = this.wave + 1;
     this.wave = next;
-    this.session.phases.set("build", SIEGE_BREAK_MS, () => this.beginWave(next));
+    this.session.schedule("build", SIEGE_BREAK_MS, () => this.beginWave(next));
     this.scheduleTick();
     this.session.changed();
   }
@@ -337,7 +337,7 @@ export class SiegeGame {
     this.closePeriod();
     this.outcome = "stands";
     this.stopBattle();
-    this.session.phases.set("stands", SIEGE_ENDING_MS, () => this.session.end());
+    this.session.schedule("stands", SIEGE_ENDING_MS, () => this.session.end());
     this.session.changed();
   }
 
@@ -345,7 +345,7 @@ export class SiegeGame {
     this.closePeriod();
     this.outcome = "fallen";
     this.stopBattle();
-    this.session.phases.set("fallen", SIEGE_ENDING_MS, () => this.session.end());
+    this.session.schedule("fallen", SIEGE_ENDING_MS, () => this.session.end());
     this.session.changed();
   }
 
@@ -359,7 +359,7 @@ export class SiegeGame {
   }
 
   private stopBattle(): void {
-    this.session.phases.cancel("tick");
+    this.session.cancelSlot("tick");
     this.battlefield.stop();
     for (const p of this.session.players.values()) p.mapOpen = false;
   }
@@ -447,7 +447,7 @@ export class SiegeGame {
       gold: players.reduce((sum, p) => sum + p.gold, 0),
       hearts: this.hearts,
       maxHearts: SIEGE_HEARTS,
-      phaseDurationMs: this.session.phases.durationMs,
+      phaseDurationMs: this.session.phaseDurationMs(),
       ...this.battlefield.hostBoard(this.playing, ending),
       events: this.events,
       players: players.map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, connected: p.connected })),
@@ -483,14 +483,14 @@ export class SiegeGame {
       phaseRemainingMs,
       title: this.title,
       theme: modeTheme("siege", this.settings.theme),
-      phaseDurationMs: this.session.phases.durationMs,
+      phaseDurationMs: this.session.phaseDurationMs(),
       wave: this.wave,
       waves: this.settings.waves,
       hearts: this.hearts,
       gold: p.gold,
       danger: this.playing ? this.battlefield.danger : [],
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, goldEarned: p.goldEarned },
-      ...this.session.stream.fragment(p),
+      ...this.session.playerQuestion(p).fragment,
       lastPlaced: p.lastPlaced,
       alert: this.playing ? this.battlefield.alert : null,
       map: p.mapOpen && this.playing ? this.battlefield.mapView() : null,
