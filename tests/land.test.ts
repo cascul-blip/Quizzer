@@ -170,6 +170,51 @@ describe("rounds of questions", () => {
   });
 });
 
+describe("when play begins", () => {
+  test("the countdown shows its time left and deals no questions; play begins at its end with the game length as time left", () => {
+    const { game, clock } = setup(["A", "B"], { minutes: 5 });
+    game.start();
+    const a = byName(game, "A");
+    expect(game.playerView(a.id)!).toMatchObject({ phase: "countdown", remainingMs: COUNTDOWN_MS, question: null });
+    expect(game.hostView()).toMatchObject({ phase: "countdown", remainingMs: COUNTDOWN_MS });
+    clock.advance(COUNTDOWN_MS - 1);
+    expect(game.playerView(a.id)!).toMatchObject({ phase: "countdown", remainingMs: 1, question: null });
+    clock.advance(1);
+    expect(game.playerView(a.id)!).toMatchObject({ phase: "playing", remainingMs: 5 * 60_000, state: "question" });
+    expect(game.playerView(a.id)!.question).not.toBeNull();
+    expect(game.hostView()).toMatchObject({ phase: "playing", remainingMs: 5 * 60_000 });
+  });
+
+  test("play beginning broadcasts a change", () => {
+    const clock = new FakeClock();
+    let changes = 0;
+    const lobby = new Lobby(quiz());
+    lobby.setMode("land");
+    lobby.join("A");
+    const game = landMode.start(lobby.handoffFacts("land"), startContext({ clock, onChange: () => changes++ })).game;
+    game.start();
+    const before = changes;
+    clock.advance(COUNTDOWN_MS);
+    expect(changes).toBeGreaterThan(before);
+  });
+
+  test("a player who joins during the countdown gets their first question when play begins, not on joining", () => {
+    const { game, clock } = setup(["A", "B"]);
+    game.start();
+    const z = game.session.join("Z");
+    expect(game.playerView(z.id)!.question).toBeNull();
+    clock.advance(COUNTDOWN_MS);
+    expect(game.playerView(z.id)!.question).not.toBeNull();
+  });
+
+  test("a player who joins after play begins gets a question on joining", () => {
+    const { game } = play(["A", "B"]);
+    const z = game.session.join("Z");
+    expect(game.playerView(z.id)!).toMatchObject({ state: "question", answered: 0 });
+    expect(game.playerView(z.id)!.question).not.toBeNull();
+  });
+});
+
 describe("placing tiles", () => {
   test("a tile costs one claim; the player returns to questions when they run out", () => {
     const { game, clock } = play(["A", "B"]);

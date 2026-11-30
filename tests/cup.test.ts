@@ -439,3 +439,75 @@ describe("Cup of Death", () => {
     expect(game.drinkers).not.toContain(later.id);
   });
 });
+
+function unstarted(names: string[]) {
+  const clock = new FakeClock();
+  const lobby = new Lobby(quiz());
+  lobby.setMode("cup");
+  for (const n of names) lobby.join(n);
+  const game = cupMode.start(lobby.handoffFacts("cup"), startContext({ clock, rng: seeded() })).game;
+  return { clock, game };
+}
+
+describe("Cup of Death: when play begins", () => {
+  test("play begins at the end of the countdown with a roll; questions are dealt only when the quiz opens", () => {
+    const { game, clock } = unstarted(["A"]);
+    const a = byName(game, "A");
+    game.start();
+    expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", phaseRemainingMs: COUNTDOWN_MS, round: 0, question: null });
+    clock.advance(COUNTDOWN_MS - 1);
+    expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", round: 0, question: null });
+    clock.advance(1);
+    expect(game.playerView(a.id)).toMatchObject({ phase: "roll", phaseRemainingMs: CUP_ROLL_MS, round: 1, question: null });
+    expect(game.playerView(a.id)!.me.target).toBeGreaterThanOrEqual(1);
+    clock.advance(CUP_ROLL_MS - 1);
+    expect(game.playerView(a.id)!.question).toBeNull();
+    clock.advance(1);
+    expect(game.playerView(a.id)!.phase).toBe("quiz");
+    expect(game.playerView(a.id)!.question).not.toBeNull();
+  });
+
+  test("the phase duration shown on both screens follows each phase", () => {
+    const { rng, values } = scriptedThenSeededRng([]);
+    const { game, clock } = setup(["A", "B"], rng);
+    const a = byName(game, "A");
+    const b = byName(game, "B");
+    const shown = () => [game.hostView().phaseDurationMs, game.playerView(a.id)!.phaseDurationMs];
+    expect(shown()).toEqual([CUP_ROLL_MS, CUP_ROLL_MS]);
+    clock.advance(CUP_ROLL_MS);
+    expect(shown()).toEqual([cupQuizMs(1), cupQuizMs(1)]);
+    expect(game.playerView(a.id)!.phaseRemainingMs).toBe(cupQuizMs(1));
+    makeSafe(game, clock, a);
+    clock.advance(game.playerView(a.id)!.phaseRemainingMs);
+    expect(game.playerView(a.id)!.phase).toBe("drink");
+    expect(shown()).toEqual([CUP_DRINK_MS, CUP_DRINK_MS]);
+    values.push(0.9, 0.0);
+    expect(game.pick(b.id, 0)).toBe(true);
+    expect(game.playerView(a.id)!.phase).toBe("reveal");
+    expect(shown()).toEqual([CUP_SIP_MS + CUP_VERDICT_MS, CUP_SIP_MS + CUP_VERDICT_MS]);
+    clock.advance(CUP_SIP_MS + CUP_VERDICT_MS);
+    expect(game.playerView(a.id)).toMatchObject({ phase: "roll", round: 2, phaseDurationMs: CUP_ROLL_MS });
+    clock.advance(CUP_ROLL_MS);
+    expect(shown()).toEqual([cupQuizMs(2), cupQuizMs(2)]);
+    makeSafe(game, clock, a);
+    makeSafe(game, clock, b);
+    expect(game.playerView(a.id)!.phase).toBe("reveal");
+    expect(shown()).toEqual([CUP_ALL_SAFE_MS, CUP_ALL_SAFE_MS]);
+  });
+
+  test("a player who joins before the quiz opens gets a first question when it opens; one who joins during the quiz gets one on joining", () => {
+    const { game, clock } = unstarted(["A"]);
+    game.start();
+    const duringCountdown = game.session.join("Countdown");
+    expect(game.playerView(duringCountdown.id)!.question).toBeNull();
+    clock.advance(COUNTDOWN_MS);
+    const duringRoll = game.session.join("Roll");
+    expect(game.playerView(duringCountdown.id)!.question).toBeNull();
+    expect(game.playerView(duringRoll.id)!.question).toBeNull();
+    clock.advance(CUP_ROLL_MS);
+    expect(game.playerView(duringCountdown.id)!.question).not.toBeNull();
+    expect(game.playerView(duringRoll.id)!.question).not.toBeNull();
+    const duringQuiz = game.session.join("Quiz");
+    expect(game.playerView(duringQuiz.id)!.question).not.toBeNull();
+  });
+});

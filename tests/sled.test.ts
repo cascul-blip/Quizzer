@@ -355,3 +355,80 @@ test("awards and results sheet", () => {
     "Level reached": 1,
   });
 });
+
+describe("Streamed pins (#498)", () => {
+  function unstarted(names: string[]) {
+    const clock = new FakeClock();
+    let changes = 0;
+    const lobby = new Lobby(sampleQuiz());
+    lobby.setMode("sled");
+    for (const n of names) lobby.join(n);
+    const game = sledMode.start(lobby.handoffFacts("sled"), startContext({ clock, onChange: () => changes++ })).game;
+    return { clock, game, changes: () => changes };
+  }
+
+  test("play begins when the countdown ends: the chase deals questions and shows no time left", () => {
+    const { game, clock, changes } = unstarted(["A"]);
+    const a = byName(game, "A");
+    game.start();
+    expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", phaseRemainingMs: COUNTDOWN_MS, question: null, feedback: null });
+    clock.advance(COUNTDOWN_MS - 1);
+    expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", phaseRemainingMs: 1, question: null });
+    const before = changes();
+    clock.advance(1);
+    expect(changes()).toBeGreaterThan(before);
+    const v = game.playerView(a.id)!;
+    expect(v).toMatchObject({ phase: "chase", phaseRemainingMs: 0, feedback: null });
+    expect(v.question!.seq).toBe(1);
+    expect(game.hostView()).toMatchObject({ phase: "chase", phaseRemainingMs: 0 });
+  });
+
+  test("a player who joins during the countdown gets their first question when play begins; a later joiner on joining", () => {
+    const { game, clock } = unstarted(["A"]);
+    game.start();
+    const early = game.session.join("Early");
+    expect(game.playerView(early.id)!.question).toBeNull();
+    clock.advance(COUNTDOWN_MS);
+    expect(game.playerView(early.id)!.question!.seq).toBe(1);
+    const late = game.session.join("Late");
+    expect(game.playerView(late.id)!.question!.seq).toBe(1);
+  });
+
+  test("the escaped and trail countdowns show their time left", () => {
+    const { game, clock } = setup(["A"]);
+    const a = byName(game, "A");
+    for (let i = 0; i < game.required; i++) boostOnce(game, clock, a);
+    expect(game.playerView(a.id)).toMatchObject({ phase: "escaped", phaseRemainingMs: ESCAPED_MS, question: null });
+    clock.advance(1000);
+    expect(game.hostView()).toMatchObject({ phase: "escaped", phaseRemainingMs: ESCAPED_MS - 1000 });
+    clock.advance(ESCAPED_MS - 1000);
+    expect(game.playerView(a.id)).toMatchObject({ phase: "trail", phaseRemainingMs: 100_000, question: null });
+    clock.advance(2000);
+    expect(game.hostView().phaseRemainingMs).toBe(98_000);
+  });
+
+  test("the caught countdown shows its time left before the podium", () => {
+    const { game, clock } = setup(["A"]);
+    const a = byName(game, "A");
+    clock.advance(GAP_START * 1000);
+    expect(game.playerView(a.id)).toMatchObject({ phase: "caught", phaseRemainingMs: CAUGHT_MS, question: null });
+    clock.advance(CAUGHT_MS - 1);
+    expect(game.hostView()).toMatchObject({ phase: "caught", phaseRemainingMs: 1 });
+    clock.advance(1);
+    expect(game.hostView().phase).toBe("podium");
+  });
+
+  test("a wrong trail tap's lock counts down in the seeker's view", () => {
+    const { game, clock } = toTrail(["Solo"]);
+    const me = byName(game, "Solo");
+    const v = game.playerView(me.id)!.trail!;
+    if (v.role !== "seeker") throw new Error("expected seeker");
+    const wrong = v.grid.find((g) => g !== v.hint)!;
+    expect(game.tap(me.id, wrong)).toBe(false);
+    expect(game.playerView(me.id)!.trail).toMatchObject({ lockRemainingMs: TRAIL_WRONG_LOCK_MS });
+    clock.advance(400);
+    expect(game.playerView(me.id)!.trail).toMatchObject({ lockRemainingMs: TRAIL_WRONG_LOCK_MS - 400 });
+    clock.advance(TRAIL_WRONG_LOCK_MS);
+    expect(game.playerView(me.id)!.trail).toMatchObject({ lockRemainingMs: 0 });
+  });
+});
