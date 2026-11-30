@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { pacedControls } from "../src/server/game/mode-entry.ts";
 import type { PacedAnswer } from "../src/server/game/paced-round.ts";
 import { PacedSession } from "../src/server/game/paced-session.ts";
 import { emptyPodium } from "../src/server/game/podium.ts";
@@ -31,6 +30,7 @@ function setup(onDeparted?: Departed) {
     advance: () => session.paced.intro(session.paced.qIndex + 1),
     cleanup: () => events.push("cleanup"),
     podium: { build: () => [...events], empty: () => [] },
+    newJoiner: (base) => ({ ...base, answers: [] }),
     onDeparted: (player, reason) => {
       departures.push(`${player.nickname} ${reason}`);
       onDeparted?.(session, player, reason);
@@ -58,12 +58,6 @@ function setup(onDeparted?: Departed) {
 }
 
 describe("Paced session", () => {
-  test("a session built without a newJoiner refuses join", () => {
-    const { session } = setup();
-    expect(() => session.join("Ann", null)).toThrow("This Paced session was built without a newJoiner");
-    expect(session.players.size).toBe(0);
-  });
-
   test("refuses a second start", () => {
     const { join, start } = setup();
     join("Ann");
@@ -340,28 +334,6 @@ describe("Paced session", () => {
     expect(session.phase).toBe("reveal");
     session.skip();
     expect(session.phase).toBe("reveal");
-  });
-
-  test("pacedControls sends lifecycle commands to the session and pacing commands to the mode", () => {
-    const { join, session } = setup();
-    const ann = join("Ann");
-    const calls: string[] = [];
-    const controls = pacedControls(session, {
-      pacing: "auto",
-      setPacing: (pacing) => calls.push(`setPacing ${pacing}`),
-      next: () => calls.push("next"),
-      skip: () => calls.push("skip"),
-    });
-    controls.setPacing("manual");
-    controls.next();
-    controls.skip();
-    expect(calls).toEqual(["setPacing manual", "next", "skip"]);
-    expect(controls.pacing).toBe("auto");
-    expect(controls.byToken(ann.token)).toBe(ann);
-    expect(controls.kick(ann.id)).toBe(ann);
-    expect(session.players.size).toBe(0);
-    controls.end();
-    expect(session.phase).toBe("podium");
   });
 
   test("set pacing applies at once and broadcasts once", () => {

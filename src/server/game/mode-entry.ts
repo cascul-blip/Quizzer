@@ -98,7 +98,7 @@ type SessionOf<M extends GameMode> = (
 ) => [PacedFlag<M>] extends [true] ? PacedControls : [PacedFlag<M>] extends [false] ? SessionLifecycle : PacedControls | SessionLifecycle;
 
 /** why: for paced modes whose pacing commands do more than the session's. */
-export function pacedControls(session: SessionLifecycle, commands: Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">): PacedControls {
+function pacedControls(session: SessionLifecycle, commands: Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">): PacedControls {
   return {
     byToken: (token) => session.byToken(token),
     kick: (playerId) => session.kick(playerId),
@@ -130,7 +130,7 @@ interface ServerModeEntry<M extends GameMode> {
   start(lobby: LobbyFacts<M>, ctx: StartContext): { game: ModeGame[M]; log: string | null };
   session: SessionOf<M>;
   teams(settings: ModeSettingsMap[M]): number | null;
-  /** why: the hub joins a player through the entry (ADR-0002); a Streamed mode joins through its session, a Paced mode through its game. */
+  /** why: the hub joins a player through the entry (ADR-0002); each mode joins through its session. */
   join(game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null): BasePlayer;
   viewBatch?(game: ModeGame[M], send: () => void): void;
   results(game: ModeGame[M]): ResultsSheet;
@@ -142,10 +142,6 @@ interface ServerModeEntry<M extends GameMode> {
 /** why: a message that still gets here past the compiler's check is a server bug. */
 export function unhandled(msg: never): never {
   throw new Error(`No handler for phone message ${(msg as { type: string }).type}`);
-}
-
-export function handoffOptions({ clock, rng, onChange, onActivity, onFinish }: StartContext) {
-  return { clock, rng, onChange, onActivity, onFinish };
 }
 
 export function pickTheme(value: unknown, current: SeasonTheme, mode: string): SeasonTheme {
