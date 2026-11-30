@@ -154,6 +154,35 @@ export function pickTheme(value: unknown, current: SeasonTheme, mode: string): S
   return value;
 }
 
+type PacedGame = { session: PacedControls & { join(nickname: unknown, avatar?: AvatarChoice | null): BasePlayer } };
+
+type ModesWithPacedSession = { [K in GameMode]: ModeGame[K] extends PacedGame ? K : never }[GameMode];
+
+type PacedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "start" | "session" | "teams" | "join"> & {
+  create(lobby: LobbyFacts<M>, ctx: StartContext): ModeGame[M];
+  startLog(game: ModeGame[M]): string;
+  /** why: for modes whose pacing commands do more than the session's (Classic, Racer). */
+  pacingCommands?(game: ModeGame[M]): Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">;
+};
+
+/** why: the counterpart of streamedModeEntry: a Paced mode's entry reaches its game's Paced session for the lifecycle, joining and pacing. */
+export function pacedModeEntry<M extends ModesWithPacedSession>(entry: PacedModeEntryInput<M>): ModeEntry<M> {
+  const { create, startLog, pacingCommands, ...rest } = entry;
+  // checked: ModesWithPacedSession admits only modes whose game is a PacedGame.
+  const sessionOf = (game: ModeGame[M]) => (game as PacedGame).session;
+  return {
+    ...rest,
+    session: (game: ModeGame[M]) => (pacingCommands ? pacedControls(sessionOf(game), pacingCommands(game)) : sessionOf(game)),
+    teams: () => null,
+    join: (game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null) => sessionOf(game).join(nickname, avatar),
+    start(lobby: LobbyFacts<M>, ctx: StartContext) {
+      const game = create(lobby, ctx);
+      return { game, log: startLog(game) };
+    },
+    // checked: the spread entry is ModeEntry<M> but for start, session, teams and join, filled in above; via unknown since ModeEntry<M> over a generic M intersects every mode's facts into never.
+  } as unknown as ModeEntry<M>;
+}
+
 type StreamedGame = {
   session: { answer(playerId: string, seq: number, value: AnswerValue): object | null; join(nickname: unknown, avatar?: AvatarChoice | null): BasePlayer };
 };

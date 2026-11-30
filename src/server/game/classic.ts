@@ -149,8 +149,7 @@ export class ClassicGame {
 
   start(pacing?: Pacing): void {
     if (this.phase === "lobby" && this.questions.length === 0) throw new GameError("This quiz has no questions");
-    this.session.start(() => {
-      if (pacing) this.session.paced.pacing = pacing;
+    this.session.start(pacing, () => {
       this.questions = preparePlayOrder(this.source, this.shuffle, this.session.rng);
       this.enterIntro(0);
     });

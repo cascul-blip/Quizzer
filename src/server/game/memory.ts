@@ -1,5 +1,4 @@
 import type { AnswerValue } from "../../shared/answer-match.ts";
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { Pacing, QuestionError } from "../../shared/mode-views.ts";
 import type { HostMemoryState, MemoryAwardKey, MemoryBoardSize, MemoryCardView, MemoryPlayer, PlayerMemoryView } from "../../shared/modes/memory.ts";
 import {
@@ -11,13 +10,13 @@ import {
   memoryShared,
 } from "../../shared/modes/memory.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
-import type { Clock } from "./common.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
+import type { HubStart } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most, rankBy } from "./standings.ts";
 
@@ -30,14 +29,6 @@ interface MemoryParticipant extends BasePlayer {
   correctMs: number;
   revealStarts: number;
   misses: number;
-}
-
-interface MemoryOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: MemoryGame) => void;
 }
 
 interface Turn {
@@ -79,26 +70,22 @@ export class MemoryGame {
 
   constructor(
     private readonly lobby: LobbyFacts<"memory">,
-    options: MemoryOptions = {},
+    ctx: HubStart<MemoryGame>,
   ) {
     if (lobby.quiz.questions.length === 0) throw new GameError("This quiz has no questions");
-    this.session = new PacedSession<MemoryParticipant, "turn" | "feedback", MemoryPodium, MemoryGame>({
-      game: this,
-      clock: options.clock,
-      rng: options.rng,
+    this.session = PacedSession.fromLobby<MemoryParticipant, "turn" | "feedback", MemoryParticipant, MemoryAwardKey, MemoryGame>(lobby, ctx, this, {
       initial: "intro",
-      pacing: lobby.pacing,
       questions: () => this.questions,
-      source: lobby.quiz.questions,
       settle: () => {},
       advance: () => this.afterQuestion(),
       cleanup: () => {
         this.turn = null;
         this.feedback = null;
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(memoryShared.awards) },
+      podium: { build: () => this.buildPodium() },
+      awards: memoryShared.awards,
+      newJoiner: newPlayer,
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: options.onChange, onActivity: options.onActivity, onFinish: options.onFinish },
     });
     this.boardSize = lobby.settings.boardSize;
     const pairCount = this.boardSize ** 2 / 2;
@@ -108,7 +95,6 @@ export class MemoryGame {
       chosenFaces.flatMap((face) => [face, face]),
       this.session.rng,
     );
-    this.session.adoptPlayers(lobby.players, newPlayer);
   }
 
   get quizId(): string {
@@ -132,16 +118,9 @@ export class MemoryGame {
   }
 
   start(pacing?: Pacing): void {
-    this.session.start(() => {
-      if (pacing) this.session.paced.pacing = pacing;
+    this.session.start(pacing, () => {
       this.beginQuestion();
     });
-  }
-
-  join(nickname: unknown, avatar?: AvatarChoice | null): MemoryParticipant {
-    const player = this.session.addPlayer(nickname, avatar, newPlayer);
-    this.session.changed();
-    return player;
   }
 
   /** why: a kicked turn player passes the turn at once; an away one keeps it until the turn timer runs out. */
@@ -191,7 +170,7 @@ export class MemoryGame {
   private beginQuestion(): void {
     const index = this.session.paced.qIndex + 1;
     if (index === this.questions.length) {
-      for (const question of preparePlayOrder(this.lobby.quiz.questions, this.lobby.shuffle, this.session.rng)) this.questions.push(question);
+      for (const question of preparePlayOrder(this.lobby.quiz.questions, this.session.shuffle, this.session.rng)) this.questions.push(question);
     }
     this.session.paced.intro(index);
   }

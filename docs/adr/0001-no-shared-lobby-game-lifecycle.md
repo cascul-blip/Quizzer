@@ -23,3 +23,5 @@ Modes apply their own scoring and other answer effects before the Paced session 
 Game finish marks the game finished before calling the mode's cleanup. If cleanup or Podium construction fails, it still enters the podium and publishes the final view. Game finish substitutes an empty Podium after a build failure so the view and results code still have a Podium to read.
 
 Note (session accessor, issue #444): each game's session is now a public field the mode entry hands to the hub through `session(game)`, and the sessions own kick, setConnected, byToken, end and dispose, with optional `onDeparted`, `onEnd` and `onDispose` hooks for the mode's own work. join, answer and the pacing steps stay in the modes and the Lobby keeps its own lifecycle, so this decision stands.
+
+Note (Paced session joining, issue #480): the Paced session now adopts the lobby and owns `join`, like the Streamed session. It took joining without an `onJoined` hook: the mode's `newJoiner` state builder runs before the player is in the Roster and does the mode's join work (Showdown's ladder, Racer's bag), and the session broadcasts once. The Lobby keeps its own lifecycle, so this decision stands.

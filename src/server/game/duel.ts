@@ -211,8 +211,7 @@ export class DuelGame {
   }
 
   start(pacing?: Pacing): void {
-    this.session.start(() => {
-      if (pacing) this.session.paced.pacing = pacing;
+    this.session.start(pacing, () => {
       this.ladder = shuffle([...this.players.keys()], this.session.rng);
       this.beginRound(0);
     });

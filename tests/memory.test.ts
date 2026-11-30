@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
-import { MemoryGame } from "../src/server/game/memory.ts";
+import type { MemoryGame } from "../src/server/game/memory.ts";
 import { memoryMode } from "../src/server/game/memory-entry.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub } from "../src/server/ws.ts";
@@ -8,7 +8,7 @@ import type { Pacing } from "../src/shared/mode-views.ts";
 import type { MemoryBoardSize, MemoryCardView } from "../src/shared/modes/memory.ts";
 import { decodeFastestAnswers, encodeFastestAnswers, MEMORY_TURN_MS } from "../src/shared/modes/memory.ts";
 import type { ShuffleOptions } from "../src/shared/protocol.ts";
-import { FakeClock, sampleQuiz, tempDir } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext, tempDir } from "./helpers.ts";
 import { fakeHub, HubSocket } from "./hub-harness.ts";
 
 let data: ReturnType<typeof tempDir>;
@@ -116,12 +116,15 @@ describe("Memory Game", () => {
     lobby.join("Ivy");
     const seen: { phase: string; reveal: unknown }[] = [];
     let finished = 0;
-    const game = new MemoryGame(lobby.handoffFacts("memory"), {
-      clock,
-      rng: () => 0.5,
-      onChange: () => seen.push({ phase: game.phase, reveal: game.playerView(holly.id)?.reveal ?? null }),
-      onFinish: () => finished++,
-    });
+    const game: MemoryGame = memoryMode.start(
+      lobby.handoffFacts("memory"),
+      startContext({
+        clock,
+        rng: () => 0.5,
+        onChange: () => seen.push({ phase: game.phase, reveal: game.playerView(holly.id)?.reveal ?? null }),
+        onFinish: () => finished++,
+      }),
+    ).game;
     game.start("manual");
     game.session.skip();
     expect(game.phase).toBe("open");

@@ -203,8 +203,7 @@ export class RacerGame {
   }
 
   start(pacing?: Pacing): void {
-    this.session.start(() => {
-      if (pacing) this.session.paced.pacing = pacing;
+    this.session.start(pacing, () => {
       this.beginTurn(0);
     });
   }
