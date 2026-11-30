@@ -57,7 +57,9 @@ const OTHER_TIME_KEY = { remainingMs: "phaseRemainingMs", phaseRemainingMs: "rem
 function force(phase: string, ms: number) {
   const session = h.running().session;
   if (!("phases" in session)) throw new Error("expected a Streamed session");
-  session.phases.set(phase as never, ms, () => {});
+  // why: each mode's phase union differs; a method-shorthand type accepts any of their timers and takes the pinned phase name.
+  const timer: { set(phase: string, ms: number, onEnd: () => void): void } = session.phases;
+  timer.set(phase, ms, () => {});
 }
 
 function lateJoin(nickname: string): ServerMsg[] {
