@@ -95,8 +95,8 @@ describe("pin in a game", () => {
 
   test("players see the spots but not the answer; the spot index is the answer", () => {
     const { clock, game } = setup();
-    const a = game.join("A");
-    const b = game.join("B");
+    const a = game.session.join("A");
+    const b = game.session.join("B");
     game.start();
     expect(game.playerView(a.id)).toMatchObject({ question: { options: [] } });
     expect((game.playerView(a.id) as { question: { spots?: unknown } }).question.spots).toBeUndefined();

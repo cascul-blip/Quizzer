@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ACCESSORY_ART, AVATAR_ART } from "../src/client/shared/avatar-art.tsx";
 import { GameError } from "../src/server/game/classic.ts";
+import { classicMode } from "../src/server/game/classic-entry.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { sledMode } from "../src/server/game/sled.ts";
 import { towerMode } from "../src/server/game/tower.ts";
@@ -57,9 +58,9 @@ describe("catalog", () => {
 describe("in the lobby", () => {
   test("joining assigns a random avatar, or keeps the one the phone remembered", () => {
     const game = classicGame(sampleQuiz(), { clock: new FakeClock(), rng: () => 0 });
-    const a = game.join("A");
+    const a = game.session.join("A");
     expect(a.avatar).toEqual({ avatar: OFFERED_AVATARS[0]!.id, accessory: "none" });
-    const b = game.join("B", { avatar: A1, accessory: X1 });
+    const b = game.session.join("B", { avatar: A1, accessory: X1 });
     expect(b.avatar).toEqual({ avatar: A1, accessory: X1 });
   });
 
@@ -78,8 +79,8 @@ describe("in the lobby", () => {
     expect(() => lobby.setAvatar(p.id, A2, "jetpack")).toThrow(GameError);
     expect(p.avatar.accessory).toBe(X2);
 
-    const game = classicGame(quiz, { clock: new FakeClock() });
-    game.adoptPlayers(lobby.players.values());
+    const game = classicMode.start(lobby.handoffFacts("classic"), startContext({ clock: new FakeClock() })).game;
+    expect(game.players.get(p.id)!.avatar).toEqual({ avatar: A2, accessory: X2 });
     game.start();
     expect(() => game.setAvatar(p.id, A1, "none")).toThrow(/already started/);
   });
