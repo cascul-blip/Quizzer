@@ -23,7 +23,6 @@ import type { ModeEntry } from "./mode-entry.ts";
 import { pacedModeEntry, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
-import type { HubStart } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -32,6 +31,7 @@ import { sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
 import type { Ranked } from "./standings.ts";
 import { fewest, most, rankBy } from "./standings.ts";
+import type { HubStart } from "./start-context.ts";
 
 export { AUTO_REVEAL_MS, GRACE_MS } from "./common.ts";
 

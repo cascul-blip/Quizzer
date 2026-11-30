@@ -8,7 +8,6 @@ import { GameError, preparePlayOrder } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
-import type { HubStart } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -17,6 +16,7 @@ import { sheet } from "./results.ts";
 import type { BasePlayer } from "./roster.ts";
 import { scoreAnswer } from "./scoring.ts";
 import { most, rankBy } from "./standings.ts";
+import type { HubStart } from "./start-context.ts";
 
 export { AUTO_REVEAL_MS, type Clock, GameError, GRACE_MS, preparePlayOrder } from "./common.ts";
 
@@ -131,9 +131,7 @@ export class ClassicGame {
   }
 
   setShuffle(opts: ShuffleOptions): void {
-    if (this.phase !== "lobby") throw new GameError("Shuffle can only be changed before the game starts");
-    this.session.shuffle = { questions: !!opts.questions, answers: !!opts.answers };
-    this.session.changed();
+    this.session.setShuffle(opts);
   }
 
   setPacing(pacing: Pacing): void {

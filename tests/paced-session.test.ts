@@ -65,6 +65,17 @@ describe("Paced session", () => {
     expect(start).toThrow("The game has already started");
   });
 
+  test("shuffle changes before the start, broadcasting once, and is refused after it", () => {
+    const { session, calls, start } = setup();
+    const before = calls.change;
+    session.setShuffle({ questions: true, answers: false });
+    expect(session.shuffle).toEqual({ questions: true, answers: false });
+    expect(calls.change).toBe(before + 1);
+    start();
+    expect(() => session.setShuffle({ questions: false, answers: true })).toThrow("Shuffle can only be changed before the game starts");
+    expect(session.shuffle).toEqual({ questions: true, answers: false });
+  });
+
   test("refuses to start once finished", () => {
     const { join, session, calls } = setup();
     join("Ann");

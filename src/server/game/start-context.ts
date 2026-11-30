@@ -10,3 +10,6 @@ export interface GameStart<G> {
   onTick: () => void;
   onFinish: (game: G) => void;
 }
+
+/** why: the part a session wires; onFinish receives the game that owns the session. */
+export type HubStart<G> = Pick<GameStart<G>, "clock" | "rng" | "onChange" | "onActivity" | "onFinish">;
