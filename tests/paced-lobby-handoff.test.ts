@@ -34,7 +34,6 @@ type Live = {
   };
   choices: unknown;
   start(pacing?: Pacing): void;
-  join(nickname: unknown, avatar?: AvatarChoice | null): LivePlayer;
   next(): void;
   answer(playerId: string, qIndex: number, value: number): boolean;
   phase: string;
@@ -58,7 +57,7 @@ function begin<M extends Paced>(mode: M, opts: { players?: string[]; shuffle?: b
   for (const nickname of opts.players ?? ["Ana", "Ben", "Cy"]) lobby.join(nickname);
   let changes = 0;
   const finished: unknown[] = [];
-  const game = startEntry(mode, lobby, {
+  const { game, join } = startEntry(mode, lobby, {
     clock: new FakeClock(),
     rng: opts.rng ?? (() => 0),
     onChange: () => void changes++,
@@ -66,13 +65,16 @@ function begin<M extends Paced>(mode: M, opts: { players?: string[]; shuffle?: b
     onTick: () => {},
     onFinish: (g) => void finished.push(g),
   });
-  return { lobby, game, finished, changes: () => changes };
+  return { lobby, game, join, finished, changes: () => changes };
 }
 
 function startEntry<M extends Paced>(mode: M, lobby: Lobby, ctx: Omit<StartContext, "dataDir">) {
   const entry: ModeEntry<M> = MODES[mode];
+  const started = entry.start(lobby.handoffFacts(mode), { ...ctx, dataDir: data.dir }).game;
+  // why: the hub joins a phone through the entry, so the pins do too.
+  const join = (nickname: unknown, avatar?: AvatarChoice | null) => entry.join(started, nickname, avatar);
   // checked: every paced game keeps its Paced session and the public members Live lists.
-  return entry.start(lobby.handoffFacts(mode), { ...ctx, dataDir: data.dir }).game as unknown as Live;
+  return { game: started as unknown as Live, join };
 }
 
 const ids = (s: ReturnType<typeof begin>, names: string[]) => names.map((n) => [...s.game.session.players.values()].find((p) => p.nickname === n)!.id);
@@ -86,7 +88,7 @@ describe("Lobby handoff to each paced mode", () => {
       const ben = lobby.join("Ben");
       lobby.setConnected(ben.id, false);
       const s = {
-        game: startEntry(mode, lobby, { onChange() {}, onActivity() {}, onTick() {}, onFinish() {} }),
+        game: startEntry(mode, lobby, { onChange() {}, onActivity() {}, onTick() {}, onFinish() {} }).game,
       };
       const seen = [...s.game.session.players.values()].map(({ id, token, nickname, avatar, connected }) => ({ id, token, nickname, avatar, connected }));
       expect(seen).toEqual([
@@ -132,7 +134,7 @@ describe("Lobby handoff to each paced mode", () => {
       s.game.start();
       s.game.session.end();
       const before = s.changes();
-      expect(() => s.game.join("Dee")).toThrow("This game has finished");
+      expect(() => s.join("Dee")).toThrow("This game has finished");
       expect(s.changes()).toBe(before);
       expect(s.game.session.players.size).toBe(3);
     });
@@ -142,16 +144,16 @@ describe("Lobby handoff to each paced mode", () => {
       s.game.start();
       const ladder = [...(s.game.ladder ?? [])];
       let before = s.changes();
-      expect(() => s.game.join("Ana")).toThrow();
+      expect(() => s.join("Ana")).toThrow();
       expect(s.changes()).toBe(before);
       expect(s.game.session.players.size).toBe(3);
       expect(s.game.ladder ?? []).toEqual(ladder);
-      s.game.join("Dee", FOX);
+      s.join("Dee", FOX);
       expect(s.changes()).toBe(before + 1);
-      for (let i = s.game.session.players.size; i < 200; i++) s.game.join(`P${i}`, FOX);
+      for (let i = s.game.session.players.size; i < 200; i++) s.join(`P${i}`, FOX);
       const ladderFull = [...(s.game.ladder ?? [])];
       before = s.changes();
-      expect(() => s.game.join("Late", FOX)).toThrow("This game is full");
+      expect(() => s.join("Late", FOX)).toThrow("This game is full");
       expect(s.changes()).toBe(before);
       expect(s.game.session.players.size).toBe(200);
       expect(s.game.ladder ?? []).toEqual(ladderFull);
@@ -205,7 +207,7 @@ describe("Lobby handoff to each paced mode", () => {
     const s = begin("racer", { rng: () => value });
     s.game.start();
     value = r;
-    s.game.join("Dee", FOX);
+    s.join("Dee", FOX);
     value = 0;
     // why: the bag left after Ben drives is [Cy, Ana]; rng 0 puts Dee first, 0.99 last.
     expect(nextDriver(s)).toBe(ids(s, [expected])[0]);
@@ -222,14 +224,14 @@ describe("Lobby handoff to each paced mode", () => {
 
   test("Showdown pushes a late joiner on the ladder only once a question has been asked", () => {
     const s = begin("duel");
-    s.game.join("Dee", FOX);
+    s.join("Dee", FOX);
     expect(s.game.session.paced.qIndex).toBe(-1);
     expect(s.game.ladder).toEqual([]);
     s.game.start();
     expect(s.game.session.paced.qIndex).toBe(0);
     const ladder = [...s.game.ladder!];
     expect(ladder).toHaveLength(4);
-    s.game.join("Eve", FOX);
+    s.join("Eve", FOX);
     expect(s.game.ladder).toEqual([...ladder, ids(s, ["Eve"])[0]]);
   });
 });

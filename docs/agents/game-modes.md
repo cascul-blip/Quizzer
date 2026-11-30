@@ -25,7 +25,7 @@ Robot Attack uses the seasonal snowman artwork while `ROBOT_SKIN` is `"snowman"`
 
 # Lobby handoff
 
-GameHub gives the mode entry the quiz, choices, player identities and team assignments, then installs the game before activation. It remembers the lobby choices after activation succeeds. If activation fails, GameHub restores the lobby and disposes of the new game.
+GameHub gives the mode entry the quiz, choices, player identities and team assignments, then installs the game before activation. The sessions adopt them: `StreamedSession.fromLobby` and `PacedSession.fromLobby` (Memory Game so far; `pacedModeEntry` builds its entry). It remembers the lobby choices after activation succeeds. If activation fails, GameHub restores the lobby and disposes of the new game.
 
 Before moving ownership or migrating handoff tests, match each case to existing hub coverage in [hub.test.ts](../../tests/hub.test.ts), [host-commands.test.ts](../../tests/host-commands.test.ts), and [lobby-handoff.test.ts](../../tests/lobby-handoff.test.ts). Add tests for gaps and keep one test for each identical scenario.
 

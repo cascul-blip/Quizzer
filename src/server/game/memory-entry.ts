@@ -2,22 +2,17 @@ import { answerOf } from "../../shared/answer-match.ts";
 import { MEMORY_BOARD_SIZES, MEMORY_DEFAULT_BOARD_SIZE, memoryShared } from "../../shared/modes/memory.ts";
 import { MemoryGame } from "./memory.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, unhandled } from "./mode-entry.ts";
+import { pacedModeEntry, unhandled } from "./mode-entry.ts";
 import { sheet } from "./results.ts";
 
-export const memoryMode: ModeEntry<"memory"> = {
+export const memoryMode: ModeEntry<"memory"> = pacedModeEntry<"memory">({
   ...memoryShared,
   defaultSettings: { boardSize: MEMORY_DEFAULT_BOARD_SIZE },
   readSettings: (raw, current) => ({
     boardSize: MEMORY_BOARD_SIZES.find((size) => size === raw.boardSize) ?? current.boardSize,
   }),
-  start(lobby, ctx) {
-    const game = new MemoryGame(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s)` };
-  },
-  session: (game) => game.session,
-  join: (game, nickname, avatar) => game.join(nickname, avatar),
-  teams: () => null,
+  create: (lobby, ctx) => new MemoryGame(lobby, ctx),
+  startLog: (game) => `${memoryShared.name} started with ${game.players.size} player(s)`,
   results: (game) =>
     sheet(
       [
@@ -39,4 +34,4 @@ export const memoryMode: ModeEntry<"memory"> = {
         return unhandled(msg);
     }
   },
-};
+});
