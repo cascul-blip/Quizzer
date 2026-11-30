@@ -21,6 +21,7 @@ Each rule and what enforces it. A recurring finding on a "Review only" row means
 | Domain names: single-word phrases, block placement | Review only |
 | Single owner: no getter handing out another owner's internals | `tests/standards.test.ts` (`bun run check`, CI) |
 | Single owner: no hand-synced copies | Review only |
+| Streamed modes: per-player deadlines live in a slot, not a mode field | `tests/standards.test.ts` (`bun run check`, CI) |
 | Direct coverage | Review only |
 | Unchanged output | Review only |
 | Pinned quirks | Review only |
