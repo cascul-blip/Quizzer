@@ -28,12 +28,15 @@ import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
 
 const COUNTDOWN_MS = 3_000;
+
+function bonusSlot(playerId: string): string {
+  return `bonus:${playerId}`;
+}
 const GIFT_ORDER = [most((p: GiftPlayer) => p.score), most((p: GiftPlayer) => p.correct)];
 const GIFT_AWARD_VALUES: Record<GiftAwardKey, (p: GiftPlayer) => number> = { mostCorrect: (p) => p.correct };
 
 interface Bonus {
   start: number;
-  endsAt: number;
   multiplier: number;
   items: GiftItem[];
   hits: Map<number, GiftHit>;
@@ -98,7 +101,7 @@ export class GiftGame {
       },
       countdownMs: COUNTDOWN_MS,
       inPlay: (phase) => phase === "playing",
-      canAnswer: (player) => !player.bonus && this.session.phase === "playing" && this.session.phases.remainingMs() > 0,
+      canAnswer: (player) => !player.bonus && this.session.phase === "playing" && this.session.phaseRemainingMs() > 0,
       newJoiner: (base) => this.newPlayer(base),
       joinsClose: { phase: "finishing", message: "This game has finished accepting players" },
       onAnswer: (player, correct) => {
@@ -124,13 +127,13 @@ export class GiftGame {
 
   private beginPlaying(): void {
     this.session.startGameLength("playing", () => this.expire());
-    for (const player of this.session.players.values()) this.session.stream.open(player);
+    this.session.beginPlay();
     this.session.changed();
   }
 
   /** why: the last bonus rounds play out before the game finishes. */
   private expire(): void {
-    this.session.phases.enter("finishing");
+    this.session.enterPhase("finishing");
     this.finishIfReady();
     this.session.changed();
   }
@@ -140,7 +143,7 @@ export class GiftGame {
   }
 
   private clearBonus(player: GiftPlayer): void {
-    this.session.phases.cancel(`bonus:${player.id}`);
+    this.session.cancelSlot(bonusSlot(player.id));
     player.bonus = null;
   }
 
@@ -151,18 +154,16 @@ export class GiftGame {
   }
 
   private earnBonus(player: GiftPlayer): void {
-    const start = this.session.stream.feedbackEndsAt(player) + GIFT_READY_MS;
-    const endsAt = start + GIFT_ROUND_MS;
+    const start = this.session.feedbackEndsAt(player) + GIFT_READY_MS;
     const round = ++player.rounds;
     player.bonus = {
       start,
-      endsAt,
       multiplier: this.multiplier(),
       items: launchSchedule(round, this.session.rng),
       hits: new Map(),
       power: null,
     };
-    this.session.phases.after(`bonus:${player.id}`, endsAt - this.session.clock.now(), () => {
+    this.session.setSlot(bonusSlot(player.id), start + GIFT_ROUND_MS - this.session.clock.now(), () => {
       this.clearBonus(player);
       this.finishIfReady();
       if (this.session.phase !== "podium") this.session.activity(player.id);
@@ -176,7 +177,7 @@ export class GiftGame {
     const item = bonus.items[itemId];
     const now = this.session.clock.now();
     const elapsed = now - bonus.start;
-    if (!item || now >= bonus.endsAt || elapsed < item.from || elapsed >= item.until + GIFT_TAP_GRACE_MS) return false;
+    if (!item || !this.session.slotRemainingMs(bonusSlot(id)) || elapsed < item.from || elapsed >= item.until + GIFT_TAP_GRACE_MS) return false;
 
     const before = player.score;
     const points = GIFT_POINTS * bonus.multiplier;
@@ -225,7 +226,7 @@ export class GiftGame {
 
   private multiplier(): number {
     if (this.session.phase === "countdown") return 1;
-    return giftMultiplier(this.durationMs - this.session.phases.remainingMs(), this.durationMs);
+    return giftMultiplier(this.durationMs - this.session.phaseRemainingMs(), this.durationMs);
   }
 
   hostView(): HostGiftState {
@@ -255,11 +256,11 @@ export class GiftGame {
       correct: player.correct,
       progress: bonus ? GIFT_CORRECT_TO_PLAY : player.correct % GIFT_CORRECT_TO_PLAY,
       rank: this.session.phase === "podium" ? (this.session.podium.result(id)?.place ?? null) : null,
-      ...this.session.stream.fragment(player),
+      ...(this.session.phase === "podium" ? { question: null, feedback: null } : this.session.playerQuestion(player).fragment),
       bonus: bonus
         ? {
             round: player.rounds,
-            remainingMs: Math.max(0, bonus.endsAt - this.session.clock.now()),
+            remainingMs: this.session.slotRemainingMs(bonusSlot(id)) ?? 0,
             multiplier: bonus.multiplier,
             items: bonus.items,
             hits: [...bonus.hits.values()],

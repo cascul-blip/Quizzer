@@ -63,7 +63,6 @@ interface Instructor {
   group: string[];
   found: Set<string>;
   solo: boolean;
-  endsAt: number;
 }
 
 export class SledGame {
@@ -102,7 +101,7 @@ export class SledGame {
         if (correct && ++p.towardBoost >= CORRECT_PER_BOOST) {
           p.towardBoost = 0;
           p.state = "boost";
-          p.boostReadyAt = this.session.stream.feedbackEndsAt(p);
+          p.boostReadyAt = this.session.feedbackEndsAt(p);
         }
         return "activity";
       },
@@ -153,32 +152,29 @@ export class SledGame {
 
   private startChase(gapSeconds = GAP_START): void {
     const players = this.connectedCount();
-    this.session.phases.enter("chase");
+    this.session.enterPhase("chase");
     this.instructors = [];
     this.boosts = 0;
     this.required = BOOSTS_BASE + players;
     this.boostGapSeconds = BOOST_POWER / players;
     this.storedGapSeconds = gapSeconds;
     this.gapUpdatedAtMs = this.session.clock.now();
-    for (const p of this.session.players.values()) {
-      if (p.state === "waiting") p.state = "question";
-      this.session.stream.open(p);
-    }
+    for (const p of this.session.players.values()) if (p.state === "waiting") p.state = "question";
+    this.session.beginPlay();
     this.scheduleCatch();
     this.session.changed();
   }
 
   private scheduleCatch(): void {
     const ms = Math.ceil((this.gap() / this.speed) * 1000);
-    this.session.phases.after("catch", ms, () => {
+    this.session.setSlot("catch", ms, () => {
       if (this.session.phase === "chase") this.caught();
     });
   }
 
   private caught(): void {
-    this.session.phases.dispose();
     this.storedGapSeconds = 0;
-    this.session.phases.set("caught", CAUGHT_MS, () => this.session.end());
+    this.session.schedule("caught", CAUGHT_MS, () => this.session.end());
     this.session.changed();
   }
 
@@ -202,10 +198,10 @@ export class SledGame {
   }
 
   private escaped(): void {
-    this.session.phases.cancel("catch");
+    this.session.cancelSlot("catch");
     this.storedGapSeconds = this.gap();
     this.levelsCleared++;
-    this.session.phases.set("escaped", ESCAPED_MS, () => this.startTrail());
+    this.session.schedule("escaped", ESCAPED_MS, () => this.startTrail());
     this.session.changed();
   }
 
@@ -230,11 +226,10 @@ export class SledGame {
         group: solo ? [lead.id] : rest.filter((_, k) => k % count === i).map((p) => p.id),
         found: new Set<string>(),
         solo,
-        endsAt: 0,
       };
     });
     for (const p of this.session.players.values()) p.lockedUntil = 0;
-    this.session.phases.set("trail", TRAIL_MAX_MS, () => this.nextLevel());
+    this.session.schedule("trail", TRAIL_MAX_MS, () => this.nextLevel());
     for (const ins of this.instructors) this.beginSymbol(ins);
     this.session.changed();
   }
@@ -246,8 +241,7 @@ export class SledGame {
       const p = this.session.players.get(id);
       if (p) p.grid = this.makeGrid(target);
     }
-    ins.endsAt = this.session.clock.now() + TRAIL_SYMBOL_TIMEOUT_MS;
-    this.session.phases.after(this.symbolSlot(ins), TRAIL_SYMBOL_TIMEOUT_MS, () => {
+    this.session.setSlot(this.symbolSlot(ins), TRAIL_SYMBOL_TIMEOUT_MS, () => {
       // why: with nobody to describe or find, skip to the last symbol so this advance ends the trail.
       if (!this.session.players.get(ins.playerId)?.connected || this.liveSeekers(ins) === 0) ins.index = TRAIL_SYMBOLS - 1;
       this.advance(ins);
@@ -297,7 +291,7 @@ export class SledGame {
 
   private advance(ins: Instructor): void {
     if (this.session.phase !== "trail" || ins.index >= TRAIL_SYMBOLS) return;
-    this.session.phases.cancel(this.symbolSlot(ins));
+    this.session.cancelSlot(this.symbolSlot(ins));
     ins.index++;
     if (ins.index < TRAIL_SYMBOLS) this.beginSymbol(ins);
     if (this.instructors.every((i) => i.index >= TRAIL_SYMBOLS)) return this.nextLevel();
@@ -305,7 +299,7 @@ export class SledGame {
   }
 
   private nextLevel(): void {
-    for (const i of this.instructors) this.session.phases.cancel(this.symbolSlot(i));
+    for (const i of this.instructors) this.session.cancelSlot(this.symbolSlot(i));
     this.level++;
     this.startChase(GAP_MAX);
   }
@@ -372,7 +366,7 @@ export class SledGame {
   private trailView(p: SledPlayer): PlayerSledView["trail"] {
     if (this.session.phase !== "trail") return null;
     const timer = (i: Instructor) => ({
-      symbolRemainingMs: i.index >= TRAIL_SYMBOLS ? 0 : Math.max(0, i.endsAt - this.session.clock.now()),
+      symbolRemainingMs: this.session.slotRemainingMs(this.symbolSlot(i)) ?? 0,
       symbolDurationMs: TRAIL_SYMBOL_TIMEOUT_MS,
     });
     const lead = this.instructors.find((i) => i.playerId === p.id && !i.solo);
@@ -419,7 +413,7 @@ export class SledGame {
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, boosts: p.boosts, trailHits: p.trailHits },
       state: p.state,
       towardBoost: p.towardBoost,
-      ...this.session.stream.fragment(p),
+      ...(this.session.phase === "podium" ? { question: null, feedback: null } : this.session.playerQuestion(p).fragment),
       trail: this.trailView(p),
       result,
     };

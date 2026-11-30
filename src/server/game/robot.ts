@@ -141,16 +141,16 @@ export class RobotGame {
     this.marked = new Set();
     this.collapsing = new Set();
     const ms = robotQuizMs(this.round);
-    this.session.phases.set("quiz", ms, () => this.beginMove());
-    for (const p of this.session.players.values()) this.session.stream.open(p);
+    this.session.schedule("quiz", ms, () => this.beginMove());
+    this.session.beginPlay();
     if (ms <= ROBOT_WARN_MS) this.markTargets();
-    else this.session.phases.after("warn", ms - ROBOT_WARN_MS, () => this.markTargets());
+    else this.session.setSlot("warn", ms - ROBOT_WARN_MS, () => this.markTargets());
     this.session.changed();
   }
 
   /** why: occupied tiles count toward the hazard budget to leave safe ground after each shrink. */
   private markTargets(): void {
-    this.session.phases.cancel("warn");
+    this.session.cancelSlot("warn");
     if (this.session.phase !== "quiz") return;
     const shrink = this.round % ROBOT_SHRINK_EVERY === 0 && ROBOT_BOARD - 2 * this.inset > ROBOT_MIN_BOARD;
     this.collapsing = new Set(shrink ? this.playableTiles().filter((i) => robotRing(i) === this.inset) : []);
@@ -165,7 +165,7 @@ export class RobotGame {
 
   private beginMove(): void {
     if (this.marked.size === 0) this.markTargets();
-    this.session.phases.set("move", ROBOT_MOVE_MS, () => this.fire());
+    this.session.schedule("move", ROBOT_MOVE_MS, () => this.fire());
     this.session.changed();
   }
 
@@ -190,7 +190,7 @@ export class RobotGame {
       for (const p of this.alive(this.session)) if (!robotInBounds(p.x, p.y, this.inset)) this.relocate(p);
     }
     this.lastAttack = { seq: this.attacks, round: this.round, hit, eliminated };
-    this.session.phases.set("attack", ROBOT_ATTACK_MS, () => (this.isOver() ? this.session.end() : this.beginRound()));
+    this.session.schedule("attack", ROBOT_ATTACK_MS, () => (this.isOver() ? this.session.end() : this.beginRound()));
     this.session.changed();
   }
 
@@ -268,7 +268,7 @@ export class RobotGame {
       ...this.session.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       round: this.round,
-      phaseDurationMs: this.session.phases.durationMs,
+      phaseDurationMs: this.session.phaseDurationMs(),
       marked: [...this.marked].sort((a, b) => a - b),
       inset: this.inset,
       collapsing: [...this.collapsing].sort((a, b) => a - b),
@@ -308,7 +308,7 @@ export class RobotGame {
       title: this.title,
       round: this.round,
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, lives: p.lives, out: p.outRound !== null, points: p.points, correct: p.correct, x: p.x, y: p.y },
-      ...this.session.stream.fragment(p),
+      ...(this.session.phase === "podium" ? { question: null, feedback: null } : this.session.playerQuestion(p).fragment),
       board: onBoard
         ? {
             marked: [...this.marked].sort((x, y) => x - y),
