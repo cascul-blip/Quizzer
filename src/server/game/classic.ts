@@ -64,6 +64,8 @@ export class ClassicGame {
       podium: { build: () => this.buildPodium() },
       awards: {},
       newJoiner: newPlayer,
+      onNext: () => this.interceptNext(),
+      onSetPacing: () => this.onSetPacing(),
     });
   }
 
@@ -89,10 +91,6 @@ export class ClassicGame {
     return this.session.paced.openedAt;
   }
 
-  get phaseEndsAt(): number {
-    return this.session.paced.phases.endsAt;
-  }
-
   get players(): Map<string, Player> {
     return this.session.players;
   }
@@ -113,13 +111,7 @@ export class ClassicGame {
 
   answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {
     const limitSec = this.currentQuestion?.timeLimitSec ?? 0;
-    const taken = this.session.paced.take(this.players.get(playerId), qIndex, answer, (a) => ({
-      ...a,
-      points: scoreAnswer(a.correct, a.msSinceOpen, limitSec),
-    }));
-    if (!taken) return false;
-    this.session.answered(playerId);
-    return true;
+    return this.session.answer(playerId, qIndex, answer, (a) => ({ ...a, points: scoreAnswer(a.correct, a.msSinceOpen, limitSec) }));
   }
 
   start(pacing?: Pacing): void {
@@ -134,29 +126,36 @@ export class ClassicGame {
     this.session.setShuffle(opts);
   }
 
-  setPacing(pacing: Pacing): void {
-    if (this.phase === "leaderboard") this.session.paced.phases.cancelPhase();
-    this.session.setPacing(pacing);
-    this.scheduleLeaderboardAuto();
-  }
-
   next(): void {
-    switch (this.phase) {
-      case "lobby":
-        return this.start();
-      case "intro":
-      case "open":
-      case "reveal":
-        return this.session.paced.next();
-      case "leaderboard":
-        return this.enterIntro(this.qIndex + 1);
-      case "podium":
-        return;
-    }
+    this.session.next();
   }
 
   skip(): void {
-    this.session.paced.skip();
+    this.session.skip();
+  }
+
+  setPacing(pacing: Pacing): void {
+    this.session.setPacing(pacing);
+  }
+
+  private onSetPacing(): void {
+    if (this.phase !== "leaderboard") return;
+    this.session.cancelPhase();
+    this.scheduleLeaderboardAuto();
+  }
+
+  /** why: true when Classic handled next itself (start from the lobby, leave the leaderboard). */
+  private interceptNext(): boolean {
+    switch (this.phase) {
+      case "lobby":
+        this.start();
+        return true;
+      case "leaderboard":
+        this.enterIntro(this.qIndex + 1);
+        return true;
+      default:
+        return false;
+    }
   }
 
   private enterIntro(index: number): void {
@@ -174,7 +173,7 @@ export class ClassicGame {
 
   private afterReveal(): void {
     if (this.qIndex >= this.questions.length - 1) return this.session.end();
-    this.session.paced.phases.enter("leaderboard");
+    this.session.enterPhase("leaderboard");
     this.scheduleLeaderboardAuto();
     this.session.changed();
   }
@@ -182,7 +181,7 @@ export class ClassicGame {
   private scheduleLeaderboardAuto(): void {
     if (this.pacing === "auto" && this.phase === "leaderboard") {
       // why: auto pacing advances the leaderboard without putting a countdown on that screen.
-      this.session.paced.phases.set("leaderboard", AUTO_LEADERBOARD_MS, () => this.enterIntro(this.qIndex + 1), { hidden: true });
+      this.session.schedule("leaderboard", AUTO_LEADERBOARD_MS, () => this.enterIntro(this.qIndex + 1), { hidden: true });
     }
   }
 
@@ -233,19 +232,20 @@ export class ClassicGame {
   }
 
   hostView(): HostClassicState {
-    if (this.phase === "lobby") throw new GameError("The game has not started");
+    const header = this.session.hostHeader();
+    if (header.phase === "lobby") throw new GameError("The game has not started");
     const q = this.currentQuestion;
     const answered = [...this.players.values()].map((p) => p.answers[this.qIndex]).filter((a): a is Answer => !!a);
     const hostPlayer = (p: Player) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, score: p.score, connected: p.connected });
     return {
       kind: "classic",
-      phase: this.phase,
+      ...header,
+      // why: restates the phase narrowed past "lobby" above, which the spread alone does not carry.
+      phase: header.phase,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
-      pacing: this.pacing,
       players: [...this.players.values()].map(hostPlayer),
       question: this.questionView(),
       correct: this.revealed && q ? q.correct : null,
-      answeredCount: answered.length,
       answerCounts: this.revealed && q ? q.options.map((_, i) => answered.filter((a) => a.option === i).length) : null,
       answerAvatars: this.revealed && q ? this.answerAvatars(q.options.length) : null,
       leaderboard: this.leaderboard(),
@@ -276,13 +276,16 @@ export class ClassicGame {
 
   playerView(playerId: string): PlayerView {
     const p = this.players.get(playerId);
-    if (this.phase === "lobby") throw new GameError("The game has not started");
-    if (!p) return { kind: "none", game: { title: this.title, phase: this.phase } };
+    const header = this.session.phoneHeader();
+    if (header.phase === "lobby") throw new GameError("The game has not started");
+    if (!p) return { kind: "none", game: { title: this.title, phase: header.phase } };
     const q = this.currentQuestion;
     const ans = this.session.paced.shownAnswer(p);
     return {
       kind: "classic",
-      phase: this.phase,
+      ...header,
+      // why: restates the phase narrowed past "lobby" above, which the spread alone does not carry.
+      phase: header.phase,
       title: this.title,
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, score: p.score, rank: this.rankOf(p.id), streak: p.streak },
       playerCount: this.players.size,

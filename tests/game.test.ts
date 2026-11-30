@@ -548,7 +548,6 @@ describe("Classic through its mode entry", () => {
     game.session.skip();
     game.answer(a.id, 0, 0);
     game.session.next();
-    game.session.next();
     expect(game.phase).toBe("leaderboard");
     classicMode.session(game).setPacing("auto");
     expect(classicMode.session(game).pacing).toBe("auto");
