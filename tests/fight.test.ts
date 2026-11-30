@@ -90,8 +90,8 @@ describe("lobby → fight", () => {
 
   test("late joiners go to the smaller team", () => {
     const { game } = setup(["A", "B", "C"]);
-    expect(game.join("D").team).toBe(1);
-    expect(game.join("E").team).toBe(0);
+    expect(game.session.join("D").team).toBe(1);
+    expect(game.session.join("E").team).toBe(0);
   });
 
   test("hill setting: fixed or random", () => {
@@ -344,7 +344,7 @@ describe("end of game", () => {
     const a = byName(game, "A");
     for (let i = 0; i < FIGHT_MAX_DAMAGE; i++) shoot(game, clock, a, 1);
     expect(game.session.phase).toBe("collapse");
-    const late = game.join("C");
+    const late = game.session.join("C");
     expect(game.playerView(late.id)!.question).toBeNull();
   });
 
@@ -410,7 +410,7 @@ describe("fight themes", () => {
     expect(game.hill).toBe("low");
     expect(game.hostView().theme).toBe("christmas");
     expect(game.playerView(player.id)?.theme).toBe("christmas");
-    const late = game.join("Late baker");
+    const late = game.session.join("Late baker");
     expect(game.playerView(late.id)?.theme).toBe("christmas");
     game.session.dispose();
   });

@@ -310,10 +310,6 @@ export class SledGame {
     this.startChase(GAP_MAX);
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): SledPlayer {
-    return this.session.join(rawNickname, avatar);
-  }
-
   private departed(p: SledPlayer, reason: DepartureReason): void {
     if (reason === "away") {
       // why: a seeker whose phone dropped no longer holds the group back.
@@ -341,18 +337,13 @@ export class SledGame {
     });
   }
 
-  get podium(): Podium<SledPlayer, SledPlayer, SledAwardKey> {
-    return this.session.podium;
-  }
-
   hostView(): HostSledState {
     return {
       kind: "sled",
-      phase: this.session.phase,
+      ...this.session.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questionCount },
       level: this.level,
       distanceMeters: this.distance,
-      phaseRemainingMs: this.session.phases.remainingMs(),
       gapSeconds: this.gap(),
       speed: this.speed,
       maxGap: GAP_MAX,
@@ -374,8 +365,7 @@ export class SledGame {
           : null,
       players: [...this.session.players.values()].map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, connected: p.connected, state: p.state })),
       playerCount: this.session.players.size,
-      awards: this.session.phase === "podium" ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(this.session.phase === "podium"),
+      awards: this.session.phase === "podium" ? this.session.podium.awards : null,
     };
   }
 
@@ -416,15 +406,16 @@ export class SledGame {
     if (!p) return null;
     let result: PlayerSledView["result"] = null;
     if (this.session.phase === "podium") {
-      result = { distance: this.distance, level: this.level, awards: this.podium.result(p.id)?.awards ?? [] };
+      result = { distance: this.distance, level: this.level, awards: this.session.podium.result(p.id)?.awards ?? [] };
     }
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "sled",
-      phase: this.session.phase,
+      phase,
+      phaseRemainingMs,
       title: this.title,
       level: this.level,
       distance: this.distance,
-      phaseRemainingMs: this.session.phases.remainingMs(),
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, boosts: p.boosts, trailHits: p.trailHits },
       state: p.state,
       towardBoost: p.towardBoost,
@@ -451,7 +442,7 @@ function sledColumns(game: SledGame): Column<SledPlayer>[] {
 export function buildSledResults(game: SledGame): ResultsSheet {
   return sheet(
     sledColumns(game),
-    game.podium.rows.map((r) => r.player),
+    game.session.podium.rows.map((r) => r.player),
   );
 }
 

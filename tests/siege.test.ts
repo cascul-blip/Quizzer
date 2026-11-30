@@ -737,8 +737,11 @@ describe("endings", () => {
     expect(finished()).toBe(1);
     expect(game.result().outcome).toBe("ended");
     expect(game.result().headline).toBe("Ended on wave 1 with 6 hearts left.");
+    expect(game.hostView().phaseRemainingMs).toBe(0);
+    expect(game.playerView(byName(game, "Ana").id)!.phaseRemainingMs).toBe(0);
     clock.advance(10_000);
     expect(game.session.phase).toBe("podium");
+    expect(game.hostView().phaseRemainingMs).toBe(0);
     game.session.end();
     expect(finished()).toBe(1);
   });
@@ -817,7 +820,7 @@ describe("players", () => {
 
   test("late joiners answer right away and count for the class size from the next wave", () => {
     const { game, clock } = quietWave({ players: 2 });
-    const zed = game.join("Zed");
+    const zed = game.session.join("Zed");
     expect(game.playerView(zed.id)!.question).not.toBeNull();
     expect(zed.gold).toBe(SIEGE_START_GOLD);
     answer(game, clock, zed, true);
@@ -834,7 +837,7 @@ describe("players", () => {
     game.battlefield.spawn("goblin", 0, 1);
     clock.advance(1000);
     expect(game.session.phase).toBe("fallen");
-    const late = game.join("Late");
+    const late = game.session.join("Late");
     expect(game.playerView(late.id)!.question).toBeNull();
   });
 

@@ -1,4 +1,3 @@
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { HostTowerState, MonsterAttack, MonsterEggs, PlayerTowerView, TowerAwardKey, TowerPhase, TowerSettings } from "../../shared/modes/tower.ts";
 import { BLOCKS_PER_BUILD, DROP_ZONES, EGG_LEVELS_ABOVE, MONSTER_DAMAGE, TOWER_MINUTES, towerShared } from "../../shared/modes/tower.ts";
 import { MAX_TEAMS } from "../../shared/protocol.ts";
@@ -173,10 +172,6 @@ export class TowerGame {
     this.session.changed();
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): TowerPlayer {
-    return this.session.join(rawNickname, avatar);
-  }
-
   private smallestTeam(): number {
     const sizes = this.teams.map(() => 0);
     for (const p of this.session.players.values()) sizes[p.team]!++;
@@ -231,24 +226,21 @@ export class TowerGame {
     });
   }
 
-  get podium(): TowerPodium {
-    return this.session.podium;
-  }
-
   podiumTeam(index: number): (TowerTeamTotals & { place: number }) | undefined {
-    return this.podium.places.find((t) => t.index === index);
+    return this.session.podium.places.find((t) => t.index === index);
   }
 
   hostView(): HostTowerState {
     const podium = this.session.phase === "podium";
-    const ranked = new Map(podium ? this.podium.places.map((t) => [t.index, t.place]) : this.rankedTeams().map((t) => [t.index, t.rank]));
+    const ranked = new Map(podium ? this.session.podium.places.map((t) => [t.index, t.place]) : this.rankedTeams().map((t) => [t.index, t.rank]));
     const players = [...this.session.players.values()];
+    const { phaseRemainingMs, ...frame } = this.session.viewFrame();
     return {
       kind: "tower",
       theme: modeTheme("tower", this.settings.theme),
-      phase: this.session.phase,
+      ...frame,
+      remainingMs: phaseRemainingMs,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
-      remainingMs: this.session.phases.remainingMs(),
       teams: this.teams.map((t) => ({
         index: t.index,
         name: t.name,
@@ -273,8 +265,7 @@ export class TowerGame {
       egg: this.egg,
       lastAttack: this.lastAttack,
       nextMonsterRemainingMs: this.session.phase === "playing" ? this.nextMonsterRemainingMs() : null,
-      awards: podium ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(this.session.phase === "podium"),
+      awards: podium ? this.session.podium.awards : null,
     };
   }
 
@@ -296,16 +287,17 @@ export class TowerGame {
     const playing = this.session.phase === "playing";
     let result: PlayerTowerView["result"] = null;
     if (this.session.phase === "podium") {
-      const mine = this.podium.result(p.id);
+      const mine = this.session.podium.result(p.id);
       const t = this.podiumTeam(p.team);
       if (mine && t) result = { teamRank: mine.place, teamCount: this.teams.length, floors: t.floors, placed: t.placed, awards: mine.awards };
     }
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "tower",
       theme: modeTheme("tower", this.settings.theme),
-      phase: this.session.phase,
+      phase,
+      remainingMs: phaseRemainingMs,
       title: this.title,
-      remainingMs: this.session.phases.remainingMs(),
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, placed: p.placed },
       team: teamInfo(team.index),
       state: p.state,
@@ -346,7 +338,7 @@ const TOWER_COLUMNS: Column<TowerResultRow>[] = [
 export function buildTowerResults(game: TowerGame): ResultsSheet {
   return sheet(
     TOWER_COLUMNS,
-    game.podium.rows.flatMap((r) => {
+    game.session.podium.rows.flatMap((r) => {
       const team = game.podiumTeam(r.player.team);
       return team ? [{ team, p: r.player }] : [];
     }),

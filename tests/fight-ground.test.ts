@@ -18,7 +18,7 @@ for (const hill of ["low", "medium", "high"] as HillHeight[]) {
       const game = fightMode.start(lobbyFacts("fight", { settings: { hill, theme: "christmas" }, players: [] }), startContext()).game;
       expect(game.terrain).toEqual(terrain);
       expect(game.hostView().hill).toBe(hill);
-      const player = game.join("Baker");
+      const player = game.session.join("Baker");
       expect(game.playerView(player.id)?.hill).toBe(hill);
       game.session.dispose();
     });

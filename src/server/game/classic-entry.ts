@@ -20,6 +20,7 @@ export const classicMode: ModeEntry<"classic"> = {
     return { game, log: null };
   },
   session: (game) => pacedControls(game.session, game),
+  join: (game, nickname, avatar) => game.join(nickname, avatar),
   viewBatch: (game, send) => game.viewBatch(send),
   teams: () => null,
   results: buildClassicResults,

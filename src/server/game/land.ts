@@ -1,4 +1,3 @@
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { LandStart } from "../../shared/land-board.ts";
 import { EMPTY, enclosedBy, landBoardSize, placementCost, startTiles } from "../../shared/land-board.ts";
 import type {
@@ -158,10 +157,6 @@ export class LandGame {
     return `player:${p.id}`;
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): LandPlayer {
-    return this.session.join(rawNickname, avatar);
-  }
-
   private smallestTeam(): number {
     const sizes = this.teams.map((t) => (t.out ? Infinity : 0));
     for (const p of this.session.players.values()) sizes[p.team]!++;
@@ -317,12 +312,8 @@ export class LandGame {
     });
   }
 
-  get podium(): LandPodium {
-    return this.session.podium;
-  }
-
   podiumTeam(index: number): (LandTeamTotals & { place: number }) | undefined {
-    return this.podium.places.find((t) => t.index === index);
+    return this.session.podium.places.find((t) => t.index === index);
   }
 
   private boardView(): LandBoard {
@@ -331,15 +322,16 @@ export class LandGame {
 
   hostView(): HostLandState {
     const podium = this.session.phase === "podium";
-    const ranked = new Map(podium ? this.podium.places.map((t) => [t.index, { ...t, rank: t.place }]) : this.rankedTeams().map((t) => [t.index, t]));
+    const ranked = new Map(podium ? this.session.podium.places.map((t) => [t.index, { ...t, rank: t.place }]) : this.rankedTeams().map((t) => [t.index, t]));
     const players = [...this.session.players.values()];
     const playing = this.session.phase === "playing";
+    const { phaseRemainingMs, ...frame } = this.session.viewFrame();
     return {
       kind: "land",
       theme: modeTheme("land", this.settings.theme),
-      phase: this.session.phase,
+      ...frame,
+      remainingMs: phaseRemainingMs,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
-      remainingMs: this.session.phases.remainingMs(),
       board: this.boardView(),
       teams: this.teams.map((t) => {
         const r = ranked.get(t.index)!;
@@ -361,8 +353,7 @@ export class LandGame {
       lastPlace: this.lastPlace,
       lastCapture: this.lastCapture,
       playerCount: players.length,
-      awards: podium ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(this.session.phase === "podium"),
+      awards: podium ? this.session.podium.awards : null,
     };
   }
 
@@ -374,16 +365,17 @@ export class LandGame {
     const state: LandState = playing ? p.state : "question";
     let result: PlayerLandView["result"] = null;
     if (this.session.phase === "podium") {
-      const mine = this.podium.result(p.id);
+      const mine = this.session.podium.result(p.id);
       const team = this.podiumTeam(p.firstTeam);
       if (mine && team) result = { teamRank: mine.place, teamCount: this.teams.length, tiles: team.tiles, won: mine.place === 1, awards: mine.awards };
     }
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "land",
       theme: modeTheme("land", this.settings.theme),
-      phase: this.session.phase,
+      phase,
+      remainingMs: phaseRemainingMs,
       title: this.title,
-      remainingMs: this.session.phases.remainingMs(),
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, placed: p.placed, stolen: p.stolen },
       team: teamInfo(p.team),
       teamTiles: this.teamTiles(p.team),
@@ -421,7 +413,7 @@ function landColumns(game: LandGame): Column<LandResultRow>[] {
 export function buildLandResults(game: LandGame): ResultsSheet {
   return sheet(
     landColumns(game),
-    game.podium.rows.flatMap((r) => {
+    game.session.podium.rows.flatMap((r) => {
       const team = game.podiumTeam(r.player.firstTeam);
       return team ? [{ team, p: r.player }] : [];
     }),

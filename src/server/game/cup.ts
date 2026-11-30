@@ -1,4 +1,3 @@
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { CupAwardKey, CupAwards, CupPhase, CupRevealView, CupStanding, HostCupState, PlayerCupView } from "../../shared/modes/cup.ts";
 import {
   CUP_ALL_SAFE_MS,
@@ -105,14 +104,6 @@ export class CupGame {
       podium: { build: () => this.buildPodium() },
       onDeparted: (player, reason) => this.departed(player, reason),
     });
-  }
-
-  get phaseEndsAt(): number {
-    return this.session.phases.endsAt;
-  }
-
-  get phaseDurationMs(): number {
-    return this.session.phases.durationMs;
   }
 
   private alive(): CupPlayer[] {
@@ -251,10 +242,6 @@ export class CupGame {
     return this.session.players.size <= 1 ? alive === 0 : alive <= 1;
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): CupPlayer {
-    return this.session.join(rawNickname, avatar);
-  }
-
   private departed(p: CupPlayer, reason: DepartureReason): void {
     if (reason === "kicked") this.drinkers = this.drinkers.filter((id) => id !== p.id);
     this.maybeEndQuizEarly();
@@ -309,12 +296,8 @@ export class CupGame {
     });
   }
 
-  get podium(): Podium<CupPlayer, CupPlayer, CupAwardKey> {
-    return this.session.podium;
-  }
-
   private standings(): CupStanding[] {
-    return this.podium.places.map((p) => ({
+    return this.session.podium.places.map((p) => ({
       id: p.id,
       nickname: p.nickname,
       avatar: p.avatar,
@@ -335,7 +318,7 @@ export class CupGame {
   }
 
   private awards(): CupAwards {
-    const a = this.podium.awards;
+    const a = this.session.podium.awards;
     const out = a.earliestFirstCupOut;
     return { ...a, earliestFirstCupOut: out && { ...out, value: this.roundsFrom(out.value) } };
   }
@@ -364,11 +347,10 @@ export class CupGame {
     return {
       kind: "cup",
       theme: this.theme,
-      phase: this.session.phase,
+      ...this.session.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       round: this.round,
-      phaseRemainingMs: this.session.phases.remainingMs(),
-      phaseDurationMs: this.phaseDurationMs,
+      phaseDurationMs: this.session.phases.durationMs,
       players: [...this.session.players.values()].map((p) => ({
         id: p.id,
         nickname: p.nickname,
@@ -387,7 +369,6 @@ export class CupGame {
       playerCount: this.session.players.size,
       standings: podium ? this.standings() : null,
       awards: podium ? this.awards() : null,
-      errors: this.session.stream.errorsWhen(podium),
     };
   }
 
@@ -396,7 +377,7 @@ export class CupGame {
     if (!p) return null;
     let result: PlayerCupView["result"] = null;
     if (this.session.phase === "podium") {
-      const mine = this.podium.result(p.id);
+      const mine = this.session.podium.result(p.id);
       result = mine && {
         rank: mine.place,
         playerCount: mine.playerCount,
@@ -407,14 +388,15 @@ export class CupGame {
     }
     const reveal = this.revealView();
     const mineAt = reveal ? reveal.drinks.findIndex((d) => d.id === p.id) : -1;
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "cup",
       theme: this.theme,
-      phase: this.session.phase,
+      phase,
+      phaseRemainingMs,
       title: this.title,
       round: this.round,
-      phaseRemainingMs: this.session.phases.remainingMs(),
-      phaseDurationMs: this.phaseDurationMs,
+      phaseDurationMs: this.session.phases.durationMs,
       me: {
         id: p.id,
         nickname: p.nickname,
@@ -455,7 +437,7 @@ function cupColumns(game: CupGame): Column<{ rank: number; p: CupPlayer }>[] {
 export function buildCupResults(game: CupGame): ResultsSheet {
   return sheet(
     cupColumns(game),
-    game.podium.rows.map((r) => ({ rank: r.place, p: r.player })),
+    game.session.podium.rows.map((r) => ({ rank: r.place, p: r.player })),
   );
 }
 

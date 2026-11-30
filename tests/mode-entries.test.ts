@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import type { ModeEntry } from "../src/server/game/mode-entry.ts";
 import { modeOfMsg } from "../src/server/game/mode-entry.ts";
+import { MODES } from "../src/server/game/modes.ts";
 import { keysOf } from "../src/shared/keys-of.ts";
 import { SHARED_MODES } from "../src/shared/mode-entries.ts";
 import type { StreamedAnswerMsg } from "../src/shared/mode-views.ts";
+import { FakeClock, lobbyFacts, startContext } from "./helpers.ts";
 
 // why: the compiler ties this to the Streamed answer's type, so renaming the message breaks the build here.
 const STREAMED_ANSWER: StreamedAnswerMsg["type"] = "streamed.answer";
@@ -32,4 +35,18 @@ describe("Shared mode entries", () => {
     expect(modeOfMsg("nope")).toBeUndefined();
     expect(modeOfMsg("toString")).toBeUndefined();
   });
+});
+
+function joinsThroughGame<M extends "classic" | "racer" | "duel" | "memory">(entry: ModeEntry<M>, mode: M) {
+  const { game } = entry.start(lobbyFacts(mode), startContext({ clock: new FakeClock() }));
+  const p = entry.join(game, "Ann", null);
+  expect(p.nickname).toBe("Ann");
+  expect(entry.session(game).byToken(p.token)).toBe(p);
+}
+
+describe("Paced mode entry join", () => {
+  test("Classic joins a player through its own game, whom its session then knows by token", () => joinsThroughGame(MODES.classic, "classic"));
+  test("Racer joins a player through its own game, whom its session then knows by token", () => joinsThroughGame(MODES.racer, "racer"));
+  test("Showdown joins a player through its own game, whom its session then knows by token", () => joinsThroughGame(MODES.duel, "duel"));
+  test("Memory Game joins a player through its own game, whom its session then knows by token", () => joinsThroughGame(MODES.memory, "memory"));
 });

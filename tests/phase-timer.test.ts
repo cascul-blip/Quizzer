@@ -288,10 +288,10 @@ describe("Phase timer through the game modes", () => {
     lobby.join("Ann");
     const game = robotMode.start(lobby.handoffFacts("robot"), startContext({ clock })).game;
     game.start();
-    clock.advance(game.phaseEndsAt - clock.now());
+    clock.advance(game.session.phases.endsAt - clock.now());
     expect(game.session.phase).toBe("quiz");
     expect(game.marked.size).toBe(0);
-    clock.advance(game.phaseDurationMs - 5000 - 1);
+    clock.advance(game.session.phases.durationMs - 5000 - 1);
     expect(game.marked.size).toBe(0);
     clock.advance(1);
     expect(game.marked.size).toBeGreaterThan(0);

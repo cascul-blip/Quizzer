@@ -57,6 +57,13 @@ describe("Streamed mode entry", () => {
     expect(entry.handle(game, "p1", { type: "streamed.answer", seq: 3, option: 0 })).toBe("resend");
     expect(handled).toEqual([]);
   });
+
+  test("joins a player through the game's Streamed session", () => {
+    const game = towerMode.start(lobbyFacts("tower"), startContext({ clock: new FakeClock() })).game;
+    const p = towerMode.join(game, "Ann", null);
+    expect(p.nickname).toBe("Ann");
+    expect(game.session.players.get(p.id)?.nickname).toBe("Ann");
+  });
 });
 
 describe("modeListsMsg", () => {

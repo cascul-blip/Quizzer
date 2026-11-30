@@ -415,7 +415,7 @@ describe("Streamed modes' visible output", () => {
         game.start();
         clock.advance(10_000);
         broadcasts.count = 0;
-        const late = game.join("Ivy");
+        const late = game.session.join("Ivy");
         expect(broadcasts.count).toBe(1);
         broadcasts.count = 0;
         game.session.kick(late.id);
@@ -439,19 +439,19 @@ describe("Streamed modes' visible output", () => {
         game.start();
         game.session.end();
         expect(game.session.phase).toBe("podium");
-        expect(() => game.join("Ivy")).toThrow(PODIUM_JOIN_ERROR[mode]);
+        expect(() => game.session.join("Ivy")).toThrow(PODIUM_JOIN_ERROR[mode]);
         game.session.dispose();
       });
 
       test("a kick outside active play still broadcasts once, before Start and in the countdown", () => {
         const { game, broadcasts } = streamedGame(mode);
-        const early = game.join("Ivy");
+        const early = game.session.join("Ivy");
         broadcasts.count = 0;
         game.session.kick(early.id);
         expect(broadcasts.count).toBe(1);
         game.start();
         expect(game.session.phase).toBe("countdown");
-        const late = game.join("Rudy");
+        const late = game.session.join("Rudy");
         broadcasts.count = 0;
         game.session.kick(late.id);
         expect(broadcasts.count).toBe(1);

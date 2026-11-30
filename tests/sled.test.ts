@@ -324,7 +324,7 @@ describe("trail", () => {
 
   test("players joining mid-trail wait for the next level", () => {
     const { game, clock } = toTrail(["A", "B"]);
-    const late = game.join("Late");
+    const late = game.session.join("Late");
     expect(game.playerView(late.id)!.trail).toEqual({ role: "waiting" });
     clock.advance(TRAIL_SYMBOL_TIMEOUT_MS * TRAIL_SYMBOLS);
     expect(game.session.phase).toBe("chase");

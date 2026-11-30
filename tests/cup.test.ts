@@ -69,12 +69,12 @@ function makeSafe(game: CupGame, clock: FakeClock, p: CupPlayer) {
 }
 
 function toQuiz(game: CupGame, clock: FakeClock) {
-  clock.advance(game.phaseEndsAt - clock.now());
+  clock.advance(game.session.phases.endsAt - clock.now());
   expect(game.session.phase).toBe("quiz");
 }
 
 function endQuiz(game: CupGame, clock: FakeClock) {
-  clock.advance(game.phaseEndsAt - clock.now());
+  clock.advance(game.session.phases.endsAt - clock.now());
 }
 
 describe("Cup of Death", () => {
@@ -94,7 +94,7 @@ describe("Cup of Death", () => {
     expect(game.hostView().phaseDurationMs).toBe(CUP_ROLL_MS);
     expect(game.playerView(byName(game, "A").id)!.question).toBeNull();
     toQuiz(game, clock);
-    expect(game.phaseDurationMs).toBe(30_000);
+    expect(game.session.phases.durationMs).toBe(30_000);
     expect(game.playerView(byName(game, "A").id)!.question).not.toBeNull();
   });
 
@@ -274,7 +274,7 @@ describe("Cup of Death", () => {
       expect(d.cup).toBeLessThan(CUP_DEFAULT_CUPS);
     }
     expect(drinks.find((d) => d.id === byName(game, "A").id)!.cup).toBe(2);
-    expect(game.phaseDurationMs).toBe(3 * (CUP_SIP_MS + CUP_VERDICT_MS));
+    expect(game.session.phases.durationMs).toBe(3 * (CUP_SIP_MS + CUP_VERDICT_MS));
   });
 
   test("the reveal shows the first drinker survive before eliminating the second", () => {
@@ -331,7 +331,7 @@ describe("Cup of Death", () => {
       values.push(game.session.players.get(id) === c ? 0 : 0.999);
       game.pick(id, 0);
     }
-    clock.advance(game.phaseEndsAt - clock.now());
+    clock.advance(game.session.phases.endsAt - clock.now());
     expect(c.outRound).toBe(1);
     expect(game.session.phase).toBe("roll");
     toQuiz(game, clock);
@@ -340,7 +340,7 @@ describe("Cup of Death", () => {
     game.pick(game.drinkers[0]!, 0);
     values.push(0);
     game.pick(game.drinkers[1]!, 0);
-    clock.advance(game.phaseEndsAt - clock.now());
+    clock.advance(game.session.phases.endsAt - clock.now());
     expect(game.session.phase).toBe("podium");
     const s = game.hostView().standings!;
     expect(
@@ -416,7 +416,7 @@ describe("Cup of Death", () => {
         values.push(id === c.id ? 0 : 0.999);
         game.pick(id, 0);
       }
-      clock.advance(game.phaseEndsAt - clock.now());
+      clock.advance(game.session.phases.endsAt - clock.now());
       game.session.end();
       const aw = game.hostView().awards!;
       expect(aw.mostCorrect!.nicknames).toEqual(["A"]);
@@ -429,12 +429,12 @@ describe("Cup of Death", () => {
   test("late joiners roll in during the quiz, and sit out a drink already under way", () => {
     const { game, clock } = setup(["A", "B"]);
     toQuiz(game, clock);
-    const late = game.join("Late");
+    const late = game.session.join("Late");
     expect(late.target).toBeGreaterThanOrEqual(1);
     expect(late.safe).toBe(false);
     endQuiz(game, clock);
     expect(game.drinkers).toContain(late.id);
-    const later = game.join("Later");
+    const later = game.session.join("Later");
     expect(later.safe).toBe(true);
     expect(game.drinkers).not.toContain(later.id);
   });

@@ -2,6 +2,7 @@ import type { AnswerValue } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
 import type { GameMode } from "../../shared/mode-entries.ts";
+import type { QuestionError } from "../../shared/mode-views.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { BroadcastHold } from "./broadcast-hold.ts";
 import type { Clock } from "./common.ts";
@@ -16,6 +17,12 @@ import type { AnswerTotals } from "./stream.ts";
 import { QuestionStream } from "./stream.ts";
 
 type SessionPhase = "countdown" | "podium";
+
+export interface StreamedViewFrame<Phase> {
+  phase: Phase;
+  phaseRemainingMs: number;
+  errors: QuestionError[] | null;
+}
 
 export type AnswerBroadcast = "changed" | "activity";
 
@@ -150,6 +157,10 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     return this.phases.phase;
   }
 
+  viewFrame(): StreamedViewFrame<Ph | SessionPhase> {
+    return { phase: this.phase, phaseRemainingMs: this.phases.remainingMs(), errors: this.stream.errorsWhen(this.phase === "podium") };
+  }
+
   get players(): Map<string, P> {
     return this.roster.players;
   }
@@ -163,7 +174,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.roster.adoptFrom(lobby.players, (base) => this.register(base, newPlayer));
   }
 
-  join(rawNickname: unknown, avatar: AvatarChoice | null | undefined): P {
+  join(rawNickname: unknown, avatar?: AvatarChoice | null): P {
     if (this.phase === "podium" || this.phase === this.joinsClose.phase) throw new GameError(this.joinsClose.message);
     const player = this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), (base) => this.register(base, this.newJoiner));
     this.stream.openOnJoin(player, this.inPlay(this.phase));

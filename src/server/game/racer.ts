@@ -437,6 +437,7 @@ export const racerMode: ModeEntry<"racer"> = {
     return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.questions.length} question(s)` };
   },
   session: (game) => pacedControls(game.session, game),
+  join: (game, nickname, avatar) => game.join(nickname, avatar),
   teams: () => null,
   results: buildRacerResults,
   handle(game, playerId, msg) {

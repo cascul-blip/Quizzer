@@ -156,7 +156,8 @@ export class GameHub {
         const { players } = stateOf(this.game);
         if (playerId && players.has(playerId)) return this.views.refresh(ws);
         if (this.phoneAttachments.joinLimitReached(ws, players)) throw new GameError("Too many players from this device");
-        const p = this.game.join(msg.nickname, cleanAvatar(msg.avatar, msg.accessory));
+        const avatar = cleanAvatar(msg.avatar, msg.accessory);
+        const p = this.game instanceof Lobby ? this.game.join(msg.nickname, avatar) : entryOf(this.game).join(this.game, msg.nickname, avatar);
         this.phoneAttachments.attach(ws, p.id);
         this.views.send(ws, { type: "joined", token: p.token, playerId: p.id, images: this.imagesToPreload });
         this.log(`Player joined: ${p.nickname}`);
