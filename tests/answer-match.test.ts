@@ -83,8 +83,8 @@ describe("text questions", () => {
     const clock = new FakeClock();
     const q = normalizeQuestion({ type: "text", text: "Flies?", options: ["Airplane"] });
     const game = classicGame(sampleQuiz({ questions: [q] }), { clock });
-    const a = game.join("A");
-    const b = game.join("B");
+    const a = game.session.join("A");
+    const b = game.session.join("B");
     game.start();
     clock.advance(INTRO_MS);
     expect(game.hostView().question?.options).toEqual([]);

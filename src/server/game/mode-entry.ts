@@ -9,7 +9,6 @@ import type { ModeSettingsMap, PlayerMsg } from "../../shared/protocol.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { isSeasonTheme } from "../../shared/themed-modes.ts";
 import type { ClassicGame } from "./classic.ts";
-import type { Clock } from "./common.ts";
 import { GameError } from "./common.ts";
 import type { CupGame } from "./cup.ts";
 import type { DuelGame } from "./duel.ts";
@@ -24,6 +23,7 @@ import type { RobotGame } from "./robot.ts";
 import type { BasePlayer } from "./roster.ts";
 import type { SiegeGame } from "./siege.ts";
 import type { SledGame } from "./sled.ts";
+import type { GameStart } from "./start-context.ts";
 import type { TowerGame } from "./tower.ts";
 
 export interface ModeGame {
@@ -65,15 +65,7 @@ export type ModeMsg<M extends GameMode> = Extract<PlayerMsg, { type: { [T in Mod
 
 export type RawSettings = Readonly<Record<string, unknown>>;
 
-export interface StartContext {
-  clock?: Clock;
-  rng?: () => number;
-  dataDir: string;
-  onChange: () => void;
-  onActivity: (playerId: string) => void;
-  onTick: () => void;
-  onFinish: (game: LiveGame) => void;
-}
+export type StartContext = GameStart<LiveGame>;
 
 /** why: the hub reaches a running game's lifecycle commands through its session, not through the game class. */
 export interface SessionLifecycle {
@@ -98,7 +90,7 @@ type SessionOf<M extends GameMode> = (
 ) => [PacedFlag<M>] extends [true] ? PacedControls : [PacedFlag<M>] extends [false] ? SessionLifecycle : PacedControls | SessionLifecycle;
 
 /** why: for paced modes whose pacing commands do more than the session's. */
-export function pacedControls(session: SessionLifecycle, commands: Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">): PacedControls {
+function pacedControls(session: SessionLifecycle, commands: Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">): PacedControls {
   return {
     byToken: (token) => session.byToken(token),
     kick: (playerId) => session.kick(playerId),
@@ -130,7 +122,7 @@ interface ServerModeEntry<M extends GameMode> {
   start(lobby: LobbyFacts<M>, ctx: StartContext): { game: ModeGame[M]; log: string | null };
   session: SessionOf<M>;
   teams(settings: ModeSettingsMap[M]): number | null;
-  /** why: the hub joins a player through the entry (ADR-0002); a Streamed mode joins through its session, a Paced mode through its game. */
+  /** why: the hub joins a player through the entry (ADR-0002); each mode joins through its session. */
   join(game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null): BasePlayer;
   viewBatch?(game: ModeGame[M], send: () => void): void;
   results(game: ModeGame[M]): ResultsSheet;
@@ -144,14 +136,40 @@ export function unhandled(msg: never): never {
   throw new Error(`No handler for phone message ${(msg as { type: string }).type}`);
 }
 
-export function handoffOptions({ clock, rng, onChange, onActivity, onFinish }: StartContext) {
-  return { clock, rng, onChange, onActivity, onFinish };
-}
-
 export function pickTheme(value: unknown, current: SeasonTheme, mode: string): SeasonTheme {
   if (value === undefined) return current;
   if (!isSeasonTheme(value)) throw new GameError(`Unknown ${mode} theme`);
   return value;
+}
+
+type PacedGame = { session: PacedControls & { join(nickname: unknown, avatar?: AvatarChoice | null): BasePlayer } };
+
+type ModesWithPacedSession = { [K in GameMode]: ModeGame[K] extends PacedGame ? K : never }[GameMode];
+
+type PacedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "start" | "session" | "teams" | "join"> & {
+  create(lobby: LobbyFacts<M>, ctx: StartContext): ModeGame[M];
+  /** why: null for a mode whose start the host log never showed (Classic). */
+  startLog(game: ModeGame[M]): string | null;
+  /** why: for modes whose pacing commands do more than the session's (Classic, Racer). */
+  pacingCommands?(game: ModeGame[M]): Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">;
+};
+
+/** why: the counterpart of streamedModeEntry: a Paced mode's entry reaches its game's Paced session for the lifecycle, joining and pacing. */
+export function pacedModeEntry<M extends ModesWithPacedSession>(entry: PacedModeEntryInput<M>): ModeEntry<M> {
+  const { create, startLog, pacingCommands, ...rest } = entry;
+  // checked: ModesWithPacedSession admits only modes whose game is a PacedGame.
+  const sessionOf = (game: ModeGame[M]) => (game as PacedGame).session;
+  return {
+    ...rest,
+    session: (game: ModeGame[M]) => (pacingCommands ? pacedControls(sessionOf(game), pacingCommands(game)) : sessionOf(game)),
+    teams: () => null,
+    join: (game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null) => sessionOf(game).join(nickname, avatar),
+    start(lobby: LobbyFacts<M>, ctx: StartContext) {
+      const game = create(lobby, ctx);
+      return { game, log: startLog(game) };
+    },
+    // checked: the spread entry is ModeEntry<M> but for start, session, teams and join, filled in above; via unknown since ModeEntry<M> over a generic M intersects every mode's facts into never.
+  } as unknown as ModeEntry<M>;
 }
 
 type StreamedGame = {

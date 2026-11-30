@@ -4,26 +4,25 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
 import type { HostRacerState, PlayerRacerView, RacerAwardKey, RacerDriver, RacerPhase, RacerResult, RacerTurn } from "../../shared/modes/racer.ts";
 import { racerShared } from "../../shared/modes/racer.ts";
-import type { ShuffleOptions } from "../../shared/protocol.ts";
-import type { Question, Quiz } from "../../shared/quiz-schema.ts";
+import type { Question } from "../../shared/quiz-schema.ts";
 import type { RacerCar, RacerConfidence } from "../../shared/racer-rules.ts";
 import { applyRacerTurn, newRacerCar, RACER_CONFIDENCE_LEVELS } from "../../shared/racer-rules.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
-import type { Clock } from "./common.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pacedControls, pickTheme, unhandled } from "./mode-entry.ts";
+import { pacedModeEntry, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { accuracy, sheet } from "./results.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most } from "./standings.ts";
+import type { HubStart } from "./start-context.ts";
 
 export { AUTO_REVEAL_MS, GRACE_MS } from "./common.ts";
 
@@ -44,20 +43,6 @@ export interface RacerPlayer extends BasePlayer {
   failsAsDriver: number;
 }
 
-interface RacerOptions {
-  clock?: Clock;
-  rng?: () => number;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: RacerGame) => void;
-}
-
-interface RacerGameSettings {
-  theme?: SeasonTheme;
-  shuffle: ShuffleOptions;
-  pacing?: Pacing;
-}
-
 /** why: a crashed car has no driver until the class repairs it, so that turn runs intro → open → reveal. */
 export class RacerGame {
   readonly runningMode = "racer" as const;
@@ -76,19 +61,18 @@ export class RacerGame {
   private bag: string[] = [];
   readonly session: PacedSession<RacerPlayer, "confidence", Podium<RacerPlayer, RacerPlayer, RacerAwardKey>, RacerGame>;
 
-  constructor(quiz: Quiz, settings: RacerGameSettings, opts: RacerOptions = {}) {
+  constructor(
+    private readonly lobby: LobbyFacts<"racer">,
+    ctx: HubStart<RacerGame>,
+  ) {
+    const quiz = lobby.quiz;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
-    this.theme = modeTheme("racer", settings.theme);
+    this.theme = modeTheme("racer", lobby.settings.theme);
     this.quizId = quiz.id;
     this.title = quiz.title;
-    this.session = new PacedSession<RacerPlayer, "confidence", Podium<RacerPlayer, RacerPlayer, RacerAwardKey>, RacerGame>({
-      game: this,
-      clock: opts.clock,
-      rng: opts.rng,
+    this.session = PacedSession.fromLobby<RacerPlayer, "confidence", RacerPlayer, RacerAwardKey, RacerGame>(lobby, ctx, this, {
       initial: "intro",
-      pacing: settings.pacing ?? "manual",
       questions: () => this.questions,
-      source: quiz.questions,
       opensFrom: ["confidence"],
       settle: () => this.settleQuestion(),
       advance: () => this.afterReveal(),
@@ -97,24 +81,22 @@ export class RacerGame {
         this.lever = null;
         this.confidence = null;
       },
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium(racerShared.awards) },
+      podium: { build: () => this.buildPodium() },
+      awards: racerShared.awards,
+      newJoiner: (base) => {
+        // why: late joiners get their turn at the wheel in this round of the bag.
+        this.bag.splice(Math.floor(this.session.rng() * (this.bag.length + 1)), 0, base.id);
+        return this.newPlayer(base);
+      },
+      // why: lobby players stay out of the bag until it is first shuffled.
+      lobbyPlayer: (base) => this.newPlayer(base),
       onDeparted: (player, reason) => this.departed(player, reason),
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: opts.onFinish },
     });
-    this.questions = preparePlayOrder(quiz.questions, settings.shuffle, this.session.rng);
+    this.questions = preparePlayOrder(quiz.questions, this.session.shuffle, this.session.rng);
   }
-
-  private setup!: LobbyChoices;
 
   get choices(): LobbyChoices {
-    return { ...this.setup, pacing: this.pacing };
-  }
-
-  static fromLobby(lobby: LobbyFacts<"racer">, opts: RacerOptions = {}): RacerGame {
-    const game = new RacerGame(lobby.quiz, { shuffle: lobby.shuffle, pacing: lobby.pacing, theme: lobby.settings.theme }, opts);
-    game.setup = lobby.choices;
-    game.session.adoptPlayers(lobby.players, (base) => game.newPlayer(base));
-    return game;
+    return { ...this.lobby.choices, pacing: this.pacing };
   }
 
   get phase(): RacerPhase {
@@ -147,14 +129,6 @@ export class RacerGame {
 
   private newPlayer(base: BasePlayer): RacerPlayer {
     return { ...base, answers: [], correct: 0, wrong: 0, turnsDriven: 0, mphGained: 0, failsAsDriver: 0 };
-  }
-
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): RacerPlayer {
-    const player = this.session.addPlayer(rawNickname, avatar, (base) => this.newPlayer(base));
-    // why: late joiners get their turn at the wheel in this round of the bag.
-    this.bag.splice(Math.floor(this.session.rng() * (this.bag.length + 1)), 0, player.id);
-    this.session.changed();
-    return player;
   }
 
   /** why: a driver who leaves while choosing locks in the lever they left, so the race keeps moving. */
@@ -203,8 +177,7 @@ export class RacerGame {
   }
 
   start(pacing?: Pacing): void {
-    this.session.start(() => {
-      if (pacing) this.session.paced.pacing = pacing;
+    this.session.start(pacing, () => {
       this.beginTurn(0);
     });
   }
@@ -428,17 +401,13 @@ export function buildRacerResults(game: RacerGame): ResultsSheet {
   );
 }
 
-export const racerMode: ModeEntry<"racer"> = {
+export const racerMode: ModeEntry<"racer"> = pacedModeEntry<"racer">({
   ...racerShared,
   defaultSettings: { theme: THEMED_MODES.racer.default },
   readSettings: (raw, current) => ({ theme: pickTheme(raw.theme, modeTheme("racer", current.theme), "racer") }),
-  start(lobby, ctx) {
-    const game = RacerGame.fromLobby(lobby, handoffOptions(ctx));
-    return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.questions.length} question(s)` };
-  },
-  session: (game) => pacedControls(game.session, game),
-  join: (game, nickname, avatar) => game.join(nickname, avatar),
-  teams: () => null,
+  create: (lobby, ctx) => new RacerGame(lobby, ctx),
+  startLog: (game) => `${racerShared.name} started with ${game.players.size} player(s), ${game.questions.length} question(s)`,
+  pacingCommands: (game) => game,
   results: buildRacerResults,
   handle(game, playerId, msg) {
     switch (msg.type) {
@@ -452,4 +421,4 @@ export const racerMode: ModeEntry<"racer"> = {
         return unhandled(msg);
     }
   },
-};
+});

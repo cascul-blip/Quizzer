@@ -1,23 +1,22 @@
 import type { AnswerValue } from "../../shared/answer-match.ts";
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import { cleanAvatar } from "../../shared/avatars.ts";
 import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
 import type { ClassicPhase, HostClassicState, RankedEntry } from "../../shared/modes/classic.ts";
 import type { PlayerView, ShuffleOptions } from "../../shared/protocol.ts";
 import type { Question, Quiz } from "../../shared/quiz-schema.ts";
-import type { Clock } from "./common.ts";
 import { GameError, preparePlayOrder } from "./common.ts";
-import type { LobbyChoices } from "./lobby-facts.ts";
+import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
-import { buildPodium, emptyPodium } from "./podium.ts";
+import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
 import { sheet } from "./results.ts";
 import type { BasePlayer } from "./roster.ts";
 import { scoreAnswer } from "./scoring.ts";
 import { most, rankBy } from "./standings.ts";
+import type { HubStart } from "./start-context.ts";
 
 export { AUTO_REVEAL_MS, type Clock, GameError, GRACE_MS, preparePlayOrder } from "./common.ts";
 
@@ -36,49 +35,35 @@ interface Player extends BasePlayer {
   answers: (Answer | undefined)[];
 }
 
-interface GameOptions {
-  clock?: Clock;
-  rng?: () => number;
-  pacing?: Pacing;
-  onChange?: () => void;
-  onActivity?: (playerId: string) => void;
-  onFinish?: (game: ClassicGame) => void;
-  shuffle?: ShuffleOptions;
-}
-
 export class ClassicGame {
   readonly quiz: Quiz;
   readonly quizId: string;
   readonly title: string;
   questions: Question[];
-  shuffle: ShuffleOptions;
   readonly runningMode = "classic" as const;
 
   private readonly source: Question[];
   readonly session: PacedSession<Player, "lobby" | "leaderboard", Podium<Player, Player, never>, ClassicGame>;
   private batch: { ranked?: (Player & { rank: number })[]; rankById?: Map<string, number> } | null = null;
 
-  constructor(quiz: Quiz, opts: GameOptions = {}) {
+  constructor(lobby: LobbyFacts<"classic">, ctx: HubStart<ClassicGame>) {
+    const quiz = lobby.quiz;
     this.quiz = quiz;
     this.quizId = quiz.id;
     this.title = quiz.title;
     this.source = quiz.questions;
     this.questions = preparePlayOrder(quiz.questions, { questions: false, answers: false });
-    this.shuffle = opts.shuffle ?? { questions: quiz.settings.shuffleQuestions, answers: quiz.settings.shuffleAnswers };
-    this.session = new PacedSession<Player, "lobby" | "leaderboard", Podium<Player, Player, never>, ClassicGame>({
-      game: this,
-      clock: opts.clock,
-      rng: opts.rng,
+    this.setup = lobby.choices;
+    this.session = PacedSession.fromLobby<Player, "lobby" | "leaderboard", Player, never, ClassicGame>(lobby, ctx, this, {
       initial: "lobby",
-      pacing: opts.pacing ?? "manual",
       questions: () => this.questions,
-      source: quiz.questions,
       afterReveal: ["leaderboard"],
       hideAutoCountdown: true,
       settle: () => this.settleQuestion(),
       advance: () => this.afterReveal(),
-      podium: { build: () => this.buildPodium(), empty: () => emptyPodium({}) },
-      hub: { onChange: opts.onChange, onActivity: opts.onActivity, onFinish: opts.onFinish },
+      podium: { build: () => this.buildPodium() },
+      awards: {},
+      newJoiner: newPlayer,
     });
   }
 
@@ -94,7 +79,7 @@ export class ClassicGame {
     return this.session.paced.pacing;
   }
 
-  setup!: LobbyChoices;
+  readonly setup: LobbyChoices;
 
   get choices(): LobbyChoices {
     return { ...this.setup, pacing: this.pacing };
@@ -114,16 +99,6 @@ export class ClassicGame {
 
   get currentQuestion(): Question | null {
     return this.session.paced.currentQuestion;
-  }
-
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): Player {
-    const player = this.session.addPlayer(rawNickname, avatar, newPlayer);
-    this.session.changed();
-    return player;
-  }
-
-  adoptPlayers(players: Iterable<BasePlayer>): void {
-    this.session.adoptPlayers(players, newPlayer);
   }
 
   setAvatar(playerId: string, avatar: unknown, accessory: unknown): void {
@@ -149,17 +124,14 @@ export class ClassicGame {
 
   start(pacing?: Pacing): void {
     if (this.phase === "lobby" && this.questions.length === 0) throw new GameError("This quiz has no questions");
-    this.session.start(() => {
-      if (pacing) this.session.paced.pacing = pacing;
-      this.questions = preparePlayOrder(this.source, this.shuffle, this.session.rng);
+    this.session.start(pacing, () => {
+      this.questions = preparePlayOrder(this.source, this.session.shuffle, this.session.rng);
       this.enterIntro(0);
     });
   }
 
   setShuffle(opts: ShuffleOptions): void {
-    if (this.phase !== "lobby") throw new GameError("Shuffle can only be changed before the game starts");
-    this.shuffle = { questions: !!opts.questions, answers: !!opts.answers };
-    this.session.changed();
+    this.session.setShuffle(opts);
   }
 
   setPacing(pacing: Pacing): void {

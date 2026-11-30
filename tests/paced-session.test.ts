@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { pacedControls } from "../src/server/game/mode-entry.ts";
 import type { PacedAnswer } from "../src/server/game/paced-round.ts";
 import { PacedSession } from "../src/server/game/paced-session.ts";
+import { emptyPodium } from "../src/server/game/podium.ts";
 import type { BasePlayer } from "../src/server/game/roster.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import type { MemoryAwardKey } from "../src/shared/modes/memory.ts";
+import { memoryShared } from "../src/shared/modes/memory.ts";
+import { FakeClock, lobbyFacts, sampleQuiz } from "./helpers.ts";
 
 type TestPlayer = BasePlayer & { answers: (PacedAnswer | undefined)[] };
 
@@ -28,6 +30,7 @@ function setup(onDeparted?: Departed) {
     advance: () => session.paced.intro(session.paced.qIndex + 1),
     cleanup: () => events.push("cleanup"),
     podium: { build: () => [...events], empty: () => [] },
+    newJoiner: (base) => ({ ...base, answers: [] }),
     onDeparted: (player, reason) => {
       departures.push(`${player.nickname} ${reason}`);
       onDeparted?.(session, player, reason);
@@ -41,8 +44,8 @@ function setup(onDeparted?: Departed) {
       onFinish: () => calls.finish++,
     },
   });
-  const join = (name: string) => session.addPlayer(name, null, (base) => ({ ...base, answers: [] }));
-  const start = () => session.start(() => session.paced.intro(0));
+  const join = (name: string) => session.join(name, null);
+  const start = () => session.start(undefined, () => session.paced.intro(0));
   const open = () => {
     start();
     session.paced.open();
@@ -62,12 +65,24 @@ describe("Paced session", () => {
     expect(start).toThrow("The game has already started");
   });
 
+  test("shuffle changes before the start, broadcasting once, and is refused after it", () => {
+    const { session, calls, join, start } = setup();
+    join("Ann");
+    const before = calls.change;
+    session.setShuffle({ questions: true, answers: false });
+    expect(session.shuffle).toEqual({ questions: true, answers: false });
+    expect(calls.change).toBe(before + 1);
+    start();
+    expect(() => session.setShuffle({ questions: false, answers: true })).toThrow("Shuffle can only be changed before the game starts");
+    expect(session.shuffle).toEqual({ questions: true, answers: false });
+  });
+
   test("refuses to start once finished", () => {
     const { join, session, calls } = setup();
     join("Ann");
     session.end();
     const changes = calls.change;
-    expect(() => session.start(() => session.paced.intro(0))).toThrow("This game has finished");
+    expect(() => session.start(undefined, () => session.paced.intro(0))).toThrow("This game has finished");
     expect(session.phase).toBe("podium");
     expect(calls.change).toBe(changes);
   });
@@ -76,7 +91,7 @@ describe("Paced session", () => {
     const { join, session, start } = setup();
     join("Ann");
     expect(() =>
-      session.start(() => {
+      session.start(undefined, () => {
         throw new Error("boom");
       }),
     ).toThrow("boom");
@@ -333,28 +348,6 @@ describe("Paced session", () => {
     expect(session.phase).toBe("reveal");
   });
 
-  test("pacedControls sends lifecycle commands to the session and pacing commands to the mode", () => {
-    const { join, session } = setup();
-    const ann = join("Ann");
-    const calls: string[] = [];
-    const controls = pacedControls(session, {
-      pacing: "auto",
-      setPacing: (pacing) => calls.push(`setPacing ${pacing}`),
-      next: () => calls.push("next"),
-      skip: () => calls.push("skip"),
-    });
-    controls.setPacing("manual");
-    controls.next();
-    controls.skip();
-    expect(calls).toEqual(["setPacing manual", "next", "skip"]);
-    expect(controls.pacing).toBe("auto");
-    expect(controls.byToken(ann.token)).toBe(ann);
-    expect(controls.kick(ann.id)).toBe(ann);
-    expect(session.players.size).toBe(0);
-    controls.end();
-    expect(session.phase).toBe("podium");
-  });
-
   test("set pacing applies at once and broadcasts once", () => {
     const { join, open, session, calls, clock } = setup();
     join("Ann");
@@ -366,5 +359,118 @@ describe("Paced session", () => {
     expect(calls.change).toBe(1);
     clock.advance(60_000);
     expect(session.phase).toBe("intro");
+  });
+});
+
+// why: direct tests of lobby adoption, joining and start(pacing) on the Paced session (CODING_STANDARDS > Extractions), with a fake paced mode.
+type FakePlayer = BasePlayer & { answers: (PacedAnswer | undefined)[]; seat: string };
+
+function fakeMode(opts: { lobbyPlayer?: boolean; pacing?: "auto" | "manual"; players?: string[] } = {}) {
+  const lobby = lobbyFacts("memory", { players: opts.players ?? ["Ana", "Ben"] });
+  const facts = opts.pacing ? { ...lobby, pacing: opts.pacing } : lobby;
+  const seats: string[] = [];
+  const calls = { change: 0, finished: [] as unknown[] };
+  const sizes: number[] = [];
+  const game = { name: "fake" };
+  const ref: { session?: PacedSession<FakePlayer, never, unknown> } = {};
+  const session = PacedSession.fromLobby<FakePlayer, never, FakePlayer, MemoryAwardKey, typeof game>(
+    facts,
+    { clock: new FakeClock(), rng: () => 0, onChange: () => calls.change++, onActivity: () => {}, onFinish: (g) => calls.finished.push(g) },
+    game,
+    {
+      initial: "intro",
+      questions: () => facts.quiz.questions,
+      settle: () => {},
+      advance: () => {},
+      newJoiner: (base) => {
+        seats.push(base.nickname);
+        if (ref.session) sizes.push(ref.session.players.size);
+        return { ...base, answers: [], seat: "joiner" };
+      },
+      lobbyPlayer: opts.lobbyPlayer ? (base) => ({ ...base, answers: [], seat: "lobby" }) : undefined,
+      awards: memoryShared.awards,
+      podium: { build: () => emptyPodium<FakePlayer, FakePlayer, MemoryAwardKey>(memoryShared.awards) },
+    },
+  );
+  ref.session = session;
+  return { lobby: facts, session, seats, sizes, calls, game };
+}
+
+describe("Paced session from the lobby", () => {
+  test("adopts the lobby players with their avatars, and takes pacing and shuffle from the lobby", () => {
+    const { lobby, session } = fakeMode({ pacing: "manual" });
+    expect([...session.players.values()].map((p) => [p.id, p.nickname, p.avatar, p.seat])).toEqual(
+      lobby.players.map((p) => [p.id, p.nickname, p.avatar, "joiner"]),
+    );
+    expect(session.pacing).toBe("manual");
+    expect(session.shuffle).toEqual(lobby.shuffle);
+  });
+
+  test("lobby players get the lobbyPlayer state and do not run newJoiner", () => {
+    const { session, seats } = fakeMode({ lobbyPlayer: true });
+    expect([...session.players.values()].map((p) => p.seat)).toEqual(["lobby", "lobby"]);
+    expect(seats).toEqual([]);
+  });
+
+  test("without lobbyPlayer, lobby players get the newJoiner state", () => {
+    const { seats } = fakeMode();
+    expect(seats).toEqual(["Ana", "Ben"]);
+  });
+
+  test("a join adds the player with the newJoiner state and broadcasts once", () => {
+    const { session, seats, calls } = fakeMode({ lobbyPlayer: true });
+    const cara = session.join("Cara", null);
+    expect(cara.seat).toBe("joiner");
+    expect(session.players.get(cara.id)).toBe(cara);
+    expect(seats).toEqual(["Cara"]);
+    expect(calls.change).toBe(1);
+  });
+
+  test("newJoiner runs before the player is in the Roster", () => {
+    const { session, sizes } = fakeMode({ lobbyPlayer: true });
+    session.join("Cara", null);
+    expect(sizes).toEqual([2]);
+  });
+
+  test("a join refused for a taken nickname leaves mode state untouched and does not broadcast", () => {
+    const { session, seats, calls } = fakeMode({ lobbyPlayer: true });
+    expect(() => session.join("ana", null)).toThrow("That nickname is taken, pick another");
+    expect(seats).toEqual([]);
+    expect(session.players.size).toBe(2);
+    expect(calls.change).toBe(0);
+  });
+
+  test("a join once the game has finished is refused and leaves mode state untouched", () => {
+    const { session, seats, calls } = fakeMode({ lobbyPlayer: true });
+    session.end();
+    const changes = calls.change;
+    expect(() => session.join("Cara", null)).toThrow("This game has finished");
+    expect(seats).toEqual([]);
+    expect(calls.change).toBe(changes);
+  });
+
+  test("start(pacing, begin) applies the pacing, then runs begin", () => {
+    const { session } = fakeMode({ pacing: "auto" });
+    const seen: string[] = [];
+    session.start("manual", () => seen.push(session.pacing));
+    expect(seen).toEqual(["manual"]);
+  });
+
+  test("start without a pacing keeps the lobby's", () => {
+    const { session } = fakeMode({ pacing: "manual" });
+    session.start(undefined, () => {});
+    expect(session.pacing).toBe("manual");
+  });
+
+  test("a refused start does not apply the pacing", () => {
+    const { session } = fakeMode({ pacing: "auto", players: [] });
+    expect(() => session.start("manual", () => {})).toThrow("Wait for at least one player to join");
+    expect(session.pacing).toBe("auto");
+  });
+
+  test("finishing hands the game back to the hub", () => {
+    const { session, calls, game } = fakeMode();
+    session.end();
+    expect(calls.finished).toEqual([game]);
   });
 });

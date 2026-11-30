@@ -8,7 +8,7 @@ export interface AwardDeclarations<P, K extends string> {
   values: Readonly<Record<K, (player: P) => number>>;
 }
 
-interface PodiumPlayer {
+export interface PodiumPlayer {
   id: string;
   nickname: string;
 }

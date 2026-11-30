@@ -2,27 +2,17 @@ import { answerOf } from "../../shared/answer-match.ts";
 import { classicShared } from "../../shared/modes/classic.ts";
 import { buildClassicResults, ClassicGame } from "./classic.ts";
 import type { ModeEntry } from "./mode-entry.ts";
-import { handoffOptions, pacedControls, unhandled } from "./mode-entry.ts";
+import { pacedModeEntry, unhandled } from "./mode-entry.ts";
 
-export const classicMode: ModeEntry<"classic"> = {
+export const classicMode: ModeEntry<"classic"> = pacedModeEntry<"classic">({
   ...classicShared,
   lobbyControlError: (message) => message,
   defaultSettings: {},
   readSettings: () => ({}),
-  start(lobby, ctx) {
-    const game = new ClassicGame(lobby.quiz, {
-      ...handoffOptions(ctx),
-      pacing: lobby.pacing,
-      shuffle: lobby.shuffle,
-    });
-    game.setup = lobby.choices;
-    game.adoptPlayers(lobby.players);
-    return { game, log: null };
-  },
-  session: (game) => pacedControls(game.session, game),
-  join: (game, nickname, avatar) => game.join(nickname, avatar),
+  create: (lobby, ctx) => new ClassicGame(lobby, ctx),
+  startLog: () => null,
+  pacingCommands: (game) => game,
   viewBatch: (game, send) => game.viewBatch(send),
-  teams: () => null,
   results: buildClassicResults,
   handle(game, playerId, msg) {
     switch (msg.type) {
@@ -36,4 +26,4 @@ export const classicMode: ModeEntry<"classic"> = {
         return unhandled(msg);
     }
   },
-};
+});

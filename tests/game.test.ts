@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { ClassicGame } from "../src/server/game/classic.ts";
 import { AUTO_LEADERBOARD_MS, AUTO_REVEAL_MS, GameError, GRACE_MS, INTRO_MS, preparePlayOrder } from "../src/server/game/classic.ts";
+import { classicMode } from "../src/server/game/classic-entry.ts";
 import { fightMode } from "../src/server/game/fight.ts";
 import { landMode } from "../src/server/game/land.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
@@ -23,16 +24,16 @@ function toOpen(game: ClassicGame, clock: FakeClock) {
 describe("joining", () => {
   test("nicknames are trimmed and unique (case-insensitive)", () => {
     const { game } = setup();
-    expect(game.join("  Ann   Lee ").nickname).toBe("Ann Lee");
-    expect(() => game.join("ann lee")).toThrow(GameError);
-    expect(() => game.join("")).toThrow(GameError);
-    expect(() => game.join("x".repeat(21))).toThrow(GameError);
-    expect(() => game.join(42)).toThrow(GameError);
+    expect(game.session.join("  Ann   Lee ").nickname).toBe("Ann Lee");
+    expect(() => game.session.join("ann lee")).toThrow(GameError);
+    expect(() => game.session.join("")).toThrow(GameError);
+    expect(() => game.session.join("x".repeat(21))).toThrow(GameError);
+    expect(() => game.session.join(42)).toThrow(GameError);
   });
 
   test("resume by token", () => {
     const { game } = setup();
-    const p = game.join("A");
+    const p = game.session.join("A");
     expect(game.session.byToken(p.token)?.id).toBe(p.id);
     expect(game.session.byToken("nope")).toBeNull();
   });
@@ -41,8 +42,8 @@ describe("joining", () => {
 describe("question flow", () => {
   test("closes early when every connected player has answered, and scores by speed", () => {
     const { game, clock } = setup();
-    const a = game.join("A");
-    const b = game.join("B");
+    const a = game.session.join("A");
+    const b = game.session.join("B");
     game.start();
     toOpen(game, clock);
 
@@ -65,8 +66,8 @@ describe("question flow", () => {
 
   test("disconnected players don't hold up the question", () => {
     const { game, clock } = setup();
-    const a = game.join("A");
-    const b = game.join("B");
+    const a = game.session.join("A");
+    const b = game.session.join("B");
     game.start();
     toOpen(game, clock);
     game.answer(a.id, 0, 1);
@@ -77,8 +78,8 @@ describe("question flow", () => {
 
   test("times out after the limit plus grace; late answers rejected", () => {
     const { game, clock } = setup();
-    const a = game.join("A");
-    game.join("B");
+    const a = game.session.join("A");
+    game.session.join("B");
     game.start();
     toOpen(game, clock);
     clock.advance(20_000 + GRACE_MS - 1);
@@ -92,8 +93,8 @@ describe("question flow", () => {
 
   test("answers for the wrong question or out-of-range options are rejected", () => {
     const { game, clock } = setup();
-    const a = game.join("A");
-    game.join("B");
+    const a = game.session.join("A");
+    game.session.join("B");
     game.start();
     expect(game.answer(a.id, 0, 1)).toBe(false);
     clock.advance(INTRO_MS);
@@ -106,9 +107,9 @@ describe("question flow", () => {
 
   test("multiple correct answers: any of them counts", () => {
     const { game, clock } = setup();
-    const a = game.join("A");
-    const b = game.join("B");
-    const c = game.join("C");
+    const a = game.session.join("A");
+    const b = game.session.join("B");
+    const c = game.session.join("C");
     game.start();
     for (let i = 0; i < 2; i++) {
       toOpen(game, clock);
@@ -125,7 +126,7 @@ describe("question flow", () => {
 
   test("manual pacing walks through every phase to the podium", () => {
     const { game, clock, finished } = setup();
-    game.join("A");
+    game.session.join("A");
     game.start();
     const seen: string[] = [];
     for (let guard = 0; guard < 50 && game.phase !== "podium"; guard++) {
@@ -141,7 +142,7 @@ describe("question flow", () => {
 
   test("manual pacing waits on reveal", () => {
     const { game, clock } = setup();
-    game.join("A");
+    game.session.join("A");
     game.start();
     toOpen(game, clock);
     game.skip();
@@ -151,8 +152,8 @@ describe("question flow", () => {
 
   test("skip during the intro only opens the question", () => {
     const { game } = setup();
-    const a = game.join("A");
-    game.join("B");
+    const a = game.session.join("A");
+    game.session.join("B");
     game.start();
     expect(game.phase).toBe("intro");
     game.skip();
@@ -164,7 +165,7 @@ describe("question flow", () => {
 
   test("auto pacing advances reveal → leaderboard → next intro", () => {
     const { game, clock } = setup({ pacing: "auto" });
-    game.join("A");
+    game.session.join("A");
     game.start();
     toOpen(game, clock);
     game.skip();
@@ -178,7 +179,7 @@ describe("question flow", () => {
 
   test("switching to auto mid-reveal schedules the advance", () => {
     const { game, clock } = setup();
-    game.join("A");
+    game.session.join("A");
     game.start();
     toOpen(game, clock);
     game.skip();
@@ -189,7 +190,7 @@ describe("question flow", () => {
 
   test("end() jumps to the podium from anywhere", () => {
     const { game, clock, finished } = setup();
-    const a = game.join("A");
+    const a = game.session.join("A");
     game.start();
     toOpen(game, clock);
     game.answer(a.id, 0, 1);
@@ -197,15 +198,15 @@ describe("question flow", () => {
     expect(game.phase).toBe("podium");
     expect(a.score).toBeGreaterThan(0);
     expect(finished()).toBe(1);
-    expect(() => game.join("Late")).toThrow(/finished/);
+    expect(() => game.session.join("Late")).toThrow(/finished/);
   });
 
   test("a disconnect updates the screens once", () => {
     const clock = new FakeClock();
     let changes = 0;
     const game = classicGame(sampleQuiz(), { clock, onChange: () => changes++ });
-    const a = game.join("A");
-    const b = game.join("B");
+    const a = game.session.join("A");
+    const b = game.session.join("B");
     game.start();
     toOpen(game, clock);
     game.answer(b.id, 0, 1);
@@ -217,19 +218,19 @@ describe("question flow", () => {
 
   test("kick removes the player and invalidates their token", () => {
     const { game } = setup();
-    const a = game.join("A");
+    const a = game.session.join("A");
     game.session.kick(a.id);
     expect(game.players.size).toBe(0);
     expect(game.session.byToken(a.token)).toBeNull();
-    expect(game.join("A").nickname).toBe("A");
+    expect(game.session.join("A").nickname).toBe("A");
   });
 });
 
 describe("views", () => {
   test("players never see the correct answer before the reveal", () => {
     const { game, clock } = setup();
-    const a = game.join("A");
-    game.join("B");
+    const a = game.session.join("A");
+    game.session.join("B");
     game.start();
     let v = game.playerView(a.id);
     expect(v.kind === "classic" && v.question?.options).toEqual([]);
@@ -248,7 +249,7 @@ describe("views", () => {
 
   test("a batch of views (one broadcast) ranks the class once and matches views built one by one", () => {
     const { game, clock } = setup();
-    const ids = ["A", "B", "C", "D"].map((n) => game.join(n).id);
+    const ids = ["A", "B", "C", "D"].map((n) => game.session.join(n).id);
     const batched = () => {
       const ranked = spyOn(game, "ranked");
       const views = game.viewBatch(() => ids.map((id) => game.playerView(id)));
@@ -270,7 +271,7 @@ describe("views", () => {
 
   test("remainingMs counts down", () => {
     const { game, clock } = setup();
-    game.join("A");
+    game.session.join("A");
     game.start();
     clock.advance(INTRO_MS + 5000);
     expect(game.hostView().question!.remainingMs).toBe(15_000);
@@ -339,9 +340,9 @@ describe("lobby shuffle options", () => {
     const clock = new FakeClock();
     const quiz = sampleQuiz({ settings: { shuffleQuestions: true, shuffleAnswers: false } });
     const game = classicGame(quiz, { clock, rng: () => 0 });
-    expect(game.shuffle).toEqual({ questions: true, answers: false });
+    expect(game.session.shuffle).toEqual({ questions: true, answers: false });
     expect(game.questions.map((q) => q.id)).toEqual(["q1", "q2", "q3"]);
-    game.join("A");
+    game.session.join("A");
     game.start();
     expect(game.questions.map((q) => q.id)).toEqual(["q2", "q3", "q1"]);
   });
@@ -349,8 +350,8 @@ describe("lobby shuffle options", () => {
   test("the host can change them in the lobby only", () => {
     const game = classicGame(sampleQuiz(), { clock: new FakeClock(), rng: () => 0 });
     game.setShuffle({ questions: false, answers: true });
-    expect(game.shuffle).toEqual({ questions: false, answers: true });
-    game.join("A");
+    expect(game.session.shuffle).toEqual({ questions: false, answers: true });
+    game.session.join("A");
     game.start();
     expect(game.questions.map((q) => q.id)).toEqual(["q1", "q2", "q3"]);
     expect(game.questions[0]!.options).toEqual(["4", "5", "22", "3"]);
@@ -493,8 +494,8 @@ describe("streaks", () => {
     const clock = new FakeClock();
     const q = (i: number) => ({ id: `q${i}`, type: "true_false" as const, text: `Q${i}`, timeLimitSec: 10, options: ["True", "False"], correct: [0] });
     const game = classicGame(sampleQuiz({ questions: [1, 2, 3, 4, 5, 6].map(q) }), { clock });
-    const a = game.join("A");
-    const b = game.join("B");
+    const a = game.session.join("A");
+    const b = game.session.join("B");
     game.start();
     const aPicks = [0, 0, 0, 0, 1, 0];
     const bPicks = [0, null, 0, 0, 0, 0];
@@ -521,7 +522,7 @@ describe("streaks", () => {
 test("answer avatars list pickers in answer order and match the counts", () => {
   const clock = new FakeClock();
   const game = classicGame(sampleQuiz(), { clock });
-  const ps = ["P1", "P2", "P3", "P4"].map((n) => game.join(n));
+  const ps = ["P1", "P2", "P3", "P4"].map((n) => game.session.join(n));
   game.start();
   clock.advance(INTRO_MS);
   for (const [p, opt] of [
@@ -536,4 +537,30 @@ test("answer avatars list pickers in answer order and match the counts", () => {
   const v = game.hostView();
   expect(v.answerAvatars![1]).toEqual([ps[2]!.avatar, ps[0]!.avatar, ps[3]!.avatar]);
   expect(v.answerAvatars!.map((x) => x.length)).toEqual(v.answerCounts!);
+});
+
+describe("Classic through its mode entry", () => {
+  test("the entry's pacing commands are Classic's own: switching to auto on the leaderboard schedules the hidden auto advance", () => {
+    const clock = new FakeClock();
+    const game = classicGame(sampleQuiz(), { clock });
+    const a = game.session.join("Ana");
+    game.start();
+    game.session.skip();
+    game.answer(a.id, 0, 0);
+    game.session.next();
+    game.session.next();
+    expect(game.phase).toBe("leaderboard");
+    classicMode.session(game).setPacing("auto");
+    expect(classicMode.session(game).pacing).toBe("auto");
+    clock.advance(AUTO_LEADERBOARD_MS);
+    expect(game.phase).toBe("intro");
+  });
+
+  test("joining through the entry refuses once the game has finished", () => {
+    const game = classicGame(sampleQuiz(), { clock: new FakeClock() });
+    classicMode.join(game, "Ana");
+    game.start();
+    classicMode.session(game).end();
+    expect(() => classicMode.join(game, "Ben")).toThrow("This game has finished");
+  });
 });

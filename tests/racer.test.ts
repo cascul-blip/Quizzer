@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
-import type { RacerPlayer } from "../src/server/game/racer.ts";
-import { AUTO_REVEAL_MS, buildRacerResults, CONFIDENCE_MS, GRACE_MS, INTRO_MS, RacerGame } from "../src/server/game/racer.ts";
+import type { StartContext } from "../src/server/game/mode-entry.ts";
+import type { RacerGame, RacerPlayer } from "../src/server/game/racer.ts";
+import { AUTO_REVEAL_MS, buildRacerResults, CONFIDENCE_MS, GRACE_MS, INTRO_MS, racerMode } from "../src/server/game/racer.ts";
 import { records } from "../src/server/game/results.ts";
 import type { Pacing } from "../src/shared/mode-views.ts";
 import type { ShuffleOptions } from "../src/shared/protocol.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
 import type { RacerConfidence } from "../src/shared/racer-rules.ts";
-import { FakeClock, sampleQuiz } from "./helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "./helpers.ts";
 
 function quiz(count = 8): Quiz {
   return sampleQuiz({
@@ -27,6 +28,12 @@ function seeded(seed = 42) {
   return () => (s = (s * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32;
 }
 
+function launch(lobby: Lobby, ctx: Partial<StartContext> = {}): RacerGame {
+  return racerMode.start(lobby.handoffFacts("racer"), startContext(ctx)).game;
+}
+
+const join = (game: RacerGame, nickname: unknown) => racerMode.join(game, nickname) as RacerPlayer;
+
 function setup(names: string[], opts: { questions?: number; pacing?: Pacing; shuffle?: ShuffleOptions; seed?: number } = {}) {
   const clock = new FakeClock();
   let finished = 0;
@@ -34,7 +41,7 @@ function setup(names: string[], opts: { questions?: number; pacing?: Pacing; shu
   lobby.setMode("racer");
   if (opts.shuffle) lobby.setShuffle(opts.shuffle);
   for (const n of names) lobby.join(n);
-  const game = RacerGame.fromLobby(lobby.handoffFacts("racer"), { clock, rng: seeded(opts.seed), onFinish: () => finished++ });
+  const game = launch(lobby, { clock, rng: seeded(opts.seed), onFinish: () => finished++ });
   game.start();
   return { clock, game, lobby, finished: () => finished };
 }
@@ -108,7 +115,8 @@ describe("Racer", () => {
   });
 
   test("a game needs questions", () => {
-    expect(() => new RacerGame(quiz(0), { shuffle: { questions: false, answers: false } })).toThrow("no questions");
+    const lobby = new Lobby(quiz(0));
+    expect(() => launch(lobby)).toThrow("no questions");
   });
 
   test("driver bag: everyone drives once before anyone drives again", () => {
@@ -150,7 +158,7 @@ describe("Racer", () => {
   test("driver bag: late joiners and kicked players", () => {
     const { game, clock } = setup(["A", "B"]);
     const drivers = [game.driver!.nickname];
-    const late = game.join("Late");
+    const late = join(game, "Late");
     for (let i = 0; i < 2; i++) {
       turn(game, clock, "low", "all");
       game.next();
@@ -548,7 +556,7 @@ describe("Racer", () => {
     const clock = new FakeClock();
     const lobby = new Lobby(quiz());
     lobby.join("A");
-    const game = RacerGame.fromLobby(lobby.handoffFacts("racer"), { clock, rng: seeded() });
+    const game = launch(lobby, { clock, rng: seeded() });
     game.start("auto");
     expect(game.pacing).toBe("auto");
   });
@@ -605,24 +613,24 @@ describe("Racer", () => {
 
   test("late joiners can join in any phase but the podium, and answer an open question", () => {
     const { game, clock } = setup(["A", "B"], { questions: 2 });
-    const c = game.join("C");
+    const c = join(game, "C");
     expect(game.playerView(c.id)).toMatchObject({ phase: "confidence", isDriver: false, playerCount: 3 });
     toOpen(game, clock, "high");
-    const d = game.join("D");
-    expect(() => game.join("d")).toThrow("taken");
+    const d = join(game, "D");
+    expect(() => join(game, "d")).toThrow("taken");
     expect(game.playerView(d.id)!.question!.options).toEqual(["yes", "no", "maybe"]);
     for (const n of ["A", "B", "C"]) answer(game, byName(game, n), true);
     expect(game.phase).toBe("open");
     expect(answer(game, d, true)).toBe(true);
     expect(game.phase).toBe("reveal");
     expect(game.lastTurn).toMatchObject({ correct: 4, total: 4, gainMph: 40 });
-    const e = game.join("E");
+    const e = join(game, "E");
     expect(game.playerView(e.id)).toMatchObject({ phase: "reveal", myChoice: null, reveal: { choice: null, correct: [0], wasCorrect: false } });
     game.next();
     turn(game, clock, "low", "all");
     game.next();
     expect(game.phase).toBe("podium");
-    expect(() => game.join("F")).toThrow("finished");
+    expect(() => join(game, "F")).toThrow("finished");
   });
 
   test("reconnecting by token gives a complete snapshot of the turn", () => {
@@ -809,7 +817,7 @@ describe("Racer themes", () => {
     for (const theme of ["classic", "christmas"] as const) {
       lobby.setModeSettings("racer", { theme });
       expect(lobby.hostView().settings.racer.theme).toBe(theme);
-      const game = RacerGame.fromLobby(lobby.handoffFacts("racer"), { clock: new FakeClock() });
+      const game = launch(lobby, { clock: new FakeClock() });
       game.start();
       expect(game.hostView().theme).toBe(theme);
       expect(game.playerView(p.id)!.theme).toBe(theme);

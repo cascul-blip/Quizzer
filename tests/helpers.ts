@@ -1,12 +1,14 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Clock } from "../src/server/game/classic.ts";
-import { ClassicGame } from "../src/server/game/classic.ts";
+import type { ClassicGame, Clock } from "../src/server/game/classic.ts";
+import { classicMode } from "../src/server/game/classic-entry.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import type { LobbyFacts } from "../src/server/game/lobby-facts.ts";
 import type { StartContext } from "../src/server/game/mode-entry.ts";
 import type { GameMode } from "../src/shared/mode-entries.ts";
+import type { Pacing } from "../src/shared/mode-views.ts";
+import type { ShuffleOptions } from "../src/shared/protocol.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
 
 export class FakeClock implements Clock {
@@ -61,8 +63,19 @@ export function sampleQuiz(overrides: Partial<Quiz> = {}): Quiz {
   };
 }
 
-export function classicGame(quiz: Quiz, opts?: ConstructorParameters<typeof ClassicGame>[1]): ClassicGame {
-  return new ClassicGame(quiz, opts);
+export interface ClassicGameOptions extends Partial<StartContext> {
+  pacing?: Pacing;
+  shuffle?: ShuffleOptions;
+}
+
+/** why: Classic tests build the game through the mode entry's start, from a lobby with no players. */
+export function classicGame(quiz: Quiz, opts: ClassicGameOptions = {}): ClassicGame {
+  const { pacing, shuffle, ...ctx } = opts;
+  const lobby = new Lobby(quiz);
+  lobby.setMode("classic");
+  if (pacing) lobby.setPacing(pacing);
+  if (shuffle) lobby.setShuffle(shuffle);
+  return classicMode.start(lobby.handoffFacts("classic"), startContext(ctx)).game;
 }
 
 export interface LobbyFactsOptions {
