@@ -125,3 +125,40 @@ test("Memory board on the projector reschedules the flip back when the time left
   dom.advance(1_700);
   expect(card(3).classList.contains("memory-flip-down")).toBe(true);
 });
+
+test("Memory score panel shows each player's matched pairs, remaining chip tokens, and active turn highlight during the Reveal phase", () => {
+  const players: MemoryView["players"] = [
+    { id: "noel", nickname: "Noel", avatar: { avatar: "reindeer", accessory: "none" }, pairs: 4, chips: 3, connected: true },
+    { id: "maya", nickname: "Maya", avatar: { avatar: "arcticfox", accessory: "none" }, pairs: 2, chips: 1, connected: true },
+    { id: "liam", nickname: "Liam", avatar: { avatar: "snowman", accessory: "none" }, pairs: 1, chips: 0, connected: true },
+    { id: "sofia", nickname: "Sofia", avatar: { avatar: "elf", accessory: "none" }, pairs: 5, chips: 7, connected: true },
+  ];
+
+  for (const phaseView of [turnView, { ...turnView, phase: "feedback" as const, feedback: { matched: true } }]) {
+    show({ ...phaseView, players });
+    const rows = [...dom.root.querySelectorAll<HTMLLIElement>("aside.memory-scores ol > li")];
+    expect(rows).toHaveLength(4);
+
+    const [noel, maya, liam, sofia] = rows as [HTMLLIElement, HTMLLIElement, HTMLLIElement, HTMLLIElement];
+    expect(noel.classList.contains("memory-active-score")).toBe(true);
+    expect(noel.querySelector(".memory-score-row span")?.textContent).toBe("Noel");
+    expect(noel.querySelector(".memory-score-row strong")?.textContent).toBe("4");
+    expect(noel.querySelector(".memory-chips")?.getAttribute("aria-label")).toBe("3 chips left");
+    expect(noel.querySelectorAll(".memory-chip")).toHaveLength(3);
+
+    expect(maya.classList.contains("memory-active-score")).toBe(false);
+    expect(maya.querySelector(".memory-score-row strong")?.textContent).toBe("2");
+    expect(maya.querySelector(".memory-chips")?.getAttribute("aria-label")).toBe("1 chip left");
+    expect(maya.querySelectorAll(".memory-chip")).toHaveLength(1);
+
+    expect(liam.querySelector(".memory-score-row strong")?.textContent).toBe("1");
+    expect(liam.querySelector(".memory-chips")?.getAttribute("aria-label")).toBe("0 chips left");
+    expect(liam.querySelector(".memory-chips")?.textContent).toBe("No chips");
+    expect(liam.querySelectorAll(".memory-chip")).toHaveLength(0);
+
+    expect(sofia.querySelector(".memory-score-row strong")?.textContent).toBe("5");
+    expect(sofia.querySelector(".memory-chips")?.getAttribute("aria-label")).toBe("7 chips left");
+    expect(sofia.querySelectorAll(".memory-chip")).toHaveLength(1);
+    expect(sofia.querySelector(".memory-chip-count")?.textContent).toBe("×7");
+  }
+});
