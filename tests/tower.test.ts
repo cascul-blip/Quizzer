@@ -460,21 +460,18 @@ describe("monster", () => {
 
 describe("Streamed pins (#498)", () => {
   test("play begins when the countdown ends: phase, time left and the first question", () => {
-    let changes = 0;
     const clock = new FakeClock();
     const lobby = new Lobby(allYesQuiz());
     lobby.setMode("tower");
     lobby.setModeSettings("tower", { teams: 2, minutes: 3, monster: false });
     const a = lobby.join("A");
-    const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock, onChange: () => changes++ })).game;
+    const game = towerMode.start(lobby.handoffFacts("tower"), startContext({ clock })).game;
     game.start();
     expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", remainingMs: COUNTDOWN_MS, question: null, feedback: null, build: null });
     expect(game.hostView()).toMatchObject({ phase: "countdown", remainingMs: COUNTDOWN_MS, nextMonsterRemainingMs: null });
     clock.advance(COUNTDOWN_MS - 1);
     expect(game.playerView(a.id)).toMatchObject({ phase: "countdown", remainingMs: 1, question: null });
-    const before = changes;
     clock.advance(1);
-    expect(changes).toBeGreaterThan(before);
     const v = game.playerView(a.id)!;
     expect(v).toMatchObject({ phase: "playing", remainingMs: 3 * 60_000, feedback: null });
     expect(v.question!.seq).toBe(1);

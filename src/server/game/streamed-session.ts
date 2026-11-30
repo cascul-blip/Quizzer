@@ -34,6 +34,13 @@ export interface StreamedViewFrame<Phase> {
 
 export type AnswerBroadcast = "changed" | "activity";
 
+/** why: Start of play: the play phase a mode enters when its countdown ends, whether the Game-length clock times it (with an optional handler for when time runs out), and the mode's own work at that moment. */
+export type StartOfPlay<Ph extends string> = {
+  phase: Ph;
+  /** why: the mode's own work, after Begin play and before the one broadcast. */
+  onPlay?: () => void;
+} & ({ timed: false } | { timed: true; onTimeUp?: () => void });
+
 type NewPlayerState<P> = (base: BasePlayer) => Omit<P, keyof AnswerTotals>;
 
 interface HubCallbacks {
@@ -230,11 +237,21 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.onActivity(playerId);
   }
 
-  start(beginPlaying: () => void): void {
+  /** why: given Start of play, the session runs it when the countdown ends; a mode whose play begins inside a later phase of its own passes its own continuation and calls Begin play itself. */
+  start(then: StartOfPlay<Ph> | (() => void)): void {
     if (this.started) throw new GameError("The game has already started");
     if (this.players.size === 0) throw new GameError("Wait for at least one player to join");
     this.started = true;
-    this.phases.set("countdown", this.countdownMs, beginPlaying);
+    this.phases.set("countdown", this.countdownMs, typeof then === "function" ? then : () => this.startPlay(then));
+    this.onChange();
+  }
+
+  private startPlay(play: StartOfPlay<Ph>): void {
+    if (this.phase !== "countdown") return;
+    if (play.timed) this.startGameLength(play.phase, play.onTimeUp);
+    else this.enterPhase(play.phase);
+    this.beginPlay();
+    play.onPlay?.();
     this.onChange();
   }
 

@@ -182,7 +182,6 @@ describe("Start of play pins: countdown length", () => {
 });
 
 describe("Start of play pins: Gift Grab ended during the countdown", () => {
-  // why: #507 asks for this as new behaviour, but ending the game already cancels the countdown timer, so it holds today.
   test("a game ended during the countdown doesn't start play or deal any questions", () => {
     const s = modes.gift();
     s.clock.advance(1000);

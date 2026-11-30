@@ -120,13 +120,7 @@ export class GiftGame {
   }
 
   start(): void {
-    this.session.start(() => this.beginPlaying());
-  }
-
-  private beginPlaying(): void {
-    this.session.startGameLength("playing", () => this.expire());
-    this.session.beginPlay();
-    this.session.changed();
+    this.session.start({ phase: "playing", timed: true, onTimeUp: () => this.expire() });
   }
 
   /** why: the last bonus rounds play out before the game finishes. */

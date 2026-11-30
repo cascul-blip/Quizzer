@@ -110,18 +110,13 @@ export class TowerGame {
   }
 
   start(): void {
-    this.session.start(() => this.beginPlaying());
+    this.session.start({ phase: "playing", timed: true, onPlay: () => this.scheduleMonster() });
   }
 
-  private beginPlaying(): void {
-    if (this.session.phase !== "countdown") return;
+  private scheduleMonster(): void {
+    if (!this.monsterEnabled) return;
     const ms = this.settings.minutes * 60_000;
-    this.session.startGameLength("playing");
-    this.session.beginPlay();
-    if (this.monsterEnabled) {
-      MONSTER_AT.forEach((frac, i) => this.session.setSlot(monsterSlot(i), Math.round(ms * frac), () => this.announceMonster()));
-    }
-    this.session.changed();
+    MONSTER_AT.forEach((frac, i) => this.session.setSlot(monsterSlot(i), Math.round(ms * frac), () => this.announceMonster()));
   }
 
   private nextMonsterRemainingMs(): number | null {

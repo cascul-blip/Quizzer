@@ -721,3 +721,111 @@ describe("Streamed session verbs", () => {
     expect(session.feedbackEndsAt(ann)).toBe(clock.now());
   });
 });
+
+describe("Start of play", () => {
+  const question = (session: StreamedSession<TestPlayer, Phase>, p: TestPlayer) => session.playerQuestion(p).fragment.question;
+
+  test("at the countdown's end the session enters play, runs Begin play, then the mode's on-play work, then broadcasts once", () => {
+    const { session, join, clock, calls } = setup();
+    const ann = join("Ann");
+    const seen: unknown[] = [];
+    session.start({
+      phase: "playing",
+      timed: true,
+      onPlay: () => seen.push({ phase: session.phase, timeLeft: session.phaseRemainingMs(), dealt: question(session, ann) !== null, changes: calls.change }),
+    });
+    const before = calls.change;
+    clock.advance(COUNTDOWN_MS - 1);
+    expect(seen).toEqual([]);
+    clock.advance(1);
+    expect(seen).toEqual([{ phase: "playing", timeLeft: 60_000, dealt: true, changes: before }]);
+    expect(calls.change).toBe(before + 1);
+  });
+
+  test("timed play counts down the full game length and finishes the game when it runs out", () => {
+    const { session, join, clock, calls } = setup();
+    join("Ann");
+    session.start({ phase: "playing", timed: true });
+    clock.advance(COUNTDOWN_MS + 20_000);
+    expect(session.phaseRemainingMs()).toBe(40_000);
+    clock.advance(40_000);
+    expect(session.phase).toBe("podium");
+    expect(calls.finish).toBe(1);
+  });
+
+  test("untimed play has no game-length clock and does not finish on its own", () => {
+    const { session, join, clock, calls } = setup({ minutes: null });
+    const ann = join("Ann");
+    session.start({ phase: "playing", timed: false });
+    clock.advance(COUNTDOWN_MS);
+    expect(session.phase).toBe("playing");
+    expect(session.phaseRemainingMs()).toBe(0);
+    expect(question(session, ann)).not.toBeNull();
+    clock.advance(10 * 60_000);
+    expect(session.phase).toBe("playing");
+    expect(calls.finish).toBe(0);
+  });
+
+  test("a handler for when time runs out replaces the finish", () => {
+    const { session, join, clock, calls } = setup();
+    join("Ann");
+    let timeUp = 0;
+    session.start({ phase: "playing", timed: true, onTimeUp: () => timeUp++ });
+    clock.advance(COUNTDOWN_MS + 60_000);
+    expect(timeUp).toBe(1);
+    expect(session.finished).toBe(false);
+    expect(calls.finish).toBe(0);
+  });
+
+  test("a game ended during the countdown stays ended when the countdown would have run out", () => {
+    const { session, join, clock, calls } = setup();
+    const ann = join("Ann");
+    let played = 0;
+    session.start({ phase: "playing", timed: true, onPlay: () => played++ });
+    session.end();
+    const changes = calls.change;
+    clock.advance(COUNTDOWN_MS + 60_000);
+    expect(session.phase).toBe("podium");
+    expect(played).toBe(0);
+    expect(question(session, ann)).toBeNull();
+    expect(calls.change).toBe(changes);
+    expect(calls.finish).toBe(1);
+  });
+
+  test("with the podium up before the countdown ends, play never starts and the podium is built once", () => {
+    const { session, join, clock, calls } = setup({ minutes: null });
+    join("Ann");
+    let played = 0;
+    session.start({ phase: "playing", timed: false, onPlay: () => played++ });
+    clock.advance(COUNTDOWN_MS - 1);
+    session.end();
+    expect(session.phase).toBe("podium");
+    clock.advance(1);
+    expect(session.phase).toBe("podium");
+    expect(played).toBe(0);
+    expect(calls.podium).toBe(1);
+  });
+
+  test("a second start is refused and play starts once", () => {
+    const { session, join, clock } = setup();
+    join("Ann");
+    let played = 0;
+    session.start({ phase: "playing", timed: true, onPlay: () => played++ });
+    expect(() => session.start({ phase: "playing", timed: true, onPlay: () => played++ })).toThrow("already started");
+    clock.advance(COUNTDOWN_MS);
+    expect(played).toBe(1);
+  });
+
+  test("start with a plain callback keeps leaving play to the mode", () => {
+    const { session, join, clock, calls } = setup();
+    const ann = join("Ann");
+    let ran = 0;
+    session.start(() => ran++);
+    const changes = calls.change;
+    clock.advance(COUNTDOWN_MS);
+    expect(ran).toBe(1);
+    expect(session.phase).toBe("countdown");
+    expect(question(session, ann)).toBeNull();
+    expect(calls.change).toBe(changes);
+  });
+});
