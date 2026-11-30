@@ -191,8 +191,8 @@ describe("Streamed mode entry adopts the lobby", () => {
     for (const shuffleAnswers of [false, true]) {
       const { game } = startFake({ quiz: fourOptions, shuffleAnswers });
       const p = [...game.session.players.values()][0]!;
-      game.session.stream.open(p);
-      const options = game.session.stream.fragment(p).question!.options;
+      game.session.beginPlay();
+      const options = game.session.playerQuestion(p).fragment.question!.options;
       expect(options.join("") === "ABCD").toBe(!shuffleAnswers);
     }
   });
@@ -201,11 +201,11 @@ describe("Streamed mode entry adopts the lobby", () => {
     for (const protect of [false, true]) {
       const { game, clock } = startFake({ quiz: fourOptions, protect });
       const p = [...game.session.players.values()][0]!;
-      game.session.stream.open(p);
-      game.session.answer(p.id, game.session.stream.fragment(p).question!.seq, 1);
+      game.session.beginPlay();
+      game.session.answer(p.id, game.session.playerQuestion(p).fragment.question!.seq, 1);
       clock.advance(5_000);
-      game.session.answer(p.id, game.session.stream.fragment(p).question!.seq, 1);
-      expect(game.session.stream.fragment(p).feedback!.penaltyDurationMs > 0).toBe(protect);
+      game.session.answer(p.id, game.session.playerQuestion(p).fragment.question!.seq, 1);
+      expect(game.session.playerQuestion(p).fragment.feedback!.penaltyDurationMs > 0).toBe(protect);
     }
   });
 

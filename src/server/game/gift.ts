@@ -256,7 +256,7 @@ export class GiftGame {
       correct: player.correct,
       progress: bonus ? GIFT_CORRECT_TO_PLAY : player.correct % GIFT_CORRECT_TO_PLAY,
       rank: this.session.phase === "podium" ? (this.session.podium.result(id)?.place ?? null) : null,
-      ...(this.session.phase === "podium" ? { question: null, feedback: null } : this.session.playerQuestion(player).fragment),
+      ...this.session.playerQuestion(player).fragment,
       bonus: bonus
         ? {
             round: player.rounds,

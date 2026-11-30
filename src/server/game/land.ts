@@ -357,8 +357,7 @@ export class LandGame {
   playerView(playerId: string): PlayerLandView | null {
     const p = this.session.players.get(playerId);
     if (!p) return null;
-    // why: outside play canAnswer hides the question, and a player missing from the Podium has no question state to read.
-    const question = this.session.phase === "podium" ? null : this.session.playerQuestion(p);
+    const question = this.session.playerQuestion(p);
     const playing = this.session.phase === "playing";
     const state: LandState = playing ? p.state : "question";
     let result: PlayerLandView["result"] = null;
@@ -381,9 +380,9 @@ export class LandGame {
       claims: p.claims,
       answered: p.answered,
       emptyRemainingMs: state === "empty" ? (this.session.slotRemainingMs(this.playerSlot(p)) ?? 0) : 0,
-      ...(question?.fragment ?? { question: null, feedback: null }),
+      ...question.fragment,
       board: state === "claim" ? this.boardView() : null,
-      claimWait: question && state === "claim" ? question.wait : null,
+      claimWait: state === "claim" ? question.wait : null,
       conquered: p.conquered,
       result,
     };

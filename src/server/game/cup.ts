@@ -375,8 +375,7 @@ export class CupGame {
   playerView(playerId: string): PlayerCupView | null {
     const p = this.session.players.get(playerId);
     if (!p) return null;
-    // why: outside play canAnswer hides the question, and a player missing from the Podium has no question state to read.
-    const question = this.session.phase === "podium" ? null : this.session.playerQuestion(p);
+    const question = this.session.playerQuestion(p);
     let result: PlayerCupView["result"] = null;
     if (this.session.phase === "podium") {
       const mine = this.session.podium.result(p.id);
@@ -411,7 +410,7 @@ export class CupGame {
         correct: p.correct,
       },
       startCups: this.startCups,
-      ...(question?.fragment ?? { question: null, feedback: null }),
+      ...question.fragment,
       drink: this.session.phase === "drink" && this.drinkers.includes(p.id) ? { picked: p.pick } : null,
       myDrink: reveal && mineAt >= 0 ? { ...reveal.drinks[mineAt]!, seq: reveal.seq, turn: reveal.current === mineAt, waiting: reveal.current < mineAt } : null,
       alive: this.alive().length,

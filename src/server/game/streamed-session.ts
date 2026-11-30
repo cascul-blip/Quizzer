@@ -81,9 +81,9 @@ type LobbyAdoptionOptions<P extends BasePlayer & AnswerTotals, Ph extends string
 };
 
 export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends string, T = unknown> {
-  readonly roster = new Roster<P>();
-  readonly stream: QuestionStream<P>;
-  readonly phases: PhaseTimer<Ph | SessionPhase>;
+  private readonly roster = new Roster<P>();
+  private readonly stream: QuestionStream<P>;
+  private readonly phases: PhaseTimer<Ph | SessionPhase>;
   readonly clock: Clock;
   readonly rng: () => number;
   choices!: LobbyChoices;
@@ -285,7 +285,9 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     return this.phases.slotRemainingMs(slot);
   }
 
+  /** why: once the game has finished no one answers, and a player missing from the Podium has no question state to read. */
   playerQuestion(player: P): PlayerQuestionView {
+    if (this.finished) return { fragment: { question: null, feedback: null }, wait: { activityKey: 0, remainingMs: 0 } };
     return { fragment: this.stream.fragment(player), wait: this.stream.afterAnswerWaitView(player) };
   }
 

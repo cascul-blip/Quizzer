@@ -80,8 +80,8 @@ describe("Streamed session", () => {
     expect(session.viewFrame()).toEqual({ phase: "countdown", phaseRemainingMs: 2000, errors: null });
     clock.advance(2000);
     // why: Ann answers 0 and Bob 1, so exactly one of them is wrong whichever option is right.
-    session.answer(ann.id, session.stream.questionView(ann)!.seq, 0);
-    session.answer(bob.id, session.stream.questionView(bob)!.seq, 1);
+    session.answer(ann.id, session.playerQuestion(ann).fragment.question!.seq, 0);
+    session.answer(bob.id, session.playerQuestion(bob).fragment.question!.seq, 1);
     clock.advance(15_000);
     expect(session.viewFrame()).toEqual({ phase: "playing", phaseRemainingMs: 45_000, errors: null });
     session.end();
@@ -101,7 +101,7 @@ describe("Streamed session", () => {
     start();
     clock.advance(COUNTDOWN_MS);
     const bob = join("Bob");
-    expect(session.stream.questionView(bob)).not.toBeNull();
+    expect(session.playerQuestion(bob).fragment.question).not.toBeNull();
   });
 
   test("a mode that closes joins early refuses them from that phase with its own message", () => {
@@ -183,7 +183,7 @@ describe("Streamed session", () => {
     const { join, start, session, calls, clock } = setup({
       onDeparted: (s) => {
         s.changed();
-        s.phases.set("playing", 1000, () => s.changed());
+        s.schedule("playing", 1000, () => s.changed());
         s.changed();
       },
     });
@@ -322,12 +322,24 @@ describe("Streamed session", () => {
     expect(calls.change).toBe(before + 1);
   });
 
+  test("a player the stream never dealt to gets no question once the game has finished", () => {
+    const { join, start, session, clock } = setup();
+    const ann = join("Ann");
+    start();
+    clock.advance(COUNTDOWN_MS);
+    session.end();
+    expect(session.playerQuestion({ ...ann, id: "late" })).toEqual({
+      fragment: { question: null, feedback: null },
+      wait: { activityKey: 0, remainingMs: 0 },
+    });
+  });
+
   test("refuses an answer after the podium", () => {
     const { join, start, session, clock } = setup();
     const ann = join("Ann");
     start();
     clock.advance(COUNTDOWN_MS);
-    const seq = session.stream.fragment(ann).question?.seq ?? 0;
+    const seq = session.playerQuestion(ann).fragment.question?.seq ?? 0;
     session.end();
     expect(session.answer(ann.id, seq, 0)).toBeNull();
   });
@@ -375,19 +387,19 @@ describe("Streamed session", () => {
     join("Ann");
     start();
     const early = join("Bob");
-    expect(session.stream.fragment(early).question).toBeFalsy();
+    expect(session.playerQuestion(early).fragment.question).toBeFalsy();
     clock.advance(COUNTDOWN_MS);
     const late = join("Cat");
-    expect(session.stream.fragment(late).question).toBeTruthy();
+    expect(session.playerQuestion(late).fragment.question).toBeTruthy();
   });
 
   test("start enters the countdown for its duration and broadcasts", () => {
     const { session, join, start, calls } = setup();
     join("Ann");
-    expect(session.phases.durationMs).toBe(COUNTDOWN_MS);
+    expect(session.phaseDurationMs()).toBe(COUNTDOWN_MS);
     start();
     expect(session.phase).toBe("countdown");
-    expect(session.phases.remainingMs()).toBe(COUNTDOWN_MS);
+    expect(session.phaseRemainingMs()).toBe(COUNTDOWN_MS);
     expect(calls.change).toBe(2);
   });
 
@@ -463,7 +475,7 @@ describe("Streamed answer", () => {
     const ann = s.join("Ann");
     s.start();
     s.clock.advance(COUNTDOWN_MS);
-    const q = s.session.stream.fragment(ann).question!;
+    const q = s.session.playerQuestion(ann).fragment.question!;
     const before = { ...s.calls };
     return { ...s, ann, q, scored, before };
   }
