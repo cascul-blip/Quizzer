@@ -13,12 +13,12 @@ import type { Question } from "../../shared/quiz-schema.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
-import type { HubStart } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { most, rankBy } from "./standings.ts";
+import type { HubStart } from "./start-context.ts";
 
 interface MemoryParticipant extends BasePlayer {
   answers: (PacedAnswer | undefined)[];
@@ -170,7 +170,7 @@ export class MemoryGame {
   private beginQuestion(): void {
     const index = this.session.paced.qIndex + 1;
     if (index === this.questions.length) {
-      for (const question of preparePlayOrder(this.lobby.quiz.questions, this.session.shuffle, this.session.rng)) this.questions.push(question);
+      for (const question of preparePlayOrder(this.lobby.quiz.questions, this.lobby.shuffle, this.session.rng)) this.questions.push(question);
     }
     this.session.paced.intro(index);
   }

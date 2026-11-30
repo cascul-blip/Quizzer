@@ -15,6 +15,7 @@ import type { Podium, PodiumPlayer } from "./podium.ts";
 import { emptyPodium } from "./podium.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { Roster } from "./roster.ts";
+import type { HubStart } from "./start-context.ts";
 
 interface HubCallbacks<G> {
   onChange?: () => void;
@@ -57,20 +58,11 @@ type PacedLobbyOptions<P extends PodiumPlayer, Extra extends string, E extends o
   podium: { build: () => Podium<E, P, K> };
 };
 
-/** why: the part of the hub's start context the session wires; onFinish receives the game that owns the session. */
-export interface HubStart<G> {
-  clock?: Clock;
-  rng?: () => number;
-  onChange: () => void;
-  onActivity: (playerId: string) => void;
-  onFinish: (game: G) => void;
-}
-
 export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolean }>, Extra extends string, T = never, G = unknown> {
   readonly paced: PacedRound<Extra | "podium">;
   readonly clock: Clock;
   readonly rng: () => number;
-  readonly shuffle: Readonly<ShuffleOptions>;
+  private shuffleOptions: Readonly<ShuffleOptions>;
   private readonly roster = new Roster<P>();
   private readonly gameFinish: GameFinish<PacedPhase | Extra | "podium", T>;
   private readonly onChange: () => void;
@@ -105,7 +97,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   constructor(opts: PacedSessionOptions<P, Extra, T, G>) {
     this.clock = opts.clock ?? realClock;
     this.rng = opts.rng ?? Math.random;
-    this.shuffle = opts.shuffle ?? { questions: false, answers: false };
+    this.shuffleOptions = opts.shuffle ?? { questions: false, answers: false };
     this.newJoiner = opts.newJoiner;
     this.hold = new BroadcastHold(opts.hub.onChange ?? (() => {}));
     const onChange = this.hold.changed;
@@ -139,6 +131,16 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     return this.paced.phase;
   }
 
+  get shuffle(): Readonly<ShuffleOptions> {
+    return this.shuffleOptions;
+  }
+
+  setShuffle(opts: ShuffleOptions): void {
+    if (this.started) throw new GameError("Shuffle can only be changed before the game starts");
+    this.shuffleOptions = { questions: !!opts.questions, answers: !!opts.answers };
+    this.onChange();
+  }
+
   get pacing(): Pacing {
     return this.paced.pacing;
   }
@@ -159,18 +161,10 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     return this.paced.errors(this.players.values());
   }
 
-  adoptPlayers(players: Iterable<BasePlayer>, newPlayer: (base: BasePlayer) => P): void {
-    this.roster.adoptFrom(players, newPlayer);
-  }
-
-  addPlayer(rawNickname: unknown, avatar: AvatarChoice | null | undefined, newPlayer: (base: BasePlayer) => P): P {
-    if (this.finished) throw new GameError("This game has finished");
-    return this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), newPlayer);
-  }
-
   /** why: no onJoined hook (ADR-0001): the mode's newJoiner does its join work; the session broadcasts once. */
   join(rawNickname: unknown, avatar?: AvatarChoice | null): P {
-    const player = this.addPlayer(rawNickname, avatar, this.newJoiner);
+    if (this.finished) throw new GameError("This game has finished");
+    const player = this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), this.newJoiner);
     this.onChange();
     return player;
   }

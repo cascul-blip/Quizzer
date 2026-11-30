@@ -13,6 +13,7 @@ import type { Podium } from "./podium.ts";
 import { emptyPodium } from "./podium.ts";
 import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { Roster } from "./roster.ts";
+import type { HubStart } from "./start-context.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { QuestionStream } from "./stream.ts";
 
@@ -71,15 +72,6 @@ type LobbyAdoptionOptions<P extends BasePlayer & AnswerTotals, Ph extends string
   awards: Readonly<Record<K, string>>;
   podium: { build: () => Podium<E, P, K> };
 };
-
-/** why: the part of the hub's start context the session wires; onFinish receives the game that owns the session. */
-interface HubStart<G> {
-  clock?: Clock;
-  rng?: () => number;
-  onChange: () => void;
-  onActivity: (playerId: string) => void;
-  onFinish: (game: G) => void;
-}
 
 export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends string, T = unknown> {
   readonly roster = new Roster<P>();
