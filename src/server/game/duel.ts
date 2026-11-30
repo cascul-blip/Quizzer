@@ -17,7 +17,7 @@ import type { Question } from "../../shared/quiz-schema.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
 import type { ModeEntry } from "./mode-entry.ts";
 import { pacedModeEntry, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
@@ -78,7 +78,6 @@ export class DuelGame {
     this.theme = modeTheme("duel", lobby.settings.theme);
     this.quizId = quiz.id;
     this.title = quiz.title;
-    this.setup = lobby.choices;
     this.session = PacedSession.fromLobby<DuelPlayer, never, DuelPlayer, DuelAwardKey, DuelGame>(lobby, ctx, this, {
       initial: "intro",
       questions: () => this.questions,
@@ -105,9 +104,6 @@ export class DuelGame {
       }
     }
   }
-
-  /** why: the lobby's choices as the game started; the hub reads the live pacing from the session. */
-  readonly setup: LobbyChoices;
 
   get round(): number {
     return this.session.qIndex + 1;

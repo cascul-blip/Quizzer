@@ -328,6 +328,15 @@ describe("Coding standards: checked casts", () => {
 
 const SECTION_DIVIDER = /^\s*(?:\/\/|\/\*)\s*[-=]{3,}/;
 
+/** why: a doc comment left above a blank line or a closing brace documents code that was deleted (#505). */
+function orphanedDocComments({ path, lines }: Source): string[] {
+  return lines.flatMap((line, i) => {
+    if (!/^\s*(?:\/\*\*.*)?\*\/\s*$/.test(line) || !/^\s*\/\*\*/.test(lines.slice(0, i + 1).findLast((l) => /^\s*\/\*/.test(l)) ?? "")) return [];
+    const next = lines[i + 1] ?? "";
+    return next.trim() === "" || /^\s*[}\])]/.test(next) ? [`${relative(ROOT, path)}:${i + 1}: ${line.trim()}`] : [];
+  });
+}
+
 /** why: review removed getters that handed out a game's internals (paced, rng, stream, phases; 3bdd870, be336b2); these names are the game state the hub and views read. */
 const PUBLIC_FORWARDED_NAMES = new Set([
   "choices",
@@ -419,6 +428,19 @@ describe("Coding standards: comments", () => {
   test("no code has a section divider comment", () => {
     const files = ["src", "tests", "scripts"].flatMap((d) => codeFiles(join(ROOT, d))).map(read);
     expect(offending(SECTION_DIVIDER, files)).toEqual([]);
+  });
+
+  test("finds a doc comment above a blank line or a closing brace", () => {
+    const at = (text: string) => orphanedDocComments({ path: join(ROOT, "x.ts"), lines: text.split("\n") });
+    expect(at("  /** why: the lobby's choices. */\n\n  private next(): void {}")).toEqual(["x.ts:1: /** why: the lobby's choices. */"]);
+    expect(at("  /**\n   * why: two lines.\n   */\n}")).toEqual(["x.ts:3: */"]);
+    expect(at("  /** why: documents the field. */\n  readonly setup: string;")).toEqual([]);
+    expect(at("  /* not a doc comment */\n")).toEqual([]);
+  });
+
+  test("every doc comment sits directly above the code it documents", () => {
+    const files = ["src", "tests", "scripts"].flatMap((d) => codeFiles(join(ROOT, d))).map(read);
+    expect(files.flatMap(orphanedDocComments)).toEqual([]);
   });
 });
 

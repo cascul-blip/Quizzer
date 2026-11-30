@@ -5,7 +5,7 @@ import type { HostClassicState, RankedEntry } from "../../shared/modes/classic.t
 import type { PlayerView, ShuffleOptions } from "../../shared/protocol.ts";
 import type { Question, Quiz } from "../../shared/quiz-schema.ts";
 import { GameError, preparePlayOrder } from "./common.ts";
-import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
@@ -53,7 +53,6 @@ export class ClassicGame {
     this.title = quiz.title;
     this.source = quiz.questions;
     this.questions = preparePlayOrder(quiz.questions, { questions: false, answers: false });
-    this.setup = lobby.choices;
     this.session = PacedSession.fromLobby<Player, "lobby" | "leaderboard", Player, never, ClassicGame>(lobby, ctx, this, {
       initial: "lobby",
       questions: () => this.questions,
@@ -69,8 +68,6 @@ export class ClassicGame {
       countsAnsweredOnPodium: true,
     });
   }
-
-  readonly setup: LobbyChoices;
 
   setAvatar(playerId: string, avatar: unknown, accessory: unknown): void {
     const p = this.session.players.get(playerId);

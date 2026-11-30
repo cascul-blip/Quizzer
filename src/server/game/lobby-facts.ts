@@ -19,8 +19,8 @@ export interface LobbyFacts<M extends GameMode> {
   readonly quiz: Quiz;
   readonly settings: Readonly<ModeSettingsMap[M]>;
   readonly shuffle: Readonly<ShuffleOptions>;
+  /** why: the mode's effective Protect from abuse (off for a mode without it); choices.protect is the host's choice, carried to the next lobby. */
   readonly protect: boolean;
-  readonly pacing: Pacing;
   readonly choices: LobbyChoices;
   readonly players: readonly BasePlayer[];
   readonly teams: ReadonlyMap<string, number>;

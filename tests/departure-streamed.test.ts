@@ -13,8 +13,6 @@ import { departureHub } from "./departure-harness.ts";
 
 const h = departureHub();
 
-/** why: modes moved onto the shared Streamed answer (spec #459) send streamed.answer; the rest keep their own until their ticket. */
-
 const roster = () => [...h.running().session.players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);
 
 const RIGHT: Record<string, string> = { One: "True", Two: "False", Three: "True" };

@@ -45,6 +45,7 @@ Each rule and what enforces it. A recurring finding on a "Review only" row means
 | Mode screens don't import another mode's screen | `scripts/check-mode-imports.ts` (`bun run check`, CI) |
 | Comments: new comments start with `why:` or `checked:` | `scripts/check-new-comments.ts` (pre-commit, `bun run check`, CI; `--all` in `bun run check`, CI) |
 | Comments: no section dividers | `tests/standards.test.ts` (`bun run check`, CI) |
+| Comments: a doc comment sits directly above the code it documents | `tests/standards.test.ts` (`bun run check`, CI) |
 | Comments: a `why:` states a reason the code can't express | Review only |
 
 ## Tests

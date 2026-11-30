@@ -8,7 +8,7 @@ import type { Question } from "../../shared/quiz-schema.ts";
 import { BroadcastHold } from "./broadcast-hold.ts";
 import type { Clock } from "./common.ts";
 import { GameError, realClock } from "./common.ts";
-import type { LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer, PacedAnswerer, PacedPhase } from "./paced-round.ts";
 import { PacedRound } from "./paced-round.ts";
 import { GameFinish } from "./phase-timer.ts";
@@ -29,7 +29,8 @@ interface PacedSessionOptions<P, Extra extends string, T, G> {
   clock?: Clock;
   rng?: () => number;
   initial: PacedPhase | Extra;
-  pacing: Pacing;
+  /** why: the Lobby choices the game starts with; their pacing is the round's starting pacing. */
+  choices: LobbyChoices;
   questions: () => readonly Question[];
   source: readonly Question[];
   asked?: () => Iterable<P>;
@@ -79,7 +80,7 @@ interface PhaseTiming extends PhaseRemaining {
 /** why: what a mode still supplies once the session adopts the lobby: its rules, its joiner state, its awards and its podium builder. */
 type PacedLobbyOptions<P extends PodiumPlayer, Extra extends string, E extends object, K extends string, G> = Omit<
   PacedSessionOptions<P, Extra, Podium<E, P, K>, G>,
-  "game" | "clock" | "rng" | "pacing" | "source" | "shuffle" | "podium" | "hub"
+  "game" | "clock" | "rng" | "choices" | "source" | "shuffle" | "podium" | "hub"
 > & {
   /** why: a mode whose lobby players must not run newJoiner (Showdown's ladder, Racer's bag); without it they get the newJoiner state. */
   lobbyPlayer?: (base: BasePlayer) => P;
@@ -100,6 +101,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   private readonly hold: BroadcastHold;
   private readonly newJoiner: (base: BasePlayer) => P;
   private started = false;
+  private readonly lobbyChoices: LobbyChoices;
   private readonly onNext: () => boolean;
   private readonly onSkip: () => boolean;
   private readonly onSetPacing: (pacing: Pacing) => void;
@@ -117,7 +119,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
       game,
       clock: ctx.clock,
       rng: ctx.rng,
-      pacing: lobby.pacing,
+      choices: lobby.choices,
       source: lobby.quiz.questions,
       shuffle: lobby.shuffle,
       podium: { build: podium.build, empty: () => emptyPodium<E, P, K>(awards) },
@@ -128,6 +130,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   constructor(opts: PacedSessionOptions<P, Extra, T, G>) {
+    this.lobbyChoices = opts.choices;
     this.clock = opts.clock ?? realClock;
     this.rng = opts.rng ?? Math.random;
     this.shuffleOptions = opts.shuffle ?? { questions: false, answers: false };
@@ -145,7 +148,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     const onFinish = opts.hub.onFinish;
     this.round = new PacedRound<Extra | "podium">(this.clock, {
       initial: opts.initial,
-      pacing: opts.pacing,
+      pacing: opts.choices.pacing,
       questions: opts.questions,
       source: opts.source,
       asked: asked ?? (() => this.players.values()),
@@ -180,6 +183,11 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
 
   get pacing(): Pacing {
     return this.round.pacing;
+  }
+
+  /** why: the Lobby choices the session adopted, with the live pacing, which the Paced question round owns. */
+  get choices(): LobbyChoices {
+    return { ...this.lobbyChoices, pacing: this.pacing };
   }
 
   get players(): Map<string, P> {
