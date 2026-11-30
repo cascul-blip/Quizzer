@@ -348,11 +348,10 @@ export class SledGame {
   hostView(): HostSledState {
     return {
       kind: "sled",
-      phase: this.session.phase,
+      ...this.session.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questionCount },
       level: this.level,
       distanceMeters: this.distance,
-      phaseRemainingMs: this.session.phases.remainingMs(),
       gapSeconds: this.gap(),
       speed: this.speed,
       maxGap: GAP_MAX,
@@ -375,7 +374,6 @@ export class SledGame {
       players: [...this.session.players.values()].map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, connected: p.connected, state: p.state })),
       playerCount: this.session.players.size,
       awards: this.session.phase === "podium" ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(this.session.phase === "podium"),
     };
   }
 
@@ -418,13 +416,14 @@ export class SledGame {
     if (this.session.phase === "podium") {
       result = { distance: this.distance, level: this.level, awards: this.podium.result(p.id)?.awards ?? [] };
     }
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "sled",
-      phase: this.session.phase,
+      phase,
+      phaseRemainingMs,
       title: this.title,
       level: this.level,
       distance: this.distance,
-      phaseRemainingMs: this.session.phases.remainingMs(),
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, boosts: p.boosts, trailHits: p.trailHits },
       state: p.state,
       towardBoost: p.towardBoost,

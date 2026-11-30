@@ -282,10 +282,9 @@ export class RobotGame {
     const podium = this.session.phase === "podium";
     return {
       kind: "robot",
-      phase: this.session.phase,
+      ...this.session.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       round: this.round,
-      phaseRemainingMs: this.session.phases.remainingMs(),
       phaseDurationMs: this.phaseDurationMs,
       marked: [...this.marked].sort((a, b) => a - b),
       inset: this.inset,
@@ -305,7 +304,6 @@ export class RobotGame {
       playerCount: this.session.players.size,
       standings: podium ? this.standings() : null,
       awards: podium ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(podium),
     };
   }
 
@@ -319,12 +317,13 @@ export class RobotGame {
       const mine = this.podium.result(p.id);
       result = mine && { rank: mine.place, playerCount: mine.playerCount, won: mine.place === 1, outRound: p.outRound, awards: mine.awards };
     }
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "robot",
-      phase: this.session.phase,
+      phase,
+      phaseRemainingMs,
       title: this.title,
       round: this.round,
-      phaseRemainingMs: this.session.phases.remainingMs(),
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, lives: p.lives, out: p.outRound !== null, points: p.points, correct: p.correct, x: p.x, y: p.y },
       ...this.session.stream.fragment(p),
       board: onBoard

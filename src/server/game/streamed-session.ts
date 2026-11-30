@@ -2,6 +2,7 @@ import type { AnswerValue } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
 import type { GameMode } from "../../shared/mode-entries.ts";
+import type { QuestionError } from "../../shared/mode-views.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { BroadcastHold } from "./broadcast-hold.ts";
 import type { Clock } from "./common.ts";
@@ -16,6 +17,12 @@ import type { AnswerTotals } from "./stream.ts";
 import { QuestionStream } from "./stream.ts";
 
 type SessionPhase = "countdown" | "podium";
+
+export interface StreamedViewFrame<Phase> {
+  phase: Phase;
+  phaseRemainingMs: number;
+  errors: QuestionError[] | null;
+}
 
 export type AnswerBroadcast = "changed" | "activity";
 
@@ -148,6 +155,11 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
 
   get phase(): Ph | SessionPhase {
     return this.phases.phase;
+  }
+
+  /** why: the view fields every Streamed mode shows; errors only once the game is on the podium. */
+  viewFrame(): StreamedViewFrame<Ph | SessionPhase> {
+    return { phase: this.phase, phaseRemainingMs: this.phases.remainingMs(), errors: this.stream.errorsWhen(this.phase === "podium") };
   }
 
   get players(): Map<string, P> {

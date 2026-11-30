@@ -238,14 +238,14 @@ export class GiftGame {
   hostView(): HostGiftState {
     const standings = this.standings();
     const final = this.session.phase === "podium";
+    const { phaseRemainingMs, ...frame } = this.session.viewFrame();
     return {
       kind: "gift",
-      phase: this.session.phase,
+      ...frame,
+      remainingMs: phaseRemainingMs,
       quiz: { id: this.quizId, title: this.title, questionCount: this.quiz.questions.length },
-      remainingMs: this.session.phases.remainingMs(),
       standings,
       mostCorrect: final ? this.podium.awards.mostCorrect : null,
-      errors: this.session.stream.errorsWhen(final),
     };
   }
 
@@ -253,10 +253,11 @@ export class GiftGame {
     const player = this.session.players.get(id);
     if (!player) return null;
     const bonus = player.bonus;
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "gift",
-      phase: this.session.phase,
-      remainingMs: this.session.phases.remainingMs(),
+      phase,
+      remainingMs: phaseRemainingMs,
       score: player.score,
       correct: player.correct,
       progress: bonus ? GIFT_CORRECT_TO_PLAY : player.correct % GIFT_CORRECT_TO_PLAY,

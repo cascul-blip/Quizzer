@@ -364,10 +364,9 @@ export class CupGame {
     return {
       kind: "cup",
       theme: this.theme,
-      phase: this.session.phase,
+      ...this.session.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       round: this.round,
-      phaseRemainingMs: this.session.phases.remainingMs(),
       phaseDurationMs: this.phaseDurationMs,
       players: [...this.session.players.values()].map((p) => ({
         id: p.id,
@@ -387,7 +386,6 @@ export class CupGame {
       playerCount: this.session.players.size,
       standings: podium ? this.standings() : null,
       awards: podium ? this.awards() : null,
-      errors: this.session.stream.errorsWhen(podium),
     };
   }
 
@@ -407,13 +405,14 @@ export class CupGame {
     }
     const reveal = this.revealView();
     const mineAt = reveal ? reveal.drinks.findIndex((d) => d.id === p.id) : -1;
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "cup",
       theme: this.theme,
-      phase: this.session.phase,
+      phase,
+      phaseRemainingMs,
       title: this.title,
       round: this.round,
-      phaseRemainingMs: this.session.phases.remainingMs(),
       phaseDurationMs: this.phaseDurationMs,
       me: {
         id: p.id,

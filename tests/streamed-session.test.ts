@@ -70,6 +70,24 @@ function setup({
 }
 
 describe("Streamed session", () => {
+  test("the view frame gives the phase and its time left, and withholds errors until the podium", () => {
+    const { join, start, session, clock } = setup();
+    const ann = join("Ann");
+    const bob = join("Bob");
+    expect(session.viewFrame()).toEqual({ phase: "countdown", phaseRemainingMs: 0, errors: null });
+    start();
+    clock.advance(1000);
+    expect(session.viewFrame()).toEqual({ phase: "countdown", phaseRemainingMs: 2000, errors: null });
+    clock.advance(2000);
+    // why: Ann answers 0 and Bob 1, so exactly one of them is wrong whichever option is right.
+    session.answer(ann.id, session.stream.questionView(ann)!.seq, 0);
+    session.answer(bob.id, session.stream.questionView(bob)!.seq, 1);
+    clock.advance(15_000);
+    expect(session.viewFrame()).toEqual({ phase: "playing", phaseRemainingMs: 45_000, errors: null });
+    session.end();
+    expect(session.viewFrame()).toEqual({ phase: "podium", phaseRemainingMs: 0, errors: [expect.objectContaining({ wrong: 1 })] });
+  });
+
   test("a join adds the player and broadcasts one full change", () => {
     const { join, session, calls } = setup();
     const ann = join("Ann");

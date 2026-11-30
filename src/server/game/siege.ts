@@ -44,6 +44,7 @@ import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { SiegeBattlefield } from "./siege-battlefield.ts";
 import { most } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
+import type { StreamedViewFrame } from "./streamed-session.ts";
 import { StreamedSession } from "./streamed-session.ts";
 
 export type { SiegeMonster } from "./siege-battlefield.ts";
@@ -440,20 +441,25 @@ export class SiegeGame {
     };
   }
 
+  /** why: a wave runs until it is cleared, so its timer shows no time left. */
+  private viewFrame(): StreamedViewFrame<SiegeGame["session"]["phase"]> {
+    const frame = this.session.viewFrame();
+    return frame.phase === "wave" ? { ...frame, phaseRemainingMs: 0 } : frame;
+  }
+
   hostView(): HostSiegeState {
     const podium = this.session.phase === "podium";
     const players = [...this.session.players.values()];
     const ending = this.session.phase === "stands" || this.session.phase === "fallen" || podium;
     return {
       kind: "siege",
-      phase: this.session.phase,
+      ...this.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       settings: { waves: this.settings.waves, theme: modeTheme("siege", this.settings.theme) },
       wave: this.wave,
       gold: players.reduce((sum, p) => sum + p.gold, 0),
       hearts: this.hearts,
       maxHearts: SIEGE_HEARTS,
-      phaseRemainingMs: this.session.phase === "wave" || podium ? 0 : this.session.phases.remainingMs(),
       phaseDurationMs: this.phaseDurationMs,
       ...this.battlefield.hostBoard(this.playing, ending),
       events: this.events,
@@ -462,7 +468,6 @@ export class SiegeGame {
       connectedCount: players.filter((p) => p.connected).length,
       result: ending && this.outcome ? this.result() : null,
       awards: podium ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(podium),
     };
   }
 
@@ -484,11 +489,12 @@ export class SiegeGame {
         awards: podium ? (this.podium.result(p.id)?.awards ?? []) : [],
       };
     }
+    const { phase, phaseRemainingMs } = this.viewFrame();
     return {
       kind: "siege",
-      phase: this.session.phase,
+      phase,
+      phaseRemainingMs,
       title: this.title,
-      phaseRemainingMs: this.session.phase === "wave" || podium ? 0 : this.session.phases.remainingMs(),
       theme: modeTheme("siege", this.settings.theme),
       phaseDurationMs: this.phaseDurationMs,
       wave: this.wave,

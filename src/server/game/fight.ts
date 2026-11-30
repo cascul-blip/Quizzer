@@ -355,9 +355,8 @@ export class FightGame {
     return {
       kind: "fight",
       theme: this.theme,
-      phase: this.session.phase,
+      ...this.session.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
-      phaseRemainingMs: this.session.phases.remainingMs(),
       hill: this.hill,
       terrain: this.terrain,
       teams: this.teams.map((t) => ({
@@ -384,7 +383,6 @@ export class FightGame {
       outcome: this.session.phase === "collapse" || this.session.phase === "podium" ? this.outcome : null,
       playerCount: players.length,
       awards: this.session.phase === "podium" ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(this.session.phase === "podium"),
     };
   }
 
@@ -399,13 +397,14 @@ export class FightGame {
     if (this.session.phase === "podium" && this.outcome) {
       result = { outcome: this.outcome, awards: this.podium.result(p.id)?.awards ?? [] };
     }
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "fight",
       theme: this.theme,
-      phase: this.session.phase,
+      phase,
+      phaseRemainingMs,
       title: this.title,
       hill: this.hill,
-      phaseRemainingMs: this.session.phases.remainingMs(),
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, hits: p.hits, rebuilds: p.rebuilds },
       team: teamInfo(p.team),
       teams: this.teams.map((t) => teamInfo(t.index)),

@@ -243,12 +243,13 @@ export class TowerGame {
     const podium = this.session.phase === "podium";
     const ranked = new Map(podium ? this.podium.places.map((t) => [t.index, t.place]) : this.rankedTeams().map((t) => [t.index, t.rank]));
     const players = [...this.session.players.values()];
+    const { phaseRemainingMs, ...frame } = this.session.viewFrame();
     return {
       kind: "tower",
       theme: modeTheme("tower", this.settings.theme),
-      phase: this.session.phase,
+      ...frame,
+      remainingMs: phaseRemainingMs,
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
-      remainingMs: this.session.phases.remainingMs(),
       teams: this.teams.map((t) => ({
         index: t.index,
         name: t.name,
@@ -274,7 +275,6 @@ export class TowerGame {
       lastAttack: this.lastAttack,
       nextMonsterRemainingMs: this.session.phase === "playing" ? this.nextMonsterRemainingMs() : null,
       awards: podium ? this.podium.awards : null,
-      errors: this.session.stream.errorsWhen(this.session.phase === "podium"),
     };
   }
 
@@ -300,12 +300,13 @@ export class TowerGame {
       const t = this.podiumTeam(p.team);
       if (mine && t) result = { teamRank: mine.place, teamCount: this.teams.length, floors: t.floors, placed: t.placed, awards: mine.awards };
     }
+    const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
       kind: "tower",
       theme: modeTheme("tower", this.settings.theme),
-      phase: this.session.phase,
+      phase,
+      remainingMs: phaseRemainingMs,
       title: this.title,
-      remainingMs: this.session.phases.remainingMs(),
       me: { id: p.id, nickname: p.nickname, avatar: p.avatar, correct: p.correct, placed: p.placed },
       team: teamInfo(team.index),
       state: p.state,
