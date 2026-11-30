@@ -374,7 +374,8 @@ export class FightGame {
   playerView(playerId: string): PlayerFightView | null {
     const p = this.session.players.get(playerId);
     if (!p) return null;
-    const question = this.session.playerQuestion(p);
+    // why: outside play canAnswer hides the question, and a player missing from the Podium has no question state to read.
+    const question = this.session.phase === "podium" ? null : this.session.playerQuestion(p);
     const now = this.session.clock.now();
     const playing = this.session.phase === "playing";
     const state: FightState = playing ? p.state : "question";
@@ -399,7 +400,7 @@ export class FightGame {
       decisionRemainingMs: state === "decide" ? Math.max(0, (this.session.slotRemainingMs(this.playerSlot(p)) ?? 0) - DECISION_GRACE_MS) : 0,
       repairRemainingMs: state === "repair" ? (this.session.slotRemainingMs(this.playerSlot(p)) ?? 0) : 0,
       lastRepair: p.lastRepair,
-      ...question.fragment,
+      ...(question?.fragment ?? { question: null, feedback: null }),
       damage: this.teams.map((t) => t.damage),
       terrain: this.terrain,
       shot: shot ? this.shotView(shot, now) : null,
