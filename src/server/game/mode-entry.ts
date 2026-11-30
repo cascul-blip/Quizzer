@@ -1,5 +1,6 @@
 import type { AnswerValue } from "../../shared/answer-match.ts";
 import { answerOf } from "../../shared/answer-match.ts";
+import type { AvatarChoice } from "../../shared/avatars.ts";
 import { keysOf } from "../../shared/keys-of.ts";
 import type { GameMode, SharedOf } from "../../shared/mode-entries.ts";
 import { SHARED_MODES } from "../../shared/mode-entries.ts";
@@ -129,6 +130,8 @@ interface ServerModeEntry<M extends GameMode> {
   start(lobby: LobbyFacts<M>, ctx: StartContext): { game: ModeGame[M]; log: string | null };
   session: SessionOf<M>;
   teams(settings: ModeSettingsMap[M]): number | null;
+  /** why: the hub joins a player through the entry (ADR-0002); a Streamed mode joins through its session, a Paced mode through its game. */
+  join(game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null): BasePlayer;
   viewBatch?(game: ModeGame[M], send: () => void): void;
   results(game: ModeGame[M]): ResultsSheet;
   finished?(game: ModeGame[M], ctx: FinishContext): void;
@@ -151,7 +154,9 @@ export function pickTheme(value: unknown, current: SeasonTheme, mode: string): S
   return value;
 }
 
-type StreamedGame = { session: { answer(playerId: string, seq: number, value: AnswerValue): object | null } };
+type StreamedGame = {
+  session: { answer(playerId: string, seq: number, value: AnswerValue): object | null; join(nickname: unknown, avatar?: AvatarChoice | null): BasePlayer };
+};
 
 /** why: the compiler holds a Streamed mode entry to listing the Streamed answer and to a game that keeps a Streamed session. */
 type StreamedAnswerMode = { [K in GameMode]: StreamedAnswerMsg extends ModeMsg<K> ? (ModeGame[K] extends StreamedGame ? K : never) : never }[GameMode];
@@ -160,7 +165,7 @@ type StreamedAnswerMode = { [K in GameMode]: StreamedAnswerMsg extends ModeMsg<K
 export type StreamedModeMsg<M extends GameMode> = Exclude<ModeMsg<M>, StreamedAnswerMsg>;
 
 /** why: the entry builds the game from the lobby facts and the start context, so the session adopts the lobby (#468). */
-type StreamedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "handle" | "start" | "session" | "teams"> & {
+type StreamedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "handle" | "start" | "session" | "teams" | "join"> & {
   create(lobby: LobbyFacts<M>, ctx: StartContext): ModeGame[M];
   startLog(game: ModeGame[M]): string;
   session?: ModeEntry<M>["session"];
@@ -175,6 +180,8 @@ export function streamedModeEntry<M extends StreamedAnswerMode>(entry: StreamedM
     // checked: StreamedAnswerMode admits only modes whose game is a StreamedGame, whose session is its lifecycle.
     session: (game: ModeGame[M]) => (game as StreamedGame).session,
     teams: () => null,
+    // checked: StreamedAnswerMode admits only modes whose game is a StreamedGame.
+    join: (game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null) => (game as StreamedGame).session.join(nickname, avatar),
     ...rest,
     start(lobby: LobbyFacts<M>, ctx: StartContext) {
       const game = create(lobby, ctx);

@@ -1,4 +1,3 @@
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { GiftItem, GiftItemKind, GiftPower } from "../../shared/gift-rules.ts";
 import {
   GIFT_CORRECT_TO_PLAY,
@@ -145,10 +144,6 @@ export class GiftGame {
     player.bonus = null;
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): GiftPlayer {
-    return this.session.join(rawNickname, avatar);
-  }
-
   private departed(player: GiftPlayer, reason: DepartureReason): void {
     if (reason !== "kicked") return;
     this.clearBonus(player);
@@ -216,13 +211,11 @@ export class GiftGame {
     });
   }
 
-  get podium(): Podium<GiftPlayer, GiftPlayer, GiftAwardKey> {
-    return this.session.podium;
-  }
-
   private standings(): GiftStanding[] {
     const ranked =
-      this.session.phase === "podium" ? this.podium.places.map((p) => ({ ...p, rank: p.place })) : rankBy([...this.session.players.values()], GIFT_ORDER);
+      this.session.phase === "podium"
+        ? this.session.podium.places.map((p) => ({ ...p, rank: p.place }))
+        : rankBy([...this.session.players.values()], GIFT_ORDER);
     return ranked.map((player) => {
       const { id, nickname, avatar, rank, score, correct } = player;
       const live = this.session.players.get(id);
@@ -245,7 +238,7 @@ export class GiftGame {
       remainingMs: phaseRemainingMs,
       quiz: { id: this.quizId, title: this.title, questionCount: this.quiz.questions.length },
       standings,
-      mostCorrect: final ? this.podium.awards.mostCorrect : null,
+      mostCorrect: final ? this.session.podium.awards.mostCorrect : null,
     };
   }
 
@@ -261,7 +254,7 @@ export class GiftGame {
       score: player.score,
       correct: player.correct,
       progress: bonus ? GIFT_CORRECT_TO_PLAY : player.correct % GIFT_CORRECT_TO_PLAY,
-      rank: this.session.phase === "podium" ? (this.podium.result(id)?.place ?? null) : null,
+      rank: this.session.phase === "podium" ? (this.session.podium.result(id)?.place ?? null) : null,
       ...this.session.stream.fragment(player),
       bonus: bonus
         ? {
@@ -292,7 +285,7 @@ const GIFT_COLUMNS: Column<{ rank: number; p: GiftPlayer }>[] = [
 export function buildGiftResults(game: GiftGame): ResultsSheet {
   return sheet(
     GIFT_COLUMNS,
-    game.podium.rows.map((r) => ({ rank: r.place, p: r.player })),
+    game.session.podium.rows.map((r) => ({ rank: r.place, p: r.player })),
   );
 }
 

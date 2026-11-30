@@ -16,6 +16,7 @@ export const memoryMode: ModeEntry<"memory"> = {
     return { game, log: `${this.name} started with ${game.players.size} player(s)` };
   },
   session: (game) => game.session,
+  join: (game, nickname, avatar) => game.join(nickname, avatar),
   teams: () => null,
   results: (game) =>
     sheet(

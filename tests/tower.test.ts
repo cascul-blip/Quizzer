@@ -123,8 +123,8 @@ describe("Lobby handoff", () => {
   test("late joiners go to the smallest team", () => {
     const { game, clock } = play(["A", "B", "C"], { teams: 3 });
     game.session.kick(byName(game, "B").id);
-    expect(game.join("Late").team).toBe(1);
-    expect(game.join("Later").team).toBe(0);
+    expect(game.session.join("Late").team).toBe(1);
+    expect(game.session.join("Later").team).toBe(0);
     expect(game.playerView(byName(game, "Late").id)!.question).not.toBeNull();
     clock.advance(1);
   });
@@ -288,7 +288,7 @@ describe("end of game", () => {
     });
     const b = game.playerView(byName(game, "B").id)!;
     expect(b.result).toEqual({ teamRank: 1, teamCount: 3, floors: 2, placed: 9, awards: ["Most correct answers"] });
-    expect(() => game.join("Late")).toThrow(/finished/);
+    expect(() => game.session.join("Late")).toThrow(/finished/);
   });
 
   test("identical towers share a rank; end() stops early", () => {

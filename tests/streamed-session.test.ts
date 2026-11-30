@@ -438,7 +438,7 @@ describe("Late join and kick broadcast once", () => {
       lobby.setMode("gift");
       return giftMode.start(lobby.handoffFacts("gift"), startContext({ clock, onChange })).game;
     });
-    const cat = game.join("Cat");
+    const cat = game.session.join("Cat");
     expect(changes()).toBe(1);
     game.session.kick(cat.id);
     expect(changes()).toBe(2);
@@ -449,7 +449,7 @@ describe("Late join and kick broadcast once", () => {
       lobby.setMode("sled");
       return sledMode.start(lobby.handoffFacts("sled"), startContext({ clock, onChange })).game;
     });
-    const cat = game.join("Cat");
+    const cat = game.session.join("Cat");
     expect(changes()).toBe(1);
     game.session.kick(cat.id);
     expect(changes()).toBe(2);

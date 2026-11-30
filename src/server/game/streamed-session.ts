@@ -175,7 +175,7 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     this.roster.adoptFrom(lobby.players, (base) => this.register(base, newPlayer));
   }
 
-  join(rawNickname: unknown, avatar: AvatarChoice | null | undefined): P {
+  join(rawNickname: unknown, avatar?: AvatarChoice | null): P {
     if (this.phase === "podium" || this.phase === this.joinsClose.phase) throw new GameError(this.joinsClose.message);
     const player = this.roster.add(rawNickname, avatar ?? randomAvatar(this.rng), (base) => this.register(base, this.newJoiner));
     this.stream.openOnJoin(player, this.inPlay(this.phase));

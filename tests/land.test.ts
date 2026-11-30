@@ -326,7 +326,7 @@ describe("surrounding", () => {
       ["Yellow", false, ["C"]],
     ]);
     expect(host.board.starts[1]).toMatchObject({ team: 1, out: true });
-    expect(game.join("Late").team).toBe(2);
+    expect(game.session.join("Late").team).toBe(2);
     clock.advance(1);
   });
 

@@ -517,6 +517,7 @@ export const duelMode: ModeEntry<"duel"> = {
     return { game, log: `${this.name} started with ${game.players.size} player(s), ${game.rounds} round(s)` };
   },
   session: (game) => game.session,
+  join: (game, nickname, avatar) => game.join(nickname, avatar),
   viewBatch: (game, send) => game.viewBatch(send),
   teams: () => null,
   results: buildDuelResults,

@@ -1,4 +1,3 @@
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import type {
   HostSiegeState,
   PlayerSiegeView,
@@ -196,10 +195,6 @@ export class SiegeGame {
     };
   }
 
-  get phaseDurationMs(): number {
-    return this.session.phases.durationMs;
-  }
-
   private get playing(): boolean {
     return this.session.phase === "build" || this.session.phase === "wave";
   }
@@ -369,10 +364,6 @@ export class SiegeGame {
     for (const p of this.session.players.values()) p.mapOpen = false;
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): SiegePlayer {
-    return this.session.join(rawNickname, avatar);
-  }
-
   /** why: the player's defenders stay on the board; a kicked player's unspent gold goes with them, kept for the results. */
   private departed(p: SiegePlayer, reason: DepartureReason): void {
     p.mapOpen = false;
@@ -390,10 +381,6 @@ export class SiegeGame {
       entryOf: (p) => p,
       awards: { labels: siegeAwardLabels(this.settings.theme), values: SIEGE_AWARD_VALUES },
     });
-  }
-
-  get podium(): Podium<SiegePlayer, SiegePlayer, SiegeAwardKey> {
-    return this.session.podium;
   }
 
   wavesSurvived(): number {
@@ -460,14 +447,14 @@ export class SiegeGame {
       gold: players.reduce((sum, p) => sum + p.gold, 0),
       hearts: this.hearts,
       maxHearts: SIEGE_HEARTS,
-      phaseDurationMs: this.phaseDurationMs,
+      phaseDurationMs: this.session.phases.durationMs,
       ...this.battlefield.hostBoard(this.playing, ending),
       events: this.events,
       players: players.map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, connected: p.connected })),
       playerCount: players.length,
       connectedCount: players.filter((p) => p.connected).length,
       result: ending && this.outcome ? this.result() : null,
-      awards: podium ? this.podium.awards : null,
+      awards: podium ? this.session.podium.awards : null,
     };
   }
 
@@ -486,7 +473,7 @@ export class SiegeGame {
         placed: { ...p.placed },
         upgrades: p.upgrades,
         defeated: p.defeated,
-        awards: podium ? (this.podium.result(p.id)?.awards ?? []) : [],
+        awards: podium ? (this.session.podium.result(p.id)?.awards ?? []) : [],
       };
     }
     const { phase, phaseRemainingMs } = this.viewFrame();
@@ -496,7 +483,7 @@ export class SiegeGame {
       phaseRemainingMs,
       title: this.title,
       theme: modeTheme("siege", this.settings.theme),
-      phaseDurationMs: this.phaseDurationMs,
+      phaseDurationMs: this.session.phases.durationMs,
       wave: this.wave,
       waves: this.settings.waves,
       hearts: this.hearts,
@@ -536,7 +523,7 @@ function siegeColumns(game: SiegeGame): Column<SiegePlayer>[] {
 }
 
 export function buildSiegeResults(game: SiegeGame): ResultsSheet {
-  const players = game.podium.rows.map((r) => r.player);
+  const players = game.session.podium.rows.map((r) => r.player);
   const waves = sheet(SIEGE_WAVE_COLUMNS, game.waveLog);
   return sheet(siegeColumns(game), players, [waves.header, ...waves.rows]);
 }

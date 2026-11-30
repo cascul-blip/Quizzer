@@ -1,4 +1,3 @@
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { HostRobotState, PlayerRobotView, RobotAttack, RobotAwardKey, RobotDir, RobotPhase, RobotStanding } from "../../shared/modes/robot.ts";
 import {
   ROBOT_ATTACK_MS,
@@ -112,14 +111,6 @@ export class RobotGame {
     });
   }
 
-  get phaseEndsAt(): number {
-    return this.session.phases.endsAt;
-  }
-
-  get phaseDurationMs(): number {
-    return this.session.phases.durationMs;
-  }
-
   private alive(session: RobotGame["session"]): RobotPlayer[] {
     return [...session.players.values()].filter((p) => p.outRound === null);
   }
@@ -229,10 +220,6 @@ export class RobotGame {
     return this.session.players.size <= 1 ? alive === 0 : alive <= 1;
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): RobotPlayer {
-    return this.session.join(rawNickname, avatar);
-  }
-
   move(playerId: string, dir: RobotDir): boolean {
     const p = this.session.players.get(playerId);
     if (!p || this.session.phase !== "move" || p.outRound !== null || p.points <= 0 || !ROBOT_DIRS.includes(dir)) return false;
@@ -262,12 +249,8 @@ export class RobotGame {
     });
   }
 
-  get podium(): Podium<RobotPlayer, RobotPlayer, RobotAwardKey> {
-    return this.session.podium;
-  }
-
   private standings(): RobotStanding[] {
-    return this.podium.places.map((p) => ({
+    return this.session.podium.places.map((p) => ({
       id: p.id,
       nickname: p.nickname,
       avatar: p.avatar,
@@ -285,7 +268,7 @@ export class RobotGame {
       ...this.session.viewFrame(),
       quiz: { id: this.quizId, title: this.title, questionCount: this.questions.length },
       round: this.round,
-      phaseDurationMs: this.phaseDurationMs,
+      phaseDurationMs: this.session.phases.durationMs,
       marked: [...this.marked].sort((a, b) => a - b),
       inset: this.inset,
       collapsing: [...this.collapsing].sort((a, b) => a - b),
@@ -303,7 +286,7 @@ export class RobotGame {
       lastAttack: this.lastAttack,
       playerCount: this.session.players.size,
       standings: podium ? this.standings() : null,
-      awards: podium ? this.podium.awards : null,
+      awards: podium ? this.session.podium.awards : null,
     };
   }
 
@@ -314,7 +297,7 @@ export class RobotGame {
     const a = this.lastAttack;
     let result: PlayerRobotView["result"] = null;
     if (this.session.phase === "podium") {
-      const mine = this.podium.result(p.id);
+      const mine = this.session.podium.result(p.id);
       result = mine && { rank: mine.place, playerCount: mine.playerCount, won: mine.place === 1, outRound: p.outRound, awards: mine.awards };
     }
     const { phase, phaseRemainingMs } = this.session.viewFrame();
@@ -360,7 +343,7 @@ function robotColumns(game: RobotGame): Column<{ rank: number; p: RobotPlayer }>
 export function buildRobotResults(game: RobotGame): ResultsSheet {
   return sheet(
     robotColumns(game),
-    game.podium.rows.map((r) => ({ rank: r.place, p: r.player })),
+    game.session.podium.rows.map((r) => ({ rank: r.place, p: r.player })),
   );
 }
 

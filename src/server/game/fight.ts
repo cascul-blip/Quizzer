@@ -1,4 +1,3 @@
-import type { AvatarChoice } from "../../shared/avatars.ts";
 import { gingerbreadTerrain } from "../../shared/fight-ground.ts";
 import type { HillHeight, ShotImpact } from "../../shared/fight-physics.ts";
 import { carve, HILL_HEIGHTS, launchVector, makeTerrain, simulate } from "../../shared/fight-physics.ts";
@@ -188,10 +187,6 @@ export class FightGame {
     return n;
   }
 
-  join(rawNickname: unknown, avatar?: AvatarChoice | null): FightPlayer {
-    return this.session.join(rawNickname, avatar);
-  }
-
   private smallestTeam(): number {
     const sizes = this.teams.map(() => 0);
     for (const p of this.session.players.values()) sizes[p.team]!++;
@@ -339,10 +334,6 @@ export class FightGame {
     });
   }
 
-  get podium(): Podium<FightTeam, FightPlayer, FightAwardKey> {
-    return this.session.podium;
-  }
-
   private shotView(s: Shot, now = this.session.clock.now()): FightShot {
     const { firedAt, ...rest } = s;
     return { ...rest, elapsedMs: now - firedAt };
@@ -382,7 +373,7 @@ export class FightGame {
       events: [...this.events],
       outcome: this.session.phase === "collapse" || this.session.phase === "podium" ? this.outcome : null,
       playerCount: players.length,
-      awards: this.session.phase === "podium" ? this.podium.awards : null,
+      awards: this.session.phase === "podium" ? this.session.podium.awards : null,
     };
   }
 
@@ -395,7 +386,7 @@ export class FightGame {
     const shot = state === "watch" ? this.shots.find((s) => s.id === p.shotId) : undefined;
     let result: PlayerFightView["result"] = null;
     if (this.session.phase === "podium" && this.outcome) {
-      result = { outcome: this.outcome, awards: this.podium.result(p.id)?.awards ?? [] };
+      result = { outcome: this.outcome, awards: this.session.podium.result(p.id)?.awards ?? [] };
     }
     const { phase, phaseRemainingMs } = this.session.viewFrame();
     return {
@@ -439,7 +430,7 @@ const FIGHT_COLUMNS: Column<FightResultRow>[] = [
 ];
 
 export function buildFightResults(game: FightGame): ResultsSheet {
-  const { places, rows } = game.podium;
+  const { places, rows } = game.session.podium;
   const draw = places.every((t) => t.place === 1);
   return sheet(
     FIGHT_COLUMNS,
