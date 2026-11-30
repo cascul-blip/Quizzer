@@ -66,7 +66,8 @@ describe("Paced session", () => {
   });
 
   test("shuffle changes before the start, broadcasting once, and is refused after it", () => {
-    const { session, calls, start } = setup();
+    const { session, calls, join, start } = setup();
+    join("Ann");
     const before = calls.change;
     session.setShuffle({ questions: true, answers: false });
     expect(session.shuffle).toEqual({ questions: true, answers: false });
