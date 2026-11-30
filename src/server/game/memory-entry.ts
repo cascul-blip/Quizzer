@@ -12,7 +12,7 @@ export const memoryMode: ModeEntry<"memory"> = pacedModeEntry<"memory">({
     boardSize: MEMORY_BOARD_SIZES.find((size) => size === raw.boardSize) ?? current.boardSize,
   }),
   create: (lobby, ctx) => new MemoryGame(lobby, ctx),
-  startLog: (game) => `${memoryShared.name} started with ${game.players.size} player(s)`,
+  startLog: (game) => `${memoryShared.name} started with ${game.session.players.size} player(s)`,
   results: (game) =>
     sheet(
       [

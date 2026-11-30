@@ -91,7 +91,7 @@ describe("text questions", () => {
     expect(game.answer(a.id, 0, "Airplanes")).toBe(true);
     expect(game.answer(b.id, 0, 0)).toBe(false);
     expect(game.answer(b.id, 0, "helicopter")).toBe(true);
-    game.skip();
+    game.session.skip();
     const va = game.playerView(a.id);
     const vb = game.playerView(b.id);
     expect(va.kind === "classic" && va.result?.wasCorrect).toBe(true);

@@ -11,7 +11,7 @@ import {
 } from "../../shared/modes/memory.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
-import type { LobbyFacts } from "./lobby-facts.ts";
+import type { LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
@@ -88,6 +88,7 @@ export class MemoryGame {
       onDeparted: (player, reason) => this.departed(player, reason),
     });
     this.boardSize = lobby.settings.boardSize;
+    this.setup = lobby.choices;
     const pairCount = this.boardSize ** 2 / 2;
     const faces = Array.from({ length: MEMORY_FACE_COUNT }, (_, face) => face);
     const chosenFaces = pairCount === faces.length ? faces : shuffle(faces, this.session.rng).slice(0, pairCount);
@@ -105,17 +106,8 @@ export class MemoryGame {
     return this.lobby.quiz.title;
   }
 
-  get players(): Map<string, MemoryParticipant> {
-    return this.session.players;
-  }
-
-  get choices() {
-    return { ...this.lobby.choices, pacing: this.session.pacing };
-  }
-
-  get phase() {
-    return this.session.paced.phase;
-  }
+  /** why: the lobby's choices as the game started; the hub reads the live pacing from the session. */
+  readonly setup: LobbyChoices;
 
   start(pacing?: Pacing): void {
     this.session.start(pacing, () => {
@@ -125,27 +117,24 @@ export class MemoryGame {
 
   /** why: a kicked turn player passes the turn at once; an away one keeps it until the turn timer runs out. */
   private departed(player: MemoryParticipant, reason: DepartureReason): void {
-    if (reason === "kicked" && this.phase === "turn" && this.turn?.playerId === player.id) this.nextTurn();
+    if (reason === "kicked" && this.session.phase === "turn" && this.turn?.playerId === player.id) this.nextTurn();
   }
 
   answer(playerId: string, index: number, value: AnswerValue): boolean {
-    const player = this.players.get(playerId);
-    if (!player) return false;
-    const answer = this.session.paced.take(player, index, value, (accepted) => accepted);
-    if (!answer) return false;
-    player.totalMs += answer.msSinceOpen;
-    if (answer.correct) {
-      player.correct++;
-      player.correctMs += answer.msSinceOpen;
-      player.chips++;
-    }
-    this.session.answered(playerId);
-    return true;
+    return this.session.answer(playerId, index, value, (answer, player) => {
+      player.totalMs += answer.msSinceOpen;
+      if (answer.correct) {
+        player.correct++;
+        player.correctMs += answer.msSinceOpen;
+        player.chips++;
+      }
+      return answer;
+    });
   }
 
   confirm(playerId: string, turnId: number, step: number, position: unknown): boolean {
     const turn = this.turn;
-    if (this.phase !== "turn" || !turn || playerId !== turn.playerId || turnId !== turn.id || this.session.clock.now() >= this.session.paced.phases.endsAt)
+    if (this.session.phase !== "turn" || !turn || playerId !== turn.playerId || turnId !== turn.id || this.session.clock.now() >= this.session.phaseEndsAt())
       return false;
     const { first } = turn;
     if (step !== (first === null ? 1 : 2) || !this.eligible(position) || first === position) return false;
@@ -154,7 +143,7 @@ export class MemoryGame {
       this.session.changed();
       return true;
     }
-    const player = this.players.get(playerId);
+    const player = this.session.players.get(playerId);
     if (!player) return false;
 
     player.chips--;
@@ -162,21 +151,25 @@ export class MemoryGame {
     if (matched) player.pairs++;
     else player.misses++;
     this.feedback = { matched, positions: [first, position] };
-    this.session.paced.phases.set("feedback", matched ? MEMORY_MATCH_RESULT_MS : MISS_MS, () => this.afterFeedback());
+    this.session.schedule("feedback", matched ? MEMORY_MATCH_RESULT_MS : MISS_MS, () => this.afterFeedback());
     this.session.changed();
     return true;
   }
 
   private beginQuestion(): void {
-    const index = this.session.paced.qIndex + 1;
+    const index = this.session.qIndex + 1;
     if (index === this.questions.length) {
       for (const question of preparePlayOrder(this.lobby.quiz.questions, this.lobby.shuffle, this.session.rng)) this.questions.push(question);
     }
-    this.session.paced.intro(index);
+    this.session.intro(index);
   }
 
   private get revealTurnsNext(): boolean {
-    return this.phase === "reveal" && (this.session.paced.qIndex + 1) % MEMORY_QUESTIONS_PER_PHASE === 0 && [...this.players.values()].some((p) => p.chips > 0);
+    return (
+      this.session.phase === "reveal" &&
+      (this.session.qIndex + 1) % MEMORY_QUESTIONS_PER_PHASE === 0 &&
+      [...this.session.players.values()].some((p) => p.chips > 0)
+    );
   }
 
   private afterQuestion(): void {
@@ -188,8 +181,8 @@ export class MemoryGame {
   }
 
   private beginRevealPhase(): void {
-    const end = this.session.paced.qIndex + 1;
-    const order = [...this.players.values()]
+    const end = this.session.qIndex + 1;
+    const order = [...this.session.players.values()]
       .map((player, joinOrder): RevealCandidate => {
         const answers = player.answers.slice(end - MEMORY_QUESTIONS_PER_PHASE, end);
         const correctMs = answers.reduce((total, answer) => total + (answer?.correct ? answer.msSinceOpen : 0), 0);
@@ -206,11 +199,11 @@ export class MemoryGame {
   private nextTurn(): void {
     this.turn = null;
     for (let i = 0; i < this.turnOrder.length; i++) {
-      const player = this.players.get(this.turnOrder[this.nextInOrder]!);
+      const player = this.session.players.get(this.turnOrder[this.nextInOrder]!);
       this.nextInOrder = (this.nextInOrder + 1) % this.turnOrder.length;
       if (!player?.chips) continue;
       this.turn = { id: ++this.turnId, playerId: player.id, nickname: player.nickname, first: null };
-      this.session.paced.phases.set("turn", MEMORY_TURN_MS, () => {
+      this.session.schedule("turn", MEMORY_TURN_MS, () => {
         player.chips--;
         this.nextTurn();
       });
@@ -239,7 +232,7 @@ export class MemoryGame {
 
   /** why: places come from matched pairs alone; correct answers only order players who share a place. */
   private buildPodium(): MemoryPodium {
-    const players = [...this.players.values()];
+    const players = [...this.session.players.values()];
     return buildPodium({
       entries: players,
       order: PLACE_ORDER,
@@ -255,7 +248,7 @@ export class MemoryGame {
   }
 
   private questionView() {
-    return this.phase === "intro" || this.phase === "open" || this.phase === "reveal" ? this.session.paced.view() : null;
+    return this.session.phase === "intro" || this.session.phase === "open" || this.session.phase === "reveal" ? this.session.questionView() : null;
   }
 
   errors(): QuestionError[] {
@@ -265,30 +258,27 @@ export class MemoryGame {
   hostView(): HostMemoryState {
     const quiz = this.lobby.quiz;
     const question = this.questionView();
-    const answers = [...this.players.values()].flatMap((p) => {
-      const answer = this.session.paced.shownAnswer(p);
+    const answers = [...this.session.players.values()].flatMap((p) => {
+      const answer = this.session.shownAnswer(p);
       return answer ? [answer] : [];
     });
-    const revealed = this.phase === "reveal";
+    const revealed = this.session.phase === "reveal";
     return {
       kind: "memory",
-      phase: this.phase,
+      ...this.session.hostHeader("remaining"),
       quiz: { id: quiz.id, title: quiz.title, questionCount: quiz.questions.length },
-      pacing: this.session.pacing,
       question,
-      correct: revealed ? (this.session.paced.currentQuestion?.correct ?? null) : null,
-      answeredCount: answers.length,
+      correct: revealed ? (this.session.currentQuestion?.correct ?? null) : null,
       revealTurnsNext: this.revealTurnsNext,
       answerCounts: revealed && question ? question.options.map((_, i) => answers.filter((a) => a.option === i).length) : null,
-      players: rankBy([...this.players.values()], PLACE_ORDER, SHARED_PLACE_ORDER).map((p) => ({ ...playerView(p), connected: p.connected })),
-      awards: this.phase === "podium" ? this.podium.awards : null,
-      errors: this.phase === "podium" ? this.errors() : null,
-      podium: this.phase === "podium" ? this.podium.rows.map((r) => ({ place: r.place, player: playerView(r.player) })) : null,
+      players: rankBy([...this.session.players.values()], PLACE_ORDER, SHARED_PLACE_ORDER).map((p) => ({ ...playerView(p), connected: p.connected })),
+      awards: this.session.phase === "podium" ? this.podium.awards : null,
+      errors: this.session.phase === "podium" ? this.errors() : null,
+      podium: this.session.phase === "podium" ? this.podium.rows.map((r) => ({ place: r.place, player: playerView(r.player) })) : null,
       boardSize: this.boardSize,
       board: this.boardView(),
       turn: this.turn && { id: this.turn.id, playerId: this.turn.playerId, nickname: this.turn.nickname },
       feedback: this.feedback ? { matched: this.feedback.matched } : null,
-      phaseRemainingMs: this.session.paced.phases.remainingMs(),
     };
   }
 
@@ -301,15 +291,15 @@ export class MemoryGame {
   }
 
   playerView(id: string): PlayerMemoryView | null {
-    const player = this.players.get(id);
+    const player = this.session.players.get(id);
     if (!player) return null;
-    const answer = this.session.paced.shownAnswer(player);
+    const answer = this.session.shownAnswer(player);
     const choice = answer && answer.option >= 0 ? answer.option : null;
-    const correct = this.phase === "reveal" ? this.session.paced.currentQuestion?.correct : null;
+    const correct = this.session.phase === "reveal" ? this.session.currentQuestion?.correct : null;
     const turn = this.turn?.playerId === id ? this.turn : null;
     return {
       kind: "memory",
-      phase: this.phase,
+      ...this.session.phoneHeader("remaining"),
       title: this.lobby.quiz.title,
       me: playerView(player),
       question: this.questionView(),
@@ -321,13 +311,12 @@ export class MemoryGame {
         ? {
             id: turn.id,
             board: this.boardView(),
-            ...(this.phase === "feedback" && this.feedback
+            ...(this.session.phase === "feedback" && this.feedback
               ? { stage: "feedback", matched: this.feedback.matched }
               : { stage: "picking", step: turn.first === null ? 1 : 2 }),
           }
         : null,
-      phaseRemainingMs: this.session.paced.phases.remainingMs(),
-      result: this.phase === "podium" ? this.podium.result(id) : null,
+      result: this.session.phase === "podium" ? this.podium.result(id) : null,
     };
   }
 }

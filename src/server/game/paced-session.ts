@@ -1,14 +1,15 @@
+import type { AnswerValue } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
 import type { GameMode } from "../../shared/mode-entries.ts";
-import type { Pacing, QuestionError } from "../../shared/mode-views.ts";
+import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
 import type { ShuffleOptions } from "../../shared/protocol.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { BroadcastHold } from "./broadcast-hold.ts";
 import type { Clock } from "./common.ts";
 import { GameError, realClock } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { PacedAnswerer, PacedPhase } from "./paced-round.ts";
+import type { PacedAnswer, PacedAnswerer, PacedPhase } from "./paced-round.ts";
 import { PacedRound } from "./paced-round.ts";
 import { GameFinish } from "./phase-timer.ts";
 import type { Podium, PodiumPlayer } from "./podium.ts";
@@ -44,7 +45,35 @@ interface PacedSessionOptions<P, Extra extends string, T, G> {
   /** why: the mode's state for an accepted join, closing over the game; it runs once per accepted join, after the Roster's nickname and player-cap checks and before the player is in the Roster, so it may change mode state (Showdown's ladder, Racer's bag) but must not read `players` expecting the new player. */
   newJoiner: (base: BasePlayer) => P;
   shuffle?: ShuffleOptions;
+  /** why: a mode that intercepts next (Classic's leaderboard, Racer's confidence step) returns true when it handled it; the round's own step is then skipped. */
+  onNext?: () => boolean;
+  /** why: as onNext, for skip. */
+  onSkip?: () => boolean;
+  /** why: a mode whose own phases run on pacing (Classic's leaderboard timer) reschedules them; the session broadcasts once afterwards. */
+  onSetPacing?: (pacing: Pacing) => void;
+  /** why: Classic's host view kept the last question's answered count on the podium; the other modes count only while a question is open or revealed. */
+  countsAnsweredOnPodium?: boolean;
   hub: HubCallbacks<G>;
+}
+
+type AnswerOf<P> = P extends PacedAnswerer<infer A> ? A : never;
+
+/** why: the fields every Paced host view shows; the shared view shapes name them the same way. */
+export interface PacedHostHeader<Phase> {
+  phase: Phase;
+  pacing: Pacing;
+  answeredCount: number;
+}
+
+/** why: which phase-timer fields a mode's views show: Classic none, Memory Game the time left, Racer and Showdown the time left and the phase length. */
+export type PhaseTimeFields = "remaining" | "remaining and duration";
+
+interface PhaseRemaining {
+  phaseRemainingMs: number;
+}
+
+interface PhaseTiming extends PhaseRemaining {
+  phaseDurationMs: number;
 }
 
 /** why: what a mode still supplies once the session adopts the lobby: its rules, its joiner state, its awards and its podium builder. */
@@ -59,7 +88,7 @@ type PacedLobbyOptions<P extends PodiumPlayer, Extra extends string, E extends o
 };
 
 export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolean }>, Extra extends string, T = never, G = unknown> {
-  readonly paced: PacedRound<Extra | "podium">;
+  private readonly round: PacedRound<Extra | "podium">;
   readonly clock: Clock;
   readonly rng: () => number;
   private shuffleOptions: Readonly<ShuffleOptions>;
@@ -71,6 +100,10 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   private readonly hold: BroadcastHold;
   private readonly newJoiner: (base: BasePlayer) => P;
   private started = false;
+  private readonly onNext: () => boolean;
+  private readonly onSkip: () => boolean;
+  private readonly onSetPacing: (pacing: Pacing) => void;
+  private readonly countsAnsweredOnPodium: boolean;
 
   static fromLobby<P extends BasePlayer & PodiumPlayer & PacedAnswerer<{ correct: boolean }>, Extra extends string, E extends object, K extends string, G>(
     lobby: LobbyFacts<GameMode>,
@@ -99,6 +132,10 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     this.rng = opts.rng ?? Math.random;
     this.shuffleOptions = opts.shuffle ?? { questions: false, answers: false };
     this.newJoiner = opts.newJoiner;
+    this.onNext = opts.onNext ?? (() => false);
+    this.onSkip = opts.onSkip ?? (() => false);
+    this.onSetPacing = opts.onSetPacing ?? (() => {});
+    this.countsAnsweredOnPodium = opts.countsAnsweredOnPodium ?? false;
     this.hold = new BroadcastHold(opts.hub.onChange ?? (() => {}));
     const onChange = this.hold.changed;
     this.onChange = onChange;
@@ -106,7 +143,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     this.onDeparted = opts.onDeparted ?? (() => {});
     const asked = opts.asked;
     const onFinish = opts.hub.onFinish;
-    this.paced = new PacedRound<Extra | "podium">(this.clock, {
+    this.round = new PacedRound<Extra | "podium">(this.clock, {
       initial: opts.initial,
       pacing: opts.pacing,
       questions: opts.questions,
@@ -119,7 +156,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
       advance: opts.advance,
       onChange,
     });
-    this.gameFinish = new GameFinish<PacedPhase | Extra | "podium", T>(this.paced.phases, "podium", {
+    this.gameFinish = new GameFinish<PacedPhase | Extra | "podium", T>(this.round.phases, "podium", {
       cleanup: opts.cleanup,
       podium: opts.podium,
       onFinish: () => onFinish?.(opts.game),
@@ -128,7 +165,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   get phase(): PacedPhase | Extra | "podium" {
-    return this.paced.phase;
+    return this.round.phase;
   }
 
   get shuffle(): Readonly<ShuffleOptions> {
@@ -142,7 +179,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   get pacing(): Pacing {
-    return this.paced.pacing;
+    return this.round.pacing;
   }
 
   get players(): Map<string, P> {
@@ -158,7 +195,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   errors(): QuestionError[] {
-    return this.paced.errors(this.players.values());
+    return this.round.errors(this.players.values());
   }
 
   /** why: no onJoined hook (ADR-0001): the mode's newJoiner does its join work; the session broadcasts once. */
@@ -189,14 +226,127 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   private depart(player: P, reason: DepartureReason): void {
     this.hold.once(() => {
       this.onDeparted(player, reason);
-      this.paced.closeIfAllAnswered();
+      this.round.closeIfAllAnswered();
     });
   }
 
-  answered(playerId: string): void {
-    if (!this.paced.closeIfAllAnswered()) this.onActivity(playerId);
+  /** why: the round refuses late, repeated or wrong-question answers; record builds the answer the round stores and applies the mode's scoring to the player, before the question can close. Closes the question once everyone asked has answered, broadcasting once. */
+  answer(playerId: string, qIndex: number, value: AnswerValue, record: (answer: PacedAnswer, player: P) => AnswerOf<P>): boolean {
+    const player = this.players.get(playerId);
+    // checked: P is a PacedAnswerer of AnswerOf<P> by the constraint on P.
+    if (!player || !this.round.take(player as PacedAnswerer<AnswerOf<P>>, qIndex, value, (answer) => record(answer, player))) return false;
+    if (!this.round.closeIfAllAnswered()) this.onActivity(playerId);
+    return true;
   }
 
+  get currentQuestion(): Question | null {
+    return this.round.currentQuestion;
+  }
+
+  get revealed(): boolean {
+    return this.round.revealed;
+  }
+
+  /** why: sets the question index without its intro, for a mode whose own phase comes first (Racer's confidence step). */
+  begin(index: number): void {
+    this.assertRunning();
+    this.round.begin(index);
+  }
+
+  intro(index: number): void {
+    this.assertRunning();
+    this.round.intro(index);
+  }
+
+  open(): void {
+    this.assertRunning();
+    this.round.open();
+  }
+
+  /** why: the question and mode-phase verbs move play on, so they are refused before start() and after the game finishes. */
+  private assertRunning(): void {
+    if (this.finished) throw new GameError("This game has finished");
+    if (!this.started) throw new GameError("The game has not started");
+  }
+
+  questionView(): QuestionView | null {
+    return this.round.view();
+  }
+
+  shownAnswer(player: P): AnswerOf<P> | undefined {
+    // checked: P is a PacedAnswerer of AnswerOf<P> by the constraint on P.
+    return this.round.shownAnswer(player as PacedAnswerer<AnswerOf<P>>);
+  }
+
+  get qIndex(): number {
+    return this.round.qIndex;
+  }
+
+  /** why: the shared host view fields; the answered count covers the open question and its reveal (Classic's also the podium), and time adds the phase-timer fields the mode's view shows. */
+  hostHeader(): PacedHostHeader<PacedPhase | Extra | "podium">;
+  hostHeader(time: "remaining"): PacedHostHeader<PacedPhase | Extra | "podium"> & PhaseRemaining;
+  hostHeader(time: "remaining and duration"): PacedHostHeader<PacedPhase | Extra | "podium"> & PhaseTiming;
+  hostHeader(time?: PhaseTimeFields): PacedHostHeader<PacedPhase | Extra | "podium"> & Partial<PhaseTiming> {
+    return { phase: this.phase, pacing: this.pacing, answeredCount: this.answeredCount(), ...this.phaseTime(time) };
+  }
+
+  phoneHeader(): { phase: PacedPhase | Extra | "podium" };
+  phoneHeader(time: "remaining"): { phase: PacedPhase | Extra | "podium" } & PhaseRemaining;
+  phoneHeader(time: "remaining and duration"): { phase: PacedPhase | Extra | "podium" } & PhaseTiming;
+  phoneHeader(time?: PhaseTimeFields): { phase: PacedPhase | Extra | "podium" } & Partial<PhaseTiming> {
+    return { phase: this.phase, ...this.phaseTime(time) };
+  }
+
+  private answeredCount(): number {
+    const counting = this.phase === "open" || this.round.revealed || (this.countsAnsweredOnPodium && this.phase === "podium");
+    if (!counting) return 0;
+    const qIndex = this.round.qIndex;
+    let answeredCount = 0;
+    for (const p of this.players.values()) if (p.answers[qIndex]) answeredCount++;
+    return answeredCount;
+  }
+
+  private phaseTime(time: PhaseTimeFields | undefined): Partial<PhaseTiming> {
+    if (!time) return {};
+    const remaining = { phaseRemainingMs: this.phaseRemainingMs() };
+    return time === "remaining" ? remaining : { ...remaining, phaseDurationMs: this.phaseDurationMs() };
+  }
+
+  phaseRemainingMs(): number {
+    return this.round.phases.remainingMs();
+  }
+
+  /** why: the scheduled phase's deadline, for a mode that refuses moves once it passes. */
+  phaseEndsAt(): number {
+    return this.round.phases.endsAt;
+  }
+
+  phaseDurationMs(): number {
+    return this.round.phases.durationMs;
+  }
+
+  /** why: Showdown's reveal animation resumes from here after a reconnect; zero outside the reveal. */
+  revealElapsedMs(): number {
+    return this.phase === "reveal" ? Math.max(0, this.clock.now() - this.round.phases.enteredAtMs) : 0;
+  }
+
+  /** why: a mode's own phase, with a countdown the views show unless hidden; the round's phases stay with the round. */
+  schedule(phase: Extra, ms: number, then: () => void, { hidden = false }: { hidden?: boolean } = {}): void {
+    this.assertRunning();
+    this.round.phases.set(phase, ms, then, { hidden });
+  }
+
+  enterPhase(phase: Extra): void {
+    this.assertRunning();
+    this.round.phases.enter(phase);
+  }
+
+  cancelPhase(): void {
+    this.assertRunning();
+    this.round.phases.cancelPhase();
+  }
+
+  /** why: public because modes change state the session does not own (an avatar, Racer's lever, Memory Game's board) and broadcast it through the session's hold. */
   changed(): void {
     this.onChange();
   }
@@ -207,7 +357,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     if (this.players.size === 0) throw new GameError("Wait for at least one player to join");
     this.started = true;
     try {
-      if (pacing) this.paced.pacing = pacing;
+      if (pacing) this.round.pacing = pacing;
       begin();
     } catch (err) {
       this.started = false;
@@ -216,25 +366,26 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   setPacing(pacing: Pacing): void {
-    this.paced.setPacing(pacing);
+    this.round.setPacing(pacing);
+    this.onSetPacing(pacing);
     this.onChange();
   }
 
   next(): void {
-    this.paced.next();
+    if (!this.onNext()) this.round.next();
   }
 
   skip(): void {
-    this.paced.skip();
+    if (!this.onSkip()) this.round.skip();
   }
 
   end(): void {
     if (this.finished) return;
-    if (this.phase === "open") this.paced.close();
+    if (this.phase === "open") this.round.close();
     this.gameFinish.finish();
   }
 
   dispose(): void {
-    this.paced.phases.dispose();
+    this.round.phases.dispose();
   }
 }

@@ -833,7 +833,7 @@ describe("Game mode: Racer", () => {
     other.sendMsg({ type: "racer.go" });
     await other.playerState((v) => v.kind === "racer" && v.phase === "confidence" && v.lever === "low");
     await other.playerState((v) => v.kind === "racer" && v.phase === "confidence" && v.lever === "low");
-    expect(hub.game instanceof RacerGame && [hub.game.phase, hub.game.lever]).toEqual(["confidence", "low"]);
+    expect(hub.game instanceof RacerGame && [hub.game.session.phase, hub.game.lever]).toEqual(["confidence", "low"]);
 
     driver.sendMsg({ type: "racer.lever", level: "mid" });
     await host.hostState((v) => v.kind === "racer" && v.lever === "mid" && v.confidence === null);

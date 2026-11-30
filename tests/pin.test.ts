@@ -109,7 +109,7 @@ describe("pin in a game", () => {
     expect(game.answer(a.id, 0, 6)).toBe(false);
     expect(game.answer(a.id, 0, 4)).toBe(true);
     expect(game.answer(b.id, 0, 1)).toBe(true);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect([a, b].map((p) => p.answers[0]!.correct)).toEqual([true, false]);
     expect(a.score).toBeGreaterThan(0);
     expect(game.hostView().answerCounts).toEqual([0, 1, 0, 0, 1, 0]);
