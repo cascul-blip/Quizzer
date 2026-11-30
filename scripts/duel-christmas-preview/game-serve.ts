@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
-import { DuelGame, INTRO_MS } from "../../src/server/game/duel.ts";
+import { duelMode, INTRO_MS } from "../../src/server/game/duel.ts";
 import { Lobby } from "../../src/server/game/lobby.ts";
-import { FakeClock, sampleQuiz } from "../../tests/helpers.ts";
+import { FakeClock, sampleQuiz, startContext } from "../../tests/helpers.ts";
 
 const clock = new FakeClock();
 const lobby = new Lobby(sampleQuiz({ title: "North Pole Snowball Showdown" }));
@@ -11,7 +11,7 @@ for (const [i, name] of ["Holly", "Noel", "Ivy", "Nicholas", "Robin", "Carol", "
   const p = lobby.join(name);
   p.avatar = { avatar: avatars[i]!, accessory: "none" };
 }
-const game = DuelGame.fromLobby(lobby.handoffFacts("duel"), { clock, rng: () => 0.99999 });
+const game = duelMode.start(lobby.handoffFacts("duel"), startContext({ clock, rng: () => 0.99999 })).game;
 game.start();
 const phoneId = [...game.players.keys()][1]!;
 const fixture: Record<string, unknown> = {};
