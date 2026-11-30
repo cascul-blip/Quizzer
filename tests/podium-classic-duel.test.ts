@@ -86,7 +86,7 @@ describe("Podium", () => {
       clock.advance(INTRO_MS + 1000);
       phones.get("Noel")!.sendMsg({ type: "answer", qIndex: 0, option: 0 });
     });
-    game.players.get(ids.get("Ivy")!)!.score = 99_999;
+    game.session.players.get(ids.get("Ivy")!)!.score = 99_999;
     const view = hub.hostView();
     expect(view.kind === "classic" && view.leaderboard.map((e) => [e.nickname, e.rank])).toEqual([
       ["Noel", 1],
@@ -129,8 +129,8 @@ describe("Podium", () => {
       for (const n of ["Holly", "Ivy"]) phones.get(n)!.sendMsg({ type: "duel.answer", index: q.index, option: 1 - q.right });
       clock.advance(1000);
     });
-    const ladder = game.ladder.map((id) => game.players.get(id)!.nickname).filter((n) => n !== "Noel");
-    const ivy = game.players.get(ids.get("Ivy")!)!;
+    const ladder = game.ladder.map((id) => game.session.players.get(id)!.nickname).filter((n) => n !== "Noel");
+    const ivy = game.session.players.get(ids.get("Ivy")!)!;
     ivy.points = 50;
     ivy.wins = 9;
     const view = hub.hostView();

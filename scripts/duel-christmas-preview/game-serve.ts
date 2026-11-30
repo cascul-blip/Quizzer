@@ -13,7 +13,7 @@ for (const [i, name] of ["Holly", "Noel", "Ivy", "Nicholas", "Robin", "Carol", "
 }
 const game = duelMode.start(lobby.handoffFacts("duel"), startContext({ clock, rng: () => 0.99999 })).game;
 game.start();
-const phoneId = [...game.players.keys()][1]!;
+const phoneId = [...game.session.players.keys()][1]!;
 const fixture: Record<string, unknown> = {};
 const capture = (phase: string) => {
   fixture[phase] = { host: game.hostView(), phone: game.playerView(phoneId) };
@@ -21,10 +21,10 @@ const capture = (phase: string) => {
 capture("intro");
 clock.advance(INTRO_MS);
 capture("open");
-for (const [i, p] of [...game.players.values()].entries()) {
+for (const [i, p] of [...game.session.players.values()].entries()) {
   clock.advance(100);
-  const q = game.currentQuestion!;
-  game.answer(p.id, game.qIndex, i % 2 === 0 ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i)));
+  const q = game.session.currentQuestion!;
+  game.answer(p.id, game.session.qIndex, i % 2 === 0 ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i)));
 }
 capture("reveal");
 game.session.end();

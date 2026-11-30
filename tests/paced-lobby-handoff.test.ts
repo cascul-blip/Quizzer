@@ -30,13 +30,13 @@ type Live = {
     finished: boolean;
     podium: { awards: unknown; rows: unknown[] };
     end(): void;
-    paced: { qIndex: number; currentQuestion: { options: string[] } | null };
+    qIndex: number;
+    currentQuestion: { options: string[] } | null;
   };
   choices: unknown;
   start(pacing?: Pacing): void;
   next(): void;
   answer(playerId: string, qIndex: number, value: number): boolean;
-  phase: string;
   ladder?: string[];
   driver?: { id: string } | null;
 };
@@ -110,7 +110,7 @@ describe("Lobby handoff to each paced mode", () => {
       ] as const) {
         const s = begin(mode, { shuffle });
         s.game.start();
-        expect(s.game.session.paced.currentQuestion?.options).toEqual([...expected]);
+        expect(s.game.session.currentQuestion?.options).toEqual([...expected]);
       }
     });
 
@@ -222,8 +222,8 @@ describe("Lobby handoff to each paced mode", () => {
     const current = s.game.driver?.id;
     for (let i = 0; i < 40 && (!s.game.driver || s.game.driver.id === current); i++) {
       // why: everyone answers right so the car does not crash and lose its driver.
-      if (s.game.phase === "open")
-        for (const id of s.game.session.players.keys()) s.game.answer(id, s.game.session.paced.qIndex, s.game.session.paced.qIndex === 1 ? 1 : 0);
+      if (s.game.session.phase === "open")
+        for (const id of s.game.session.players.keys()) s.game.answer(id, s.game.session.qIndex, s.game.session.qIndex === 1 ? 1 : 0);
       s.game.next();
     }
     return s.game.driver?.id;
@@ -255,10 +255,10 @@ describe("Lobby handoff to each paced mode", () => {
   test("Showdown pushes a late joiner on the ladder only once a question has been asked", () => {
     const s = begin("duel");
     s.join("Dee", FOX);
-    expect(s.game.session.paced.qIndex).toBe(-1);
+    expect(s.game.session.qIndex).toBe(-1);
     expect(s.game.ladder).toEqual([]);
     s.game.start();
-    expect(s.game.session.paced.qIndex).toBe(0);
+    expect(s.game.session.qIndex).toBe(0);
     const ladder = [...s.game.ladder!];
     expect(ladder).toHaveLength(4);
     s.join("Eve", FOX);

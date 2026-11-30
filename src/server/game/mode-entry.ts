@@ -89,23 +89,6 @@ type SessionOf<M extends GameMode> = (
   game: ModeGame[M],
 ) => [PacedFlag<M>] extends [true] ? PacedControls : [PacedFlag<M>] extends [false] ? SessionLifecycle : PacedControls | SessionLifecycle;
 
-/** why: for paced modes whose pacing commands do more than the session's. */
-function pacedControls(session: SessionLifecycle, commands: Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">): PacedControls {
-  return {
-    byToken: (token) => session.byToken(token),
-    kick: (playerId) => session.kick(playerId),
-    setConnected: (playerId, connected) => session.setConnected(playerId, connected),
-    end: () => session.end(),
-    dispose: () => session.dispose(),
-    get pacing() {
-      return commands.pacing;
-    },
-    setPacing: (pacing) => commands.setPacing(pacing),
-    next: () => commands.next(),
-    skip: () => commands.skip(),
-  };
-}
-
 export interface FinishContext {
   dataDir: string;
   log: (message: string) => void;
@@ -150,18 +133,16 @@ type PacedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "start" | "ses
   create(lobby: LobbyFacts<M>, ctx: StartContext): ModeGame[M];
   /** why: null for a mode whose start the host log never showed (Classic). */
   startLog(game: ModeGame[M]): string | null;
-  /** why: for modes whose pacing commands do more than the session's (Classic, Racer). */
-  pacingCommands?(game: ModeGame[M]): Pick<PacedControls, "pacing" | "setPacing" | "next" | "skip">;
 };
 
 /** why: the counterpart of streamedModeEntry: a Paced mode's entry reaches its game's Paced session for the lifecycle, joining and pacing. */
 export function pacedModeEntry<M extends ModesWithPacedSession>(entry: PacedModeEntryInput<M>): ModeEntry<M> {
-  const { create, startLog, pacingCommands, ...rest } = entry;
+  const { create, startLog, ...rest } = entry;
   // checked: ModesWithPacedSession admits only modes whose game is a PacedGame.
   const sessionOf = (game: ModeGame[M]) => (game as PacedGame).session;
   return {
     ...rest,
-    session: (game: ModeGame[M]) => (pacingCommands ? pacedControls(sessionOf(game), pacingCommands(game)) : sessionOf(game)),
+    session: sessionOf,
     teams: () => null,
     join: (game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null) => sessionOf(game).join(nickname, avatar),
     start(lobby: LobbyFacts<M>, ctx: StartContext) {

@@ -2,7 +2,7 @@ import type { AnswerValue } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import { randomAvatar } from "../../shared/avatars.ts";
 import type { GameMode } from "../../shared/mode-entries.ts";
-import type { Pacing, QuestionError } from "../../shared/mode-views.ts";
+import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
 import type { ShuffleOptions } from "../../shared/protocol.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import { BroadcastHold } from "./broadcast-hold.ts";
@@ -75,7 +75,7 @@ type PacedLobbyOptions<P extends PodiumPlayer, Extra extends string, E extends o
 };
 
 export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolean }>, Extra extends string, T = never, G = unknown> {
-  readonly paced: PacedRound<Extra | "podium">;
+  private readonly round: PacedRound<Extra | "podium">;
   readonly clock: Clock;
   readonly rng: () => number;
   private shuffleOptions: Readonly<ShuffleOptions>;
@@ -128,7 +128,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     this.onDeparted = opts.onDeparted ?? (() => {});
     const asked = opts.asked;
     const onFinish = opts.hub.onFinish;
-    this.paced = new PacedRound<Extra | "podium">(this.clock, {
+    this.round = new PacedRound<Extra | "podium">(this.clock, {
       initial: opts.initial,
       pacing: opts.pacing,
       questions: opts.questions,
@@ -141,7 +141,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
       advance: opts.advance,
       onChange,
     });
-    this.gameFinish = new GameFinish<PacedPhase | Extra | "podium", T>(this.paced.phases, "podium", {
+    this.gameFinish = new GameFinish<PacedPhase | Extra | "podium", T>(this.round.phases, "podium", {
       cleanup: opts.cleanup,
       podium: opts.podium,
       onFinish: () => onFinish?.(opts.game),
@@ -150,7 +150,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   get phase(): PacedPhase | Extra | "podium" {
-    return this.paced.phase;
+    return this.round.phase;
   }
 
   get shuffle(): Readonly<ShuffleOptions> {
@@ -164,7 +164,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   get pacing(): Pacing {
-    return this.paced.pacing;
+    return this.round.pacing;
   }
 
   get players(): Map<string, P> {
@@ -180,7 +180,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   errors(): QuestionError[] {
-    return this.paced.errors(this.players.values());
+    return this.round.errors(this.players.values());
   }
 
   /** why: no onJoined hook (ADR-0001): the mode's newJoiner does its join work; the session broadcasts once. */
@@ -211,7 +211,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   private depart(player: P, reason: DepartureReason): void {
     this.hold.once(() => {
       this.onDeparted(player, reason);
-      this.paced.closeIfAllAnswered();
+      this.round.closeIfAllAnswered();
     });
   }
 
@@ -219,17 +219,47 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   answer(playerId: string, qIndex: number, value: AnswerValue, shape: (answer: PacedAnswer) => AnswerOf<P>): boolean {
     // checked: P is a PacedAnswerer of AnswerOf<P> by the constraint on P.
     const player = this.players.get(playerId) as PacedAnswerer<AnswerOf<P>> | undefined;
-    if (!this.paced.take(player, qIndex, value, shape)) return false;
+    if (!this.round.take(player, qIndex, value, shape)) return false;
     this.answered(playerId);
     return true;
   }
 
+  get currentQuestion(): Question | null {
+    return this.round.currentQuestion;
+  }
+
+  get revealed(): boolean {
+    return this.round.revealed;
+  }
+
+  /** why: sets the question index without its intro, for a mode whose own phase comes first (Racer's confidence step). */
+  begin(index: number): void {
+    this.round.begin(index);
+  }
+
+  intro(index: number): void {
+    this.round.intro(index);
+  }
+
+  open(): void {
+    this.round.open();
+  }
+
+  questionView(): QuestionView | null {
+    return this.round.view();
+  }
+
+  shownAnswer(player: P): AnswerOf<P> | undefined {
+    // checked: P is a PacedAnswerer of AnswerOf<P> by the constraint on P.
+    return this.round.shownAnswer(player as PacedAnswerer<AnswerOf<P>>);
+  }
+
   get qIndex(): number {
-    return this.paced.qIndex;
+    return this.round.qIndex;
   }
 
   hostHeader(): PacedHostHeader<PacedPhase | Extra | "podium"> {
-    const qIndex = this.paced.qIndex;
+    const qIndex = this.round.qIndex;
     let answeredCount = 0;
     for (const p of this.players.values()) if (p.answers[qIndex]) answeredCount++;
     return { phase: this.phase, pacing: this.pacing, answeredCount };
@@ -240,38 +270,38 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   phaseRemainingMs(): number {
-    return this.paced.phases.remainingMs();
+    return this.round.phases.remainingMs();
   }
 
   /** why: the scheduled phase's deadline, for a mode that refuses moves once it passes. */
   phaseEndsAt(): number {
-    return this.paced.phases.endsAt;
+    return this.round.phases.endsAt;
   }
 
   phaseDurationMs(): number {
-    return this.paced.phases.durationMs;
+    return this.round.phases.durationMs;
   }
 
   /** why: Showdown's reveal animation resumes from here after a reconnect; zero outside the reveal. */
   revealElapsedMs(): number {
-    return this.phase === "reveal" ? Math.max(0, this.clock.now() - this.paced.phases.enteredAtMs) : 0;
+    return this.phase === "reveal" ? Math.max(0, this.clock.now() - this.round.phases.enteredAtMs) : 0;
   }
 
   /** why: a mode's own phase, with a countdown the views show unless hidden; the round's phases stay with the round. */
   schedule(phase: Extra, ms: number, then: () => void, { hidden = false }: { hidden?: boolean } = {}): void {
-    this.paced.phases.set(phase, ms, then, { hidden });
+    this.round.phases.set(phase, ms, then, { hidden });
   }
 
   enterPhase(phase: Extra): void {
-    this.paced.phases.enter(phase);
+    this.round.phases.enter(phase);
   }
 
   cancelPhase(): void {
-    this.paced.phases.cancelPhase();
+    this.round.phases.cancelPhase();
   }
 
   answered(playerId: string): void {
-    if (!this.paced.closeIfAllAnswered()) this.onActivity(playerId);
+    if (!this.round.closeIfAllAnswered()) this.onActivity(playerId);
   }
 
   changed(): void {
@@ -284,7 +314,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     if (this.players.size === 0) throw new GameError("Wait for at least one player to join");
     this.started = true;
     try {
-      if (pacing) this.paced.pacing = pacing;
+      if (pacing) this.round.pacing = pacing;
       begin();
     } catch (err) {
       this.started = false;
@@ -293,26 +323,26 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   }
 
   setPacing(pacing: Pacing): void {
-    this.paced.setPacing(pacing);
+    this.round.setPacing(pacing);
     this.onSetPacing(pacing);
     this.onChange();
   }
 
   next(): void {
-    if (!this.onNext()) this.paced.next();
+    if (!this.onNext()) this.round.next();
   }
 
   skip(): void {
-    if (!this.onSkip()) this.paced.skip();
+    if (!this.onSkip()) this.round.skip();
   }
 
   end(): void {
     if (this.finished) return;
-    if (this.phase === "open") this.paced.close();
+    if (this.phase === "open") this.round.close();
     this.gameFinish.finish();
   }
 
   dispose(): void {
-    this.paced.phases.dispose();
+    this.round.phases.dispose();
   }
 }

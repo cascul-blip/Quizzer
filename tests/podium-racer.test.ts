@@ -6,7 +6,7 @@ const { running, finish } = podiumHub();
 
 describe("Racer podium", () => {
   test("the podium screen, the phone and the results sheet agree on the awards and order, and stay unchanged after the game finishes", async () => {
-    const player = (id: string) => (running() as RacerGame).players.get(id)!;
+    const player = (id: string) => (running() as RacerGame).session.players.get(id)!;
     const { view, phone, sheet } = await finish(
       "racer",
       (id) => {

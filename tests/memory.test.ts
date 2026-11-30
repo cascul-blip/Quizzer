@@ -121,13 +121,13 @@ describe("Memory Game", () => {
       startContext({
         clock,
         rng: () => 0.5,
-        onChange: () => seen.push({ phase: game.phase, reveal: game.playerView(holly.id)?.reveal ?? null }),
+        onChange: () => seen.push({ phase: game.session.phase, reveal: game.playerView(holly.id)?.reveal ?? null }),
         onFinish: () => finished++,
       }),
     ).game;
     game.start("manual");
     game.session.skip();
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     clock.advance(120);
     expect(game.answer(noel.id, 0, 0)).toBe(true);
     expect(game.answer(holly.id, 0, 1)).toBe(true);

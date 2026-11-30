@@ -39,7 +39,7 @@ describe("Paced mode entry", () => {
         made.push(game);
         return game;
       },
-      startLog: (game) => `log ${game.players.size}`,
+      startLog: (game) => `log ${game.session.players.size}`,
     });
     const { game, log } = entry.start(lobbyFacts("memory"), startContext());
     expect(made).toEqual([game]);
@@ -58,27 +58,5 @@ describe("Paced mode entry", () => {
     expect(entry.join(game, "Cara", null).nickname).toBe("Cara");
     expect(calls).toEqual(["join Cara"]);
     expect(entry.teams({ boardSize: 6 })).toBeNull();
-  });
-
-  test("a pacing-commands override takes setPacing, next and skip; the lifecycle stays on the session", () => {
-    const { game, calls } = fakeGame();
-    const entry = pacedModeEntry<"memory">({
-      ...memoryMode,
-      create: () => game,
-      startLog: () => "",
-      pacingCommands: () => ({
-        pacing: "manual",
-        setPacing: () => calls.push("mode setPacing"),
-        next: () => calls.push("mode next"),
-        skip: () => calls.push("mode skip"),
-      }),
-    });
-    const controls = entry.session(game);
-    expect(controls.pacing).toBe("manual");
-    controls.setPacing("auto");
-    controls.next();
-    controls.skip();
-    controls.end();
-    expect(calls).toEqual(["mode setPacing", "mode next", "mode skip", "end"]);
   });
 });

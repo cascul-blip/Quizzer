@@ -16,9 +16,9 @@ function setup(opts: { pacing?: "manual" | "auto" } = {}) {
 }
 
 function toOpen(game: ClassicGame, clock: FakeClock) {
-  expect(game.phase).toBe("intro");
+  expect(game.session.phase).toBe("intro");
   clock.advance(INTRO_MS);
-  expect(game.phase).toBe("open");
+  expect(game.session.phase).toBe("open");
 }
 
 describe("joining", () => {
@@ -50,12 +50,12 @@ describe("question flow", () => {
     clock.advance(2000);
     expect(game.answer(a.id, 0, 1)).toBe(true);
     expect(game.answer(a.id, 0, 2)).toBe(false);
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     const scoreBeforeReveal = a.score;
     expect(scoreBeforeReveal).toBe(0);
     clock.advance(1000);
     expect(game.answer(b.id, 0, 0)).toBe(true);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(a.score).toBe(950);
     expect(b.score).toBe(0);
     expect(game.hostView().answerCounts).toEqual([1, 1, 0, 0]);
@@ -71,9 +71,9 @@ describe("question flow", () => {
     game.start();
     toOpen(game, clock);
     game.answer(a.id, 0, 1);
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     game.session.setConnected(b.id, false);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
   });
 
   test("times out after the limit plus grace; late answers rejected", () => {
@@ -83,11 +83,11 @@ describe("question flow", () => {
     game.start();
     toOpen(game, clock);
     clock.advance(20_000 + GRACE_MS - 1);
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     expect(game.answer(a.id, 0, 1)).toBe(true);
     expect(a.answers[0]!.points).toBe(500);
     clock.advance(1);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(game.answer(a.id, 0, 1)).toBe(false);
   });
 
@@ -129,15 +129,15 @@ describe("question flow", () => {
     game.session.join("A");
     game.start();
     const seen: string[] = [];
-    for (let guard = 0; guard < 50 && game.phase !== "podium"; guard++) {
-      seen.push(game.phase);
+    for (let guard = 0; guard < 50 && game.session.phase !== "podium"; guard++) {
+      seen.push(game.session.phase);
       game.next();
     }
     expect(seen).toEqual(["intro", "open", "reveal", "leaderboard", "intro", "open", "reveal", "leaderboard", "intro", "open", "reveal"]);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(finished()).toBe(1);
     clock.advance(60_000);
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
   });
 
   test("manual pacing waits on reveal", () => {
@@ -147,7 +147,7 @@ describe("question flow", () => {
     toOpen(game, clock);
     game.skip();
     clock.advance(60_000);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
   });
 
   test("skip during the intro only opens the question", () => {
@@ -155,12 +155,12 @@ describe("question flow", () => {
     const a = game.session.join("A");
     game.session.join("B");
     game.start();
-    expect(game.phase).toBe("intro");
+    expect(game.session.phase).toBe("intro");
     game.skip();
-    expect(game.phase).toBe("open");
+    expect(game.session.phase).toBe("open");
     expect(game.answer(a.id, 0, 1)).toBe(true);
     game.skip();
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
   });
 
   test("auto pacing advances reveal → leaderboard → next intro", () => {
@@ -169,12 +169,12 @@ describe("question flow", () => {
     game.start();
     toOpen(game, clock);
     game.skip();
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     clock.advance(AUTO_REVEAL_MS);
-    expect(game.phase).toBe("leaderboard");
+    expect(game.session.phase).toBe("leaderboard");
     clock.advance(AUTO_LEADERBOARD_MS);
-    expect(game.phase).toBe("intro");
-    expect(game.qIndex).toBe(1);
+    expect(game.session.phase).toBe("intro");
+    expect(game.session.qIndex).toBe(1);
   });
 
   test("switching to auto mid-reveal schedules the advance", () => {
@@ -185,7 +185,7 @@ describe("question flow", () => {
     game.skip();
     game.setPacing("auto");
     clock.advance(AUTO_REVEAL_MS);
-    expect(game.phase).toBe("leaderboard");
+    expect(game.session.phase).toBe("leaderboard");
   });
 
   test("end() jumps to the podium from anywhere", () => {
@@ -195,7 +195,7 @@ describe("question flow", () => {
     toOpen(game, clock);
     game.answer(a.id, 0, 1);
     game.session.end();
-    expect(game.phase).toBe("podium");
+    expect(game.session.phase).toBe("podium");
     expect(a.score).toBeGreaterThan(0);
     expect(finished()).toBe(1);
     expect(() => game.session.join("Late")).toThrow(/finished/);
@@ -212,7 +212,7 @@ describe("question flow", () => {
     game.answer(b.id, 0, 1);
     changes = 0;
     game.session.setConnected(a.id, false);
-    expect(game.phase).toBe("reveal");
+    expect(game.session.phase).toBe("reveal");
     expect(changes).toBe(1);
   });
 
@@ -220,7 +220,7 @@ describe("question flow", () => {
     const { game } = setup();
     const a = game.session.join("A");
     game.session.kick(a.id);
-    expect(game.players.size).toBe(0);
+    expect(game.session.players.size).toBe(0);
     expect(game.session.byToken(a.token)).toBeNull();
     expect(game.session.join("A").nickname).toBe("A");
   });
@@ -265,7 +265,7 @@ describe("views", () => {
     game.answer(ids[0]!, 0, 1);
     game.skip();
     expect(batched()).toEqual(ids.map((id) => game.playerView(id)));
-    while (game.phase !== "podium") game.next();
+    while (game.session.phase !== "podium") game.next();
     expect(batched()).toEqual(ids.map((id) => game.playerView(id)));
   });
 
@@ -548,11 +548,11 @@ describe("Classic through its mode entry", () => {
     game.session.skip();
     game.answer(a.id, 0, 0);
     game.session.next();
-    expect(game.phase).toBe("leaderboard");
+    expect(game.session.phase).toBe("leaderboard");
     classicMode.session(game).setPacing("auto");
     expect(classicMode.session(game).pacing).toBe("auto");
     clock.advance(AUTO_LEADERBOARD_MS);
-    expect(game.phase).toBe("intro");
+    expect(game.session.phase).toBe("intro");
   });
 
   test("joining through the entry refuses once the game has finished", () => {
