@@ -41,7 +41,7 @@ interface PacedSessionOptions<P, Extra extends string, T, G> {
   /** why: the mode's own cleanup when a player is kicked or goes away; the session broadcasts once afterwards. */
   onDeparted?: (player: P, reason: DepartureReason) => void;
   /** why: the mode's state for an accepted join, closing over the game; it runs once per accepted join, after the Roster's nickname and player-cap checks and before the player is in the Roster, so it may change mode state (Showdown's ladder, Racer's bag) but must not read `players` expecting the new player. */
-  newJoiner?: (base: BasePlayer) => P;
+  newJoiner: (base: BasePlayer) => P;
   shuffle?: ShuffleOptions;
   hub: HubCallbacks<G>;
 }
@@ -49,9 +49,8 @@ interface PacedSessionOptions<P, Extra extends string, T, G> {
 /** why: what a mode still supplies once the session adopts the lobby: its rules, its joiner state, its awards and its podium builder. */
 type PacedLobbyOptions<P extends PodiumPlayer, Extra extends string, E extends object, K extends string, G> = Omit<
   PacedSessionOptions<P, Extra, Podium<E, P, K>, G>,
-  "game" | "clock" | "rng" | "pacing" | "source" | "shuffle" | "podium" | "hub" | "newJoiner"
+  "game" | "clock" | "rng" | "pacing" | "source" | "shuffle" | "podium" | "hub"
 > & {
-  newJoiner: (base: BasePlayer) => P;
   /** why: a mode whose lobby players must not run newJoiner (Showdown's ladder, Racer's bag); without it they get the newJoiner state. */
   lobbyPlayer?: (base: BasePlayer) => P;
   awards: Readonly<Record<K, string>>;
@@ -78,7 +77,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
   private readonly onActivity: (playerId: string) => void;
   private readonly onDeparted: (player: P, reason: DepartureReason) => void;
   private readonly hold: BroadcastHold;
-  private readonly newJoiner: ((base: BasePlayer) => P) | undefined;
+  private readonly newJoiner: (base: BasePlayer) => P;
   private started = false;
 
   static fromLobby<P extends BasePlayer & PodiumPlayer & PacedAnswerer<{ correct: boolean }>, Extra extends string, E extends object, K extends string, G>(
@@ -171,9 +170,7 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
 
   /** why: no onJoined hook (ADR-0001): the mode's newJoiner does its join work; the session broadcasts once. */
   join(rawNickname: unknown, avatar?: AvatarChoice | null): P {
-    const newJoiner = this.newJoiner;
-    if (!newJoiner) throw new Error("This Paced session was built without a newJoiner");
-    const player = this.addPlayer(rawNickname, avatar, newJoiner);
+    const player = this.addPlayer(rawNickname, avatar, this.newJoiner);
     this.onChange();
     return player;
   }

@@ -181,6 +181,36 @@ describe("Lobby handoff to each paced mode", () => {
     });
   }
 
+  test("one lobby hands off to all four paced modes through their entries", () => {
+    for (const mode of PACED) {
+      const lobby = new Lobby(sampleQuiz());
+      lobby.setMode(mode);
+      lobby.setPacing("auto");
+      const ana = lobby.join("Ana", FOX);
+      const { game, join } = startEntry(mode, lobby, { onChange() {}, onActivity() {}, onTick() {}, onFinish() {} });
+      expect([...game.session.players.values()].map((p) => [p.id, p.avatar])).toEqual([[ana.id, FOX]]);
+      expect(game.session.pacing).toBe("auto");
+      game.start();
+      const dee = join("Dee", FOX);
+      expect(game.session.players.get(dee.id)?.nickname).toBe("Dee");
+    }
+  });
+
+  test("a refused Racer join leaves the driver bag untouched", () => {
+    const s = begin("racer");
+    s.game.start();
+    s.join("Dee");
+    // checked: the bag is Racer's private driver order; the pin reads it to see a refused join never reaches newJoiner.
+    const bag = () => [...(s.game as unknown as { bag: string[] }).bag];
+    const before = bag();
+    expect(before.length).toBeGreaterThan(0);
+    expect(() => s.join("Ana")).toThrow("That nickname is taken, pick another");
+    expect(bag()).toEqual(before);
+    s.game.session.end();
+    expect(() => s.join("Eve")).toThrow("This game has finished");
+    expect(bag()).toEqual(before);
+  });
+
   test("Racer's bag is empty after lobby adoption, so the first driver comes from a fresh shuffle", () => {
     const s = begin("racer");
     s.game.start();
