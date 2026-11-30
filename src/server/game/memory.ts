@@ -114,7 +114,7 @@ export class MemoryGame {
   }
 
   get phase() {
-    return this.session.paced.phase;
+    return this.session.phase;
   }
 
   start(pacing?: Pacing): void {
@@ -129,23 +129,22 @@ export class MemoryGame {
   }
 
   answer(playerId: string, index: number, value: AnswerValue): boolean {
-    const player = this.players.get(playerId);
-    if (!player) return false;
-    const answer = this.session.paced.take(player, index, value, (accepted) => accepted);
-    if (!answer) return false;
-    player.totalMs += answer.msSinceOpen;
-    if (answer.correct) {
-      player.correct++;
-      player.correctMs += answer.msSinceOpen;
-      player.chips++;
-    }
-    this.session.answered(playerId);
-    return true;
+    return this.session.answer(playerId, index, value, (answer) => {
+      // checked: the session refuses an unknown player before it shapes the answer.
+      const player = this.players.get(playerId)!;
+      player.totalMs += answer.msSinceOpen;
+      if (answer.correct) {
+        player.correct++;
+        player.correctMs += answer.msSinceOpen;
+        player.chips++;
+      }
+      return answer;
+    });
   }
 
   confirm(playerId: string, turnId: number, step: number, position: unknown): boolean {
     const turn = this.turn;
-    if (this.phase !== "turn" || !turn || playerId !== turn.playerId || turnId !== turn.id || this.session.clock.now() >= this.session.paced.phases.endsAt)
+    if (this.phase !== "turn" || !turn || playerId !== turn.playerId || turnId !== turn.id || this.session.clock.now() >= this.session.phaseEndsAt())
       return false;
     const { first } = turn;
     if (step !== (first === null ? 1 : 2) || !this.eligible(position) || first === position) return false;
@@ -162,13 +161,13 @@ export class MemoryGame {
     if (matched) player.pairs++;
     else player.misses++;
     this.feedback = { matched, positions: [first, position] };
-    this.session.paced.phases.set("feedback", matched ? MEMORY_MATCH_RESULT_MS : MISS_MS, () => this.afterFeedback());
+    this.session.schedule("feedback", matched ? MEMORY_MATCH_RESULT_MS : MISS_MS, () => this.afterFeedback());
     this.session.changed();
     return true;
   }
 
   private beginQuestion(): void {
-    const index = this.session.paced.qIndex + 1;
+    const index = this.session.qIndex + 1;
     if (index === this.questions.length) {
       for (const question of preparePlayOrder(this.lobby.quiz.questions, this.lobby.shuffle, this.session.rng)) this.questions.push(question);
     }
@@ -176,7 +175,7 @@ export class MemoryGame {
   }
 
   private get revealTurnsNext(): boolean {
-    return this.phase === "reveal" && (this.session.paced.qIndex + 1) % MEMORY_QUESTIONS_PER_PHASE === 0 && [...this.players.values()].some((p) => p.chips > 0);
+    return this.phase === "reveal" && (this.session.qIndex + 1) % MEMORY_QUESTIONS_PER_PHASE === 0 && [...this.players.values()].some((p) => p.chips > 0);
   }
 
   private afterQuestion(): void {
@@ -188,7 +187,7 @@ export class MemoryGame {
   }
 
   private beginRevealPhase(): void {
-    const end = this.session.paced.qIndex + 1;
+    const end = this.session.qIndex + 1;
     const order = [...this.players.values()]
       .map((player, joinOrder): RevealCandidate => {
         const answers = player.answers.slice(end - MEMORY_QUESTIONS_PER_PHASE, end);
@@ -210,7 +209,7 @@ export class MemoryGame {
       this.nextInOrder = (this.nextInOrder + 1) % this.turnOrder.length;
       if (!player?.chips) continue;
       this.turn = { id: ++this.turnId, playerId: player.id, nickname: player.nickname, first: null };
-      this.session.paced.phases.set("turn", MEMORY_TURN_MS, () => {
+      this.session.schedule("turn", MEMORY_TURN_MS, () => {
         player.chips--;
         this.nextTurn();
       });
@@ -272,11 +271,11 @@ export class MemoryGame {
     const revealed = this.phase === "reveal";
     return {
       kind: "memory",
-      phase: this.phase,
+      ...this.session.hostHeader(),
       quiz: { id: quiz.id, title: quiz.title, questionCount: quiz.questions.length },
-      pacing: this.session.pacing,
       question,
       correct: revealed ? (this.session.paced.currentQuestion?.correct ?? null) : null,
+      // why: Memory counts only the answers the round shows, so turn and feedback show none.
       answeredCount: answers.length,
       revealTurnsNext: this.revealTurnsNext,
       answerCounts: revealed && question ? question.options.map((_, i) => answers.filter((a) => a.option === i).length) : null,
@@ -288,7 +287,7 @@ export class MemoryGame {
       board: this.boardView(),
       turn: this.turn && { id: this.turn.id, playerId: this.turn.playerId, nickname: this.turn.nickname },
       feedback: this.feedback ? { matched: this.feedback.matched } : null,
-      phaseRemainingMs: this.session.paced.phases.remainingMs(),
+      phaseRemainingMs: this.session.phaseRemainingMs(),
     };
   }
 
@@ -309,7 +308,7 @@ export class MemoryGame {
     const turn = this.turn?.playerId === id ? this.turn : null;
     return {
       kind: "memory",
-      phase: this.phase,
+      ...this.session.phoneHeader(),
       title: this.lobby.quiz.title,
       me: playerView(player),
       question: this.questionView(),
@@ -326,7 +325,7 @@ export class MemoryGame {
               : { stage: "picking", step: turn.first === null ? 1 : 2 }),
           }
         : null,
-      phaseRemainingMs: this.session.paced.phases.remainingMs(),
+      phaseRemainingMs: this.session.phaseRemainingMs(),
       result: this.phase === "podium" ? this.podium.result(id) : null,
     };
   }
