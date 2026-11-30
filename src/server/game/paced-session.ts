@@ -243,6 +243,11 @@ export class PacedSession<P extends BasePlayer & PacedAnswerer<{ correct: boolea
     return this.paced.phases.remainingMs();
   }
 
+  /** why: the scheduled phase's deadline, for a mode that refuses moves once it passes. */
+  phaseEndsAt(): number {
+    return this.paced.phases.endsAt;
+  }
+
   /** why: a mode's own phase, with a countdown the views show unless hidden; the round's phases stay with the round. */
   schedule(phase: Extra, ms: number, then: () => void, { hidden = false }: { hidden?: boolean } = {}): void {
     this.paced.phases.set(phase, ms, then, { hidden });

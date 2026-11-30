@@ -595,6 +595,15 @@ describe("Paced session hooks, answer, phases and header", () => {
     expect(ran).toEqual(["done"]);
   });
 
+  test("the phase deadline is when the scheduled step runs, and stays put as time passes", () => {
+    const { session, clock } = hookedMode();
+    const start = clock.now();
+    session.schedule("bonus", 4000, () => {});
+    expect(session.phaseEndsAt()).toBe(start + 4000);
+    clock.advance(1000);
+    expect(session.phaseEndsAt()).toBe(start + 4000);
+  });
+
   test("cancelPhase stops a scheduled step and keeps the phase", () => {
     const { session, clock } = hookedMode();
     const ran: string[] = [];
