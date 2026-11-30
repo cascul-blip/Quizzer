@@ -8,8 +8,8 @@ import { classicGame, FakeClock, sampleQuiz, tempDir } from "./helpers.ts";
 test("classic results have one row per player in rank order, with per-question columns", () => {
   const clock = new FakeClock();
   const game = classicGame(sampleQuiz(), { clock });
-  const a = game.join("Alice");
-  const b = game.join("Bob");
+  const a = game.session.join("Alice");
+  const b = game.session.join("Bob");
   game.start();
   clock.advance(INTRO_MS + 1000);
   game.answer(b.id, 0, 1);

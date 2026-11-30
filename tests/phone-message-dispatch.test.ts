@@ -36,7 +36,7 @@ describe("Phone message dispatch", () => {
 
   test("ignores another mode's message and forwards Classic's post-Start avatar error", () => {
     const game = classicGame(sampleQuiz(), { clock: new FakeClock() });
-    const player = game.join("Noel");
+    const player = game.session.join("Noel");
     game.start();
     expect(dispatchPhoneMessage(game, player.id, drop)).toBeUndefined();
     expect(() => dispatchPhoneMessage(game, player.id, setAvatar)).toThrow("The game has already started");

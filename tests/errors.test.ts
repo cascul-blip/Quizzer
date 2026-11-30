@@ -64,7 +64,7 @@ describe("Classic", () => {
     const clock = new FakeClock();
     const game = classicGame(quiz(3), { clock });
     if (shuffleAnswers) game.setShuffle({ questions: false, answers: true });
-    const [a, b, c] = ["A", "B", "C"].map((n) => game.join(n));
+    const [a, b, c] = ["A", "B", "C"].map((n) => game.session.join(n));
     game.start();
     return { clock, game, a: a!, b: b!, c: c! };
   }
