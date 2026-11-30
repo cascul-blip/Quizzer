@@ -10,8 +10,6 @@ import type { ClientMsg } from "../src/shared/protocol.ts";
 import { FakeClock, tempDir } from "./helpers.ts";
 import { fakeHub, HubSocket } from "./hub-harness.ts";
 
-/** why: modes moved onto the shared Streamed answer (spec #459) send streamed.answer; the rest keep their own until their ticket. */
-
 export const NICKNAMES = ["Noel", "Holly", "Ivy"] as const;
 export type Nickname = (typeof NICKNAMES)[number];
 
