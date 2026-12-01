@@ -142,7 +142,7 @@ export class SledGame {
   }
 
   private connectedCount(): number {
-    return Math.max(1, [...this.session.players.values()].filter((p) => p.connected).length);
+    return Math.max(1, this.session.connectedPlayers().length);
   }
 
   gap(now = this.session.clock.now()): number {
@@ -206,10 +206,7 @@ export class SledGame {
   }
 
   private startTrail(): void {
-    const seekers = shuffle(
-      [...this.session.players.values()].filter((p) => p.connected),
-      this.session.rng,
-    );
+    const seekers = shuffle(this.session.connectedPlayers(), this.session.rng);
     if (seekers.length === 0) return this.nextLevel();
     const count = seekers.length === 1 ? 1 : Math.min(MAX_INSTRUCTORS, Math.max(1, Math.ceil(seekers.length / PLAYERS_PER_INSTRUCTOR)), seekers.length - 1);
     const leads = seekers.slice(0, count);

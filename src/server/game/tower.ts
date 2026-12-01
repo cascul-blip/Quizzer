@@ -16,6 +16,8 @@ import type { RankKey } from "./standings.ts";
 import { fewest, most, rankBy } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
+import type { TeamMember, TeamPlacement } from "./team-roster.ts";
+import { TeamRoster, teamColumns } from "./team-roster.ts";
 
 export { FEEDBACK_MS } from "./stream.ts";
 
@@ -36,8 +38,7 @@ const floorsOf = (t: TowerTeam) => Math.min(...t.columns);
 const placedOf = (t: TowerTeam) => t.columns[0] + t.columns[1] + t.columns[2];
 export const sweepMsFor = (floors: number) => Math.max(SWEEP_MIN_MS, SWEEP_START_MS - floors * SWEEP_STEP_MS);
 
-export interface TowerPlayer extends BasePlayer, AnswerTotals {
-  team: number;
+export interface TowerPlayer extends TeamMember, AnswerTotals {
   blocksHeld: number;
   placed: number;
   missed: number;
@@ -68,6 +69,7 @@ export class TowerGame {
   private lastMonsterEvent: { seq: number; kind: "egg" | "attack" } | null = null;
 
   readonly session: StreamedSession<TowerPlayer, TowerPhase, TowerPodium>;
+  private readonly teamRoster: TeamRoster<TowerPlayer>;
 
   constructor(lobby: LobbyFacts<"tower">, ctx: StartContext) {
     const { quiz, settings } = lobby;
@@ -77,12 +79,13 @@ export class TowerGame {
     this.questions = quiz.questions;
     this.settings = settings;
     this.teams = Array.from({ length: settings.teams }, (_, i) => ({ ...teamInfo(i), columns: [0, 0, 0] }));
+    this.teamRoster = new TeamRoster(settings.teams, lobby.teams, () => this.session.players.values());
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       minutes: lobby.settings.minutes,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.session.phase === "playing" && p.state === "question",
-      lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),
-      newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
+      lobbyPlayer: (base) => this.newPlayer(base, this.teamRoster.lobbyPlayer(base)),
+      newJoiner: (base) => this.newPlayer(base, this.teamRoster.newJoiner()),
       onAnswer: (p, correct) => {
         if (correct) p.blocksHeld++;
         if (p.blocksHeld >= BLOCKS_PER_BUILD) p.state = "build";
@@ -96,10 +99,10 @@ export class TowerGame {
     });
   }
 
-  private newPlayer(base: BasePlayer, team: number): Omit<TowerPlayer, keyof AnswerTotals> {
+  private newPlayer(base: BasePlayer, placement: TeamPlacement): Omit<TowerPlayer, keyof AnswerTotals> {
     return {
       ...base,
-      team,
+      ...placement,
       blocksHeld: 0,
       placed: 0,
       missed: 0,
@@ -165,12 +168,6 @@ export class TowerGame {
     this.session.changed();
   }
 
-  private smallestTeam(): number {
-    const sizes = this.teams.map(() => 0);
-    for (const p of this.session.players.values()) sizes[p.team]!++;
-    return sizes.indexOf(Math.min(...sizes));
-  }
-
   drop(playerId: string, zone: number): boolean | null {
     const p = this.session.players.get(playerId);
     if (!p || this.session.phase !== "playing" || p.state !== "build" || p.blocksHeld <= 0) return null;
@@ -214,13 +211,13 @@ export class TowerGame {
       order: TOWER_ORDER,
       then: TOWER_THEN,
       players,
-      entryOf: (p) => entries[p.team]!,
+      entryOf: (p) => entries[p.firstTeam]!,
       awards: { labels: towerShared.awards, values: TOWER_AWARD_VALUES },
     });
   }
 
-  podiumTeam(index: number): (TowerTeamTotals & { place: number }) | undefined {
-    return this.session.podium.places.find((t) => t.index === index);
+  podiumTeam(p: TowerPlayer): (TowerTeamTotals & { place: number }) | undefined {
+    return this.teamRoster.podiumTeam(this.session.podium.places, p);
   }
 
   hostView(): HostTowerState {
@@ -281,7 +278,7 @@ export class TowerGame {
     let result: PlayerTowerView["result"] = null;
     if (this.session.phase === "podium") {
       const mine = this.session.podium.result(p.id);
-      const t = this.podiumTeam(p.team);
+      const t = this.podiumTeam(p);
       if (mine && t) result = { teamRank: mine.place, teamCount: this.teams.length, floors: t.floors, placed: t.placed, awards: mine.awards };
     }
     const { phase, phaseRemainingMs } = this.session.viewFrame();
@@ -317,8 +314,7 @@ export class TowerGame {
 type TowerResultRow = { team: TowerTeamTotals & { place: number }; p: TowerPlayer };
 
 const TOWER_COLUMNS: Column<TowerResultRow>[] = [
-  { header: "Team", value: (r) => r.team.name },
-  { header: "Team rank", value: (r) => r.team.place },
+  ...teamColumns<TowerResultRow>((r) => r.team),
   { header: "Team floors", value: (r) => r.team.floors },
   { header: "Team blocks", value: (r) => r.team.placed },
   { header: "Nickname", value: (r) => r.p.nickname },
@@ -334,7 +330,7 @@ export function buildTowerResults(game: TowerGame): ResultsSheet {
   return sheet(
     TOWER_COLUMNS,
     game.session.podium.rows.flatMap((r) => {
-      const team = game.podiumTeam(r.player.team);
+      const team = game.podiumTeam(r.player);
       return team ? [{ team, p: r.player }] : [];
     }),
   );

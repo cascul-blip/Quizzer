@@ -11,9 +11,9 @@ describe("Tower Fight podium", () => {
     const { view, phone, sheet } = await finish(
       "fight",
       (id) => {
-        player(id("Noel")).team = 1;
-        player(id("Holly")).team = 0;
-        player(id("Ivy")).team = 1;
+        Object.assign(player(id("Noel")), { team: 1, firstTeam: 1 });
+        Object.assign(player(id("Holly")), { team: 0, firstTeam: 0 });
+        Object.assign(player(id("Ivy")), { team: 1, firstTeam: 1 });
         game().teams[0]!.damage = 2;
         game().teams[1]!.damage = 1;
         player(id("Noel")).hits = 1;
