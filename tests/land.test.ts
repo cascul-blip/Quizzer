@@ -112,7 +112,16 @@ describe("team placement", () => {
     for (const n of ["A", "B", "C"]) lobby.join(n);
     const facts = lobby.handoffFacts("land");
     const [a, b] = [...lobby.players.keys()];
-    const game = landMode.start({ ...facts, teams: new Map([[a!, 2], [b!, 1]]) }, startContext({ clock })).game;
+    const game = landMode.start(
+      {
+        ...facts,
+        teams: new Map([
+          [a!, 2],
+          [b!, 1],
+        ]),
+      },
+      startContext({ clock }),
+    ).game;
     expect([...game.session.players.values()].map((p) => [p.nickname, p.team, p.firstTeam])).toEqual([
       ["A", 2, 2],
       ["B", 1, 1],

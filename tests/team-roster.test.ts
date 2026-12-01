@@ -15,7 +15,13 @@ function base(id: string, connected = true): BasePlayer {
 
 function teams(count: number, lobby: [string, number][] = []) {
   const players: Player[] = [];
-  const roster = new TeamRoster<Player>(count, new Map(lobby), () => players);
+  const out = new Set<number>();
+  const roster = new TeamRoster<Player>(
+    count,
+    new Map(lobby),
+    () => players,
+    (team) => out.has(team),
+  );
   const lobbyPlayer = (id: string, connected = true) => {
     const p = { ...base(id, connected), ...roster.lobbyPlayer(base(id)), score: 0 };
     players.push(p);
@@ -26,7 +32,7 @@ function teams(count: number, lobby: [string, number][] = []) {
     players.push(p);
     return p;
   };
-  return { roster, players, lobbyPlayer, join };
+  return { roster, players, out, lobbyPlayer, join };
 }
 
 describe("lobby players", () => {
@@ -75,6 +81,40 @@ describe("late joiners", () => {
     t.lobbyPlayer("b", false);
     t.lobbyPlayer("c", false);
     expect(t.join("late").team).toBe(0);
+  });
+});
+
+describe("knocked-out teams and conquest", () => {
+  test("a late joiner never goes to a knocked-out team, even the smallest", () => {
+    const t = teams(3, [
+      ["a", 0],
+      ["b", 2],
+    ]);
+    t.lobbyPlayer("a");
+    t.lobbyPlayer("b");
+    t.out.add(1);
+    expect(t.join("x").team).toBe(0);
+    expect(t.join("y").team).toBe(2);
+    expect(t.join("z").team).toBe(0);
+  });
+
+  test("a conquest moves the player to the conquering team and keeps their first team", () => {
+    const t = teams(2, [["a", 1]]);
+    const a = t.lobbyPlayer("a");
+    t.out.add(1);
+    t.roster.conquer(a, 0);
+    expect(a).toMatchObject({ team: 0, firstTeam: 1 });
+  });
+
+  test("a conquered player's Podium team is still their first team", () => {
+    const t = teams(2, [["a", 1]]);
+    const a = t.lobbyPlayer("a");
+    t.roster.conquer(a, 0);
+    const places = [
+      { index: 0, place: 1 },
+      { index: 1, place: 2 },
+    ];
+    expect(t.roster.podiumTeam(places, a)).toEqual({ index: 1, place: 2 });
   });
 });
 

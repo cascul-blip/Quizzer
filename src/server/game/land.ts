@@ -36,6 +36,8 @@ import type { RankKey } from "./standings.ts";
 import { fewest, most, rankBy } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
+import type { TeamMember, TeamPlacement } from "./team-roster.ts";
+import { TeamRoster, teamColumns } from "./team-roster.ts";
 
 export { FEEDBACK_MS } from "./stream.ts";
 
@@ -51,9 +53,7 @@ interface LandTeam {
   outOrder: number;
 }
 
-export interface LandPlayer extends BasePlayer, AnswerTotals {
-  team: number;
-  firstTeam: number;
+export interface LandPlayer extends TeamMember, AnswerTotals {
   state: LandState;
   claims: number;
   answered: number;
@@ -88,6 +88,7 @@ export class LandGame {
   private outCount = 0;
 
   readonly session: StreamedSession<LandPlayer, LandPhase, LandPodium>;
+  private readonly teamRoster: TeamRoster<LandPlayer>;
 
   constructor(lobby: LobbyFacts<"land">, ctx: StartContext) {
     const { quiz, settings } = lobby;
@@ -100,13 +101,19 @@ export class LandGame {
     this.owners = Array(this.size * this.size).fill(EMPTY);
     this.teams = startTiles(settings.teams).map((start, i) => ({ ...teamInfo(i), start, out: false, conqueredBy: null, outOrder: 0 }));
     for (const t of this.teams) this.owners[t.start] = t.index;
+    this.teamRoster = new TeamRoster(
+      settings.teams,
+      lobby.teams,
+      () => this.session.players.values(),
+      (team) => this.teams[team]!.out,
+    );
     // why: Protect comes from the lobby, which keeps it off for Land Grab because landShared turns it off.
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       minutes: lobby.settings.minutes,
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.session.phase === "playing" && p.state === "question",
-      lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),
-      newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
+      lobbyPlayer: (base) => this.newPlayer(base, this.teamRoster.lobbyPlayer(base)),
+      newJoiner: (base) => this.newPlayer(base, this.teamRoster.newJoiner()),
       onAnswer: (p, correct) => this.scoreAnswer(p, correct),
       awards: landShared.awards,
       podium: { build: () => this.buildPodium() },
@@ -114,11 +121,10 @@ export class LandGame {
     });
   }
 
-  private newPlayer(base: BasePlayer, team: number): Omit<LandPlayer, keyof AnswerTotals> {
+  private newPlayer(base: BasePlayer, placement: TeamPlacement): Omit<LandPlayer, keyof AnswerTotals> {
     return {
       ...base,
-      team,
-      firstTeam: team,
+      ...placement,
       state: "question",
       claims: 0,
       answered: 0,
@@ -144,12 +150,6 @@ export class LandGame {
 
   private playerSlot(p: LandPlayer): string {
     return `player:${p.id}`;
-  }
-
-  private smallestTeam(): number {
-    const sizes = this.teams.map((t) => (t.out ? Infinity : 0));
-    for (const p of this.session.players.values()) sizes[p.team]!++;
-    return sizes.indexOf(Math.min(...sizes));
   }
 
   private departed(p: LandPlayer, reason: DepartureReason): void {
@@ -261,7 +261,7 @@ export class LandGame {
     });
     for (const q of this.session.players.values()) {
       if (q.team !== victim.index) continue;
-      q.team = by;
+      this.teamRoster.conquer(q, by);
       q.conquered = { seq: ++this.eventSeq, from: victim.name, by: this.teams[by]!.name };
     }
     return tiles;
@@ -300,8 +300,8 @@ export class LandGame {
     });
   }
 
-  podiumTeam(index: number): (LandTeamTotals & { place: number }) | undefined {
-    return this.session.podium.places.find((t) => t.index === index);
+  podiumTeam(p: LandPlayer): (LandTeamTotals & { place: number }) | undefined {
+    return this.teamRoster.podiumTeam(this.session.podium.places, p);
   }
 
   private boardView(): LandBoard {
@@ -354,7 +354,7 @@ export class LandGame {
     let result: PlayerLandView["result"] = null;
     if (this.session.phase === "podium") {
       const mine = this.session.podium.result(p.id);
-      const team = this.podiumTeam(p.firstTeam);
+      const team = this.podiumTeam(p);
       if (mine && team) result = { teamRank: mine.place, teamCount: this.teams.length, tiles: team.tiles, won: mine.place === 1, awards: mine.awards };
     }
     const { phase, phaseRemainingMs } = this.session.viewFrame();
@@ -384,8 +384,7 @@ type LandResultRow = { team: LandTeamTotals & { place: number }; p: LandPlayer }
 
 function landColumns(game: LandGame): Column<LandResultRow>[] {
   return [
-    { header: "Team", value: (r) => r.team.name },
-    { header: "Team rank", value: (r) => r.team.place },
+    ...teamColumns<LandResultRow>((r) => r.team),
     { header: "Team tiles", value: (r) => r.team.tiles },
     { header: "Knocked out by", value: (r) => (r.team.conqueredBy === null ? "" : game.teams[r.team.conqueredBy]!.name) },
     { header: "Nickname", value: (r) => r.p.nickname },
@@ -402,7 +401,7 @@ export function buildLandResults(game: LandGame): ResultsSheet {
   return sheet(
     landColumns(game),
     game.session.podium.rows.flatMap((r) => {
-      const team = game.podiumTeam(r.player.firstTeam);
+      const team = game.podiumTeam(r.player);
       return team ? [{ team, p: r.player }] : [];
     }),
   );
