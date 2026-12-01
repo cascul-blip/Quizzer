@@ -83,46 +83,52 @@ function MemoryBoard({ view }: { view: MemoryView }) {
   const flipBack = view.phase === "turn" || (view.phase === "feedback" && view.feedback?.matched === false);
   const motionOf = useCardMotion({ board: view.board, flipBackInMs: flipBack ? view.phaseRemainingMs : null, matched, resetKey: phaseKey });
   return (
-    <main class="memory-stage" style={{ "--memory-wood": `url("${art.table}")` }}>
+    <main class={`memory-stage ${art.stageClass}`} style={{ "--memory-backdrop": `url("${art.backdrop}")`, "--memory-holly": `url("${art.hollyCorner}")` }}>
       <section class="memory-table" aria-label="Memory board">
-        <div class="memory-turn">
-          <h1>{view.turn?.nickname}</h1>
-          {view.phase === "turn" ? (
-            <span class={`memory-turn-clock${left <= MEMORY_URGENT_SECONDS_LEFT ? " urgent" : ""}`} aria-label={`${left} seconds left`}>
-              {left}s
-            </span>
-          ) : (
-            <span class="memory-turn-result">{view.feedback?.matched ? "Matched a pair!" : "Missed"}</span>
-          )}
-        </div>
         <div class="memory-board-space">
-          <div
-            class="memory-board"
-            style={{
-              "--memory-size": view.boardSize,
-              "--memory-face-image": `url("${image}")`,
-              "--memory-face-size": memoryFaceSize,
-              ...memoryMotionStyle,
-            }}
-          >
-            {view.board.map((card, position) => {
-              const { motion, readsFaceUp, hasFlipBack } = motionOf(position);
-              return (
-                <div
-                  key={position}
-                  class={`memory-card memory-${card.state}${card.state === "down" ? ` ${art.cardBackClass}` : ""}${motion ? ` ${motion}` : ""}`}
-                  role="img"
-                  aria-label={`Card ${position + 1}, ${card.state === "up" && readsFaceUp ? (names[card.face] ?? "revealed") : card.state === "empty" ? "empty" : "face down"}`}
-                  style={card.state === "up" ? { backgroundPosition: memoryFacePosition(card.face) } : undefined}
-                >
-                  {hasFlipBack && <span class={`memory-flip-back ${art.cardBackClass}`} aria-hidden="true" />}
-                </div>
-              );
-            })}
+          <div class="memory-board-frame">
+            <div
+              class="memory-board"
+              style={{
+                "--memory-size": view.boardSize,
+                "--memory-face-image": `url("${image}")`,
+                "--memory-face-size": memoryFaceSize,
+                ...memoryMotionStyle,
+              }}
+            >
+              {view.board.map((card, position) => {
+                const { motion, readsFaceUp, hasFlipBack } = motionOf(position);
+                return (
+                  <div
+                    key={position}
+                    class={`memory-card memory-${card.state}${card.state === "down" ? ` ${art.cardBackClass}` : ""}${motion ? ` ${motion}` : ""}`}
+                    role="img"
+                    aria-label={`Card ${position + 1}, ${card.state === "up" && readsFaceUp ? (names[card.face] ?? "revealed") : card.state === "empty" ? "empty" : "face down"}`}
+                    style={card.state === "up" ? { backgroundPosition: memoryFacePosition(card.face) } : undefined}
+                  >
+                    {hasFlipBack && <span class={`memory-flip-back ${art.cardBackClass}`} aria-hidden="true" />}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </section>
       <aside class="memory-scores">
+        <div class="memory-turn">
+          <span class="memory-turn-eyebrow">Current turn</span>
+          <div class="memory-turn-row">
+            <h1>{view.turn?.nickname}</h1>
+            {view.phase === "turn" ? (
+              <span class={`memory-turn-clock${left <= MEMORY_URGENT_SECONDS_LEFT ? " urgent" : ""}`} aria-label={`${left} seconds left`}>
+                {left}s
+              </span>
+            ) : (
+              <span class={`memory-turn-result${view.feedback?.matched ? " matched" : ""}`}>{view.feedback?.matched ? "Matched a pair!" : "Missed"}</span>
+            )}
+          </div>
+        </div>
+        <hr class="memory-rail-divider" aria-hidden="true" />
         <h2>Matched pairs</h2>
         <ol>
           {view.players.map((player) => (
