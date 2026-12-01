@@ -120,6 +120,37 @@ describe("Lobby handoff", () => {
     expect(lobby.hostView().teams).toBeNull();
   });
 
+  test("lobby teams are kept, and a player with no lobby team goes to team 0", () => {
+    const clock = new FakeClock();
+    const lobby = new Lobby(allYesQuiz());
+    lobby.setMode("tower");
+    lobby.setModeSettings("tower", { teams: 3, minutes: 5, monster: false });
+    for (const n of ["A", "B", "C"]) lobby.join(n);
+    const facts = lobby.handoffFacts("tower");
+    const [a, b] = [...lobby.players.keys()];
+    const game = towerMode.start({ ...facts, teams: new Map([[a!, 2], [b!, 1]]) }, startContext({ clock })).game;
+    expect([...game.session.players.values()].map((p) => [p.nickname, p.team])).toEqual([
+      ["A", 2],
+      ["B", 1],
+      ["C", 0],
+    ]);
+  });
+
+  test("a late joiner on equally small teams goes to the lowest index", () => {
+    const { game } = play(["A", "B", "C", "D"], { teams: 3 });
+    game.session.kick(byName(game, "A").id);
+    game.session.kick(byName(game, "B").id);
+    expect(game.session.join("Late").team).toBe(1);
+  });
+
+  test("a disconnected player still counts toward their team's size", () => {
+    const { game } = play(["A", "B", "C", "D"], { teams: 2 });
+    game.session.setConnected(byName(game, "B").id, false);
+    game.session.setConnected(byName(game, "D").id, false);
+    game.session.kick(byName(game, "C").id);
+    expect(game.session.join("Late").team).toBe(0);
+  });
+
   test("late joiners go to the smallest team", () => {
     const { game, clock } = play(["A", "B", "C"], { teams: 3 });
     game.session.kick(byName(game, "B").id);
@@ -325,6 +356,17 @@ describe("end of game", () => {
       ["Red", 1, 0, 0, "=Bob", 0, 0, "", 0, 0, 0],
     ]);
   });
+});
+
+test("results sheet Team and Team rank follow each player's team's Podium place", () => {
+  const { game } = play(["A", "B", "C"], { teams: 2 });
+  game.teams[1]!.columns = [1, 1, 1];
+  game.session.end();
+  expect(buildTowerResults(game).rows.map((r) => [r[0], r[1], r[4]])).toEqual([
+    ["Blue", 1, "B"],
+    ["Red", 2, "A"],
+    ["Red", 2, "C"],
+  ]);
 });
 
 test("kick and reconnect keep the remaining players' state", () => {
