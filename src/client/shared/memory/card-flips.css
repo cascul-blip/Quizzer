@@ -18,7 +18,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background-color: #103d36;
+  background-color: #102c38;
   transform: rotateY(180deg) translateZ(1px);
   backface-visibility: hidden;
 }

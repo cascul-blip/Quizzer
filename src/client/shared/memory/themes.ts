@@ -1,12 +1,15 @@
 import type { MEMORY_FACE_COUNT } from "../../../shared/modes/memory.ts";
 import type { ThemeOf } from "../../../shared/themed-modes.ts";
 import { modeTheme } from "../../../shared/themed-modes.ts";
+import christmasBackdrop from "./christmas/backdrop.webp";
 import christmasFaces from "./christmas/faces.webp";
-import christmasTable from "./christmas/table.webp";
+import christmasHolly from "./christmas/holly-corner.webp";
 import "./christmas/card-back.css";
 
 interface MemoryThemeArt {
-  table: string;
+  stageClass: string;
+  backdrop: string;
+  hollyCorner: string;
   cardBackClass: string;
   faces: {
     image: string;
@@ -17,7 +20,9 @@ interface MemoryThemeArt {
 
 const MEMORY_THEME_ART = {
   christmas: {
-    table: christmasTable,
+    stageClass: "memory-theme-christmas",
+    backdrop: christmasBackdrop,
+    hollyCorner: christmasHolly,
     cardBackClass: "memory-card-back",
     faces: {
       image: christmasFaces,
