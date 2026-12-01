@@ -740,6 +740,15 @@ describe("waves", () => {
     expect(log2.budget).toBe(siegeWaveBudget(2, 2, 120));
   });
 
+  test("the wave budget counts zero connected players as a class of zero", () => {
+    const { game, clock } = setup({ players: 3 });
+    for (const p of game.session.players.values()) game.session.setConnected(p.id, false);
+    clock.advance(SIEGE_OPENING_MS);
+    expect(game.session.phase).toBe("wave");
+    expect(game.waveLog[0]!.budget).toBe(4);
+    expect(game.waveLog[0]!.budget).toBeLessThan(siegeWaveBudget(1, 3, 100));
+  });
+
   test("a wave with no answers keeps the scale", () => {
     const { game, clock } = quietWave();
     game.scale = 110;

@@ -77,6 +77,19 @@ describe("chase", () => {
     expect(game.boost(a.id)).toBe(false);
   });
 
+  test("with nobody connected the chase counts at least one player", () => {
+    const clock = new FakeClock();
+    const lobby = new Lobby(sampleQuiz());
+    lobby.setMode("sled");
+    for (const n of ["A", "B"]) lobby.join(n);
+    const game = sledMode.start(lobby.handoffFacts("sled"), startContext({ clock })).game;
+    for (const p of game.session.players.values()) game.session.setConnected(p.id, false);
+    game.start();
+    clock.advance(COUNTDOWN_MS);
+    expect(game.session.phase).toBe("chase");
+    expect(game.required).toBe(BOOSTS_BASE + 1);
+  });
+
   test("the boost hold starts when answer feedback ends, even if dealing takes time", () => {
     const clock = new FakeClock();
     const fixture = sampleQuiz();
