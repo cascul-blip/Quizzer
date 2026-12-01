@@ -376,6 +376,17 @@ describe("Cup of Death", () => {
     expect(game.hostView().standings![0]).toMatchObject({ rank: 1, outRound: 2 });
   });
 
+  test("the quiz ends early once every connected living player is safe, without waiting for disconnected ones", () => {
+    const { game, clock } = setup(["A", "B", "C"]);
+    toQuiz(game, clock);
+    game.session.setConnected(byName(game, "C").id, false);
+    makeSafe(game, clock, byName(game, "A"));
+    expect(game.session.phase).toBe("quiz");
+    makeSafe(game, clock, byName(game, "B"));
+    expect(game.session.phase).toBe("reveal");
+    expect(game.hostView().reveal!.drinks.map((d) => [d.id, d.auto])).toEqual([[byName(game, "C").id, true]]);
+  });
+
   test("the drink phase doesn't wait for disconnected players", () => {
     const { game, clock } = setup(["A", "B"]);
     toQuiz(game, clock);

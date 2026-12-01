@@ -259,9 +259,7 @@ export class LandGame {
       this.owners[t] = by;
       tiles.push(t);
     });
-    for (const q of this.session.players.values()) {
-      if (q.team !== victim.index) continue;
-      this.teamRoster.conquer(q, by);
+    for (const q of this.teamRoster.conquerTeam(victim.index, by)) {
       q.conquered = { seq: ++this.eventSeq, from: victim.name, by: this.teams[by]!.name };
     }
     return tiles;
