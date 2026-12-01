@@ -38,6 +38,10 @@ export class Roster<P extends BasePlayer> {
     }
   }
 
+  connectedPlayers(): P[] {
+    return [...this.players.values()].filter((p) => p.connected);
+  }
+
   setConnected(playerId: string, connected: boolean): P | null {
     const p = this.players.get(playerId);
     if (!p || p.connected === connected) return null;

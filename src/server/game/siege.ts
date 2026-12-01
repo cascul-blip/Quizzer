@@ -200,7 +200,7 @@ export class SiegeGame {
   }
 
   private connectedCount(): number {
-    return [...this.session.players.values()].filter((p) => p.connected).length;
+    return this.session.connectedPlayers().length;
   }
 
   start(): void {
@@ -452,7 +452,7 @@ export class SiegeGame {
       events: this.events,
       players: players.map((p) => ({ id: p.id, nickname: p.nickname, avatar: p.avatar, connected: p.connected })),
       playerCount: players.length,
-      connectedCount: players.filter((p) => p.connected).length,
+      connectedCount: this.connectedCount(),
       result: ending && this.outcome ? this.result() : null,
       awards: podium ? this.session.podium.awards : null,
     };

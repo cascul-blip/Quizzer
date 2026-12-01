@@ -21,6 +21,18 @@ describe("Roster", () => {
     expect(roster.players.get("a")).toBe(p!);
   });
 
+  test("connectedPlayers lists only the connected players", () => {
+    const roster = new Roster<BasePlayer>();
+    expect(roster.connectedPlayers()).toEqual([]);
+    for (const id of ["a", "b", "c"]) roster.adopt(base(id));
+    expect(roster.connectedPlayers().map((p) => p.id)).toEqual(["a", "b", "c"]);
+    roster.setConnected("b", false);
+    expect(roster.connectedPlayers().map((p) => p.id)).toEqual(["a", "c"]);
+    roster.setConnected("a", false);
+    roster.setConnected("c", false);
+    expect(roster.connectedPlayers()).toEqual([]);
+  });
+
   test("setConnected returns the player only when the flag changed", () => {
     const roster = new Roster<BasePlayer>();
     roster.adopt(base("a"));

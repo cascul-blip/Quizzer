@@ -176,6 +176,10 @@ export class StreamedSession<P extends BasePlayer & AnswerTotals, Ph extends str
     return this.roster.players;
   }
 
+  connectedPlayers(): P[] {
+    return this.roster.connectedPlayers();
+  }
+
   get podium(): T {
     return this.gameFinish.podium;
   }
