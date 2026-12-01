@@ -453,7 +453,7 @@ describe("lobby teams", () => {
     ]);
   });
 
-  test("a solo mode hides but does not reset manual team assignments", () => {
+  test("a solo mode hides but does not reset the host's manual team picks", () => {
     const { game, ids, layout, badge } = teamLobby(["A", "B", "C"]);
     game.setTeam(ids[0]!, 2);
     game.setMode("classic");

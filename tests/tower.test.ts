@@ -128,7 +128,16 @@ describe("Lobby handoff", () => {
     for (const n of ["A", "B", "C"]) lobby.join(n);
     const facts = lobby.handoffFacts("tower");
     const [a, b] = [...lobby.players.keys()];
-    const game = towerMode.start({ ...facts, teams: new Map([[a!, 2], [b!, 1]]) }, startContext({ clock })).game;
+    const game = towerMode.start(
+      {
+        ...facts,
+        teams: new Map([
+          [a!, 2],
+          [b!, 1],
+        ]),
+      },
+      startContext({ clock }),
+    ).game;
     expect([...game.session.players.values()].map((p) => [p.nickname, p.team])).toEqual([
       ["A", 2],
       ["B", 1],
