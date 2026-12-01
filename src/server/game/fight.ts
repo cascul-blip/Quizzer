@@ -29,6 +29,8 @@ import type { BasePlayer, DepartureReason } from "./roster.ts";
 import { fewest, most } from "./standings.ts";
 import type { AnswerTotals } from "./stream.ts";
 import { StreamedSession } from "./streamed-session.ts";
+import type { TeamPlacement } from "./team-roster.ts";
+import { TeamRoster } from "./team-roster.ts";
 
 export { FEEDBACK_MS } from "./stream.ts";
 
@@ -54,8 +56,7 @@ interface FightTeam {
   damage: number;
 }
 
-export interface FightPlayer extends BasePlayer, AnswerTotals {
-  team: number;
+export interface FightPlayer extends BasePlayer, AnswerTotals, TeamPlacement {
   towardDecision: number;
   state: FightState;
   shots: number;
@@ -85,6 +86,7 @@ export class FightGame {
   private events: FightEvent[] = [];
   private eventSeq = 0;
   private repairSeq = 0;
+  private readonly teamRoster: TeamRoster<FightPlayer>;
 
   readonly session: StreamedSession<FightPlayer, FightPhase, Podium<FightTeam, FightPlayer, FightAwardKey>>;
 
@@ -96,6 +98,7 @@ export class FightGame {
     this.theme = modeTheme("fight", settings.theme);
     this.questions = quiz.questions;
     this.teams = Array.from({ length: TEAM_COUNT }, (_, i) => ({ ...teamInfo(i), damage: 0 }));
+    this.teamRoster = new TeamRoster(TEAM_COUNT, lobby.teams, () => this.session.players.values());
     this.session = StreamedSession.fromLobby(lobby, ctx, this, {
       minutes: null,
       onEnd: () => {
@@ -103,8 +106,8 @@ export class FightGame {
       },
       inPlay: (phase) => phase === "playing",
       canAnswer: (p) => this.session.phase === "playing" && p.state === "question",
-      lobbyPlayer: (base) => this.newPlayer(base, lobby.teams.get(base.id) ?? 0),
-      newJoiner: (base) => this.newPlayer(base, this.smallestTeam()),
+      lobbyPlayer: (base) => this.newPlayer(base, this.teamRoster.lobbyPlayer(base)),
+      newJoiner: (base) => this.newPlayer(base, this.teamRoster.newJoiner()),
       onAnswer: (p, correct) => {
         if (correct && ++p.towardDecision >= CORRECT_PER_DECISION) {
           p.towardDecision = 0;
@@ -130,10 +133,10 @@ export class FightGame {
     this.terrain = this.theme === "christmas" ? gingerbreadTerrain(this.hill) : makeTerrain(this.hill, this.session.rng);
   }
 
-  private newPlayer(base: BasePlayer, team: number): Omit<FightPlayer, keyof AnswerTotals> {
+  private newPlayer(base: BasePlayer, placement: TeamPlacement): Omit<FightPlayer, keyof AnswerTotals> {
     return {
       ...base,
-      team,
+      ...placement,
       towardDecision: 0,
       state: "question",
       shots: 0,
@@ -171,12 +174,6 @@ export class FightGame {
     let n = 0;
     for (const p of this.session.players.values()) if (p.team === team) n += p.correct;
     return n;
-  }
-
-  private smallestTeam(): number {
-    const sizes = this.teams.map(() => 0);
-    for (const p of this.session.players.values()) sizes[p.team]!++;
-    return sizes.indexOf(Math.min(...sizes));
   }
 
   private departed(p: FightPlayer, reason: DepartureReason): void {
@@ -314,9 +311,13 @@ export class FightGame {
       order: [most((t) => Number(t.index === outcome.winner))],
       then: [fewest((t) => t.index)],
       players,
-      entryOf: (p) => this.teams[p.team]!,
+      entryOf: (p) => this.teams[p.firstTeam]!,
       awards: { labels: fightShared.awards, values: FIGHT_AWARD_VALUES },
     });
+  }
+
+  podiumTeam(p: FightPlayer): (FightTeam & { place: number }) | undefined {
+    return this.teamRoster.podiumTeam(this.session.podium.places, p);
   }
 
   private shotView(s: Shot, now = this.session.clock.now()): FightShot {
@@ -421,7 +422,7 @@ export function buildFightResults(game: FightGame): ResultsSheet {
   return sheet(
     FIGHT_COLUMNS,
     rows.flatMap(({ place, player: p }) => {
-      const team = places.find((t) => t.index === p.team);
+      const team = game.podiumTeam(p);
       return team ? [{ team, result: place !== 1 ? "Lost" : draw ? "Draw" : "Won", p }] : [];
     }),
   );

@@ -95,6 +95,43 @@ describe("lobby → fight", () => {
     expect(game.session.join("E").team).toBe(0);
   });
 
+  test("lobby teams are kept, and a player with no lobby team goes to team 0", () => {
+    const clock = new FakeClock();
+    const lobby = new Lobby(quiz());
+    lobby.setMode("fight");
+    for (const n of ["A", "B", "C"]) lobby.join(n);
+    const facts = lobby.handoffFacts("fight");
+    const [a, b] = [...lobby.players.keys()];
+    const game = fightMode.start(
+      {
+        ...facts,
+        teams: new Map([
+          [a!, 1],
+          [b!, 1],
+        ]),
+      },
+      startContext({ clock }),
+    ).game;
+    expect([...game.session.players.values()].map((p) => [p.nickname, p.team])).toEqual([
+      ["A", 1],
+      ["B", 1],
+      ["C", 0],
+    ]);
+  });
+
+  test("a late joiner on equally small teams goes to the lowest index", () => {
+    const { game } = setup(["A", "B", "C"]);
+    game.session.kick(byName(game, "A").id);
+    expect(game.session.join("Late").team).toBe(0);
+  });
+
+  test("a disconnected player still counts toward their team's size", () => {
+    const { game } = setup(["A", "B", "C"]);
+    game.session.setConnected(byName(game, "A").id, false);
+    game.session.setConnected(byName(game, "C").id, false);
+    expect(game.session.join("Late").team).toBe(1);
+  });
+
   test("hill setting: fixed or random", () => {
     expect(setup(["A"], "high").game.hill).toBe("high");
     expect(["low", "medium", "high"]).toContain(setup(["A"], "random").game.hill);
@@ -394,6 +431,15 @@ describe("end of game", () => {
     const rows = records(buildFightResults(game));
     expect(rows[0]).toMatchObject({ Team: "Blue", Result: "Won", "Tower damage": 0, Nickname: "B", "Enemy hits": 1 });
     expect(rows[1]).toMatchObject({ Team: "Red", Result: "Lost", "Tower damage": 1, Nickname: "A" });
+  });
+
+  test("results sheet marks every player Draw when neither team wins", () => {
+    const { game } = setup(["A", "B"]);
+    game.session.end();
+    expect(records(buildFightResults(game)).map((r) => [r.Nickname, r.Team, r.Result])).toEqual([
+      ["A", "Red", "Draw"],
+      ["B", "Blue", "Draw"],
+    ]);
   });
 });
 
