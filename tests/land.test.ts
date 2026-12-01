@@ -103,6 +103,63 @@ describe("lobby → land", () => {
   });
 });
 
+describe("team placement", () => {
+  test("lobby teams are kept, and a player with no lobby team goes to team 0", () => {
+    const clock = new FakeClock();
+    const lobby = new Lobby(quiz());
+    lobby.setMode("land");
+    lobby.setModeSettings("land", { teams: 3, minutes: 5 });
+    for (const n of ["A", "B", "C"]) lobby.join(n);
+    const facts = lobby.handoffFacts("land");
+    const [a, b] = [...lobby.players.keys()];
+    const game = landMode.start({ ...facts, teams: new Map([[a!, 2], [b!, 1]]) }, startContext({ clock })).game;
+    expect([...game.session.players.values()].map((p) => [p.nickname, p.team, p.firstTeam])).toEqual([
+      ["A", 2, 2],
+      ["B", 1, 1],
+      ["C", 0, 0],
+    ]);
+  });
+
+  test("a late joiner goes to the smallest team that is not knocked out, ties to the lowest index", () => {
+    const { game } = play(["A", "B", "C", "D"], { teams: 4 });
+    const a = byName(game, "A");
+    fund(a);
+    for (const t of ringAround(game, game.teams[1]!.start, 2)) game.place(a.id, t);
+    expect(game.teams[1]!.out).toBe(true);
+    game.session.kick(byName(game, "C").id);
+    game.session.kick(byName(game, "D").id);
+    expect(game.session.join("X").team).toBe(2);
+    expect(game.session.join("Y").team).toBe(3);
+    expect(game.session.join("Z").team).toBe(2);
+  });
+
+  test("a disconnected player still counts toward their team's size", () => {
+    const { game } = play(["A", "B", "C", "D"], { teams: 2 });
+    game.session.setConnected(byName(game, "B").id, false);
+    game.session.setConnected(byName(game, "D").id, false);
+    game.session.kick(byName(game, "C").id);
+    expect(game.session.join("Late").team).toBe(0);
+  });
+
+  test("a conquered player's Podium place and results-sheet team follow their first team", () => {
+    const { game, clock } = play(["A", "B", "C"], { teams: 3 });
+    const a = byName(game, "A");
+    const b = byName(game, "B");
+    fund(a);
+    for (const t of ringAround(game, game.teams[1]!.start, 2)) game.place(a.id, t);
+    expect([b.team, b.firstTeam]).toEqual([0, 1]);
+    game.session.end();
+    clock.advance(1);
+    expect(game.playerView(b.id)!.result).toMatchObject({ teamRank: 3, won: false });
+    expect(game.playerView(a.id)!.result).toMatchObject({ teamRank: 1, won: true });
+    expect(buildLandResults(game).rows.map((r) => [r[0], r[1], r[4]])).toEqual([
+      ["Red", 1, "A"],
+      ["Yellow", 2, "C"],
+      ["Blue", 3, "B"],
+    ]);
+  });
+});
+
 describe("rounds of questions", () => {
   test("after 3 answers the player goes to the land with one claim per correct answer", () => {
     const { game, clock } = play(["A", "B"]);
