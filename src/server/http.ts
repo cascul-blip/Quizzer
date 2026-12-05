@@ -52,6 +52,40 @@ async function readJson(req: Request): Promise<unknown> {
   }
 }
 
+async function readAudioUpload(req: Request): Promise<Uint8Array> {
+  const reader = req.body?.getReader();
+  const tooLarge = () => new ValidationError("Audio clip is larger than 5 MB");
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_MEDIA_BYTES) throw tooLarge();
+  if (!reader) return new Uint8Array();
+  const bytes = new Uint8Array(MAX_MEDIA_BYTES);
+  let size = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) return bytes.subarray(0, size);
+    if (size + value.length > MAX_MEDIA_BYTES) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    bytes.set(value, size);
+    size += value.length;
+  }
+}
+
+function serveAudio(request: Request, file: Bun.BunFile, headers: Record<string, string>): Response {
+  const size = file.size;
+  const range = request.headers.get("range")?.match(/^bytes=(\d*)-(\d*)$/);
+  headers["accept-ranges"] = "bytes";
+  if (request.method === "HEAD" || !range || (!range[1] && !range[2])) {
+    headers["content-length"] = String(size);
+    return new Response(request.method === "HEAD" ? null : file, { headers });
+  }
+  const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+  if (start > end || start >= size) return new Response(null, { status: 416, headers: { ...headers, "content-range": `bytes */${size}` } });
+  headers["content-range"] = `bytes ${start}-${end}/${size}`;
+  return new Response(file.slice(start, end + 1), { status: 206, headers });
+}
+
 export function startServer(opts: ServerOptions): RunningServer {
   const { store, version } = opts;
   const log = opts.log ?? (() => {});
@@ -91,6 +125,10 @@ export function startServer(opts: ServerOptions): RunningServer {
       if (len > MAX_MEDIA_BYTES) throw new ValidationError("Image is larger than 5 MB");
       const ref = await store.saveMedia(new Uint8Array(await req.arrayBuffer()));
       return json({ ref }, 201);
+    }
+
+    if (path === "/api/media/audio" && method === "POST") {
+      return json(store.saveAudio(await readAudioUpload(req)), 201);
     }
 
     if (path === "/api/music" && method === "GET") {
@@ -155,9 +193,9 @@ export function startServer(opts: ServerOptions): RunningServer {
         const file = store.mediaFile(path.slice(1));
         if (!file || !existsSync(file)) return new Response("Not found", { status: 404 });
         const ext = file.slice(file.lastIndexOf(".") + 1);
-        return new Response(Bun.file(file), {
-          headers: { "content-type": MEDIA_MIME[ext] ?? "application/octet-stream", "cache-control": "public, max-age=31536000, immutable" },
-        });
+        const headers = { "content-type": MEDIA_MIME[ext] ?? "application/octet-stream", "cache-control": "public, max-age=31536000, immutable" };
+        const body = Bun.file(file);
+        return ext === "mp3" ? serveAudio(req, body, headers) : new Response(body, { headers });
       }
 
       if (path === "/mcp" || path.startsWith("/api/")) {

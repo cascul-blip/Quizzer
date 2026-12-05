@@ -1,6 +1,7 @@
 import type { AvatarChoice } from "./avatars.ts";
 import type { GameMode, ProtocolOf } from "./mode-entries.ts";
 import type { HostPlayer, Pacing, TeamInfo } from "./mode-views.ts";
+import type { Quiz } from "./quiz-schema.ts";
 import type { PatchOp } from "./view-patch.ts";
 
 export const STREAK_MIN = 4;
@@ -82,13 +83,17 @@ export interface JoinInfo {
   port: number;
 }
 
+export type LobbyQuizAvailability =
+  | { kind: "playable"; questionCount: number; skippedAudioCount: number }
+  | { kind: "blocked"; questionCount: 0; reason: string };
+
 export interface HostLobbyView {
   kind: "lobby";
   phase: "lobby";
   mode: GameMode;
   settings: ModeSettingsMap;
   teams: (TeamInfo & { members: HostPlayer[] })[] | null;
-  quiz: { id: string; title: string; questionCount: number };
+  quiz: Pick<Quiz, "id" | "title"> & LobbyQuizAvailability;
   pacing: Pacing;
   shuffle: ShuffleOptions;
   protect: boolean;

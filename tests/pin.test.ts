@@ -17,7 +17,7 @@ const SPOTS = [
   { x: 0.4, y: 0.1 },
 ];
 
-function pinQuestion(overrides: Partial<Question> = {}): Question {
+function pinQuestion(): Question {
   return {
     id: "pin1",
     type: "pin",
@@ -27,7 +27,6 @@ function pinQuestion(overrides: Partial<Question> = {}): Question {
     options: ["56", "57", "58", "59", "60", "61"],
     spots: SPOTS,
     correct: [4],
-    ...overrides,
   };
 }
 

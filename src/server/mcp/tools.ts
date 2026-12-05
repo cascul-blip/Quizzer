@@ -9,11 +9,13 @@ import { MAX_MEDIA_BYTES, NotFoundError } from "../quiz/store.ts";
 export const SERVER_INSTRUCTIONS = `Quizzer stores Kahoot-style quizzes that are played live on a projector with players answering on their phones.
 
 Quiz format rules:
-- Question types: "multiple_choice" (2–4 options), "true_false" (options are always ["True","False"]; omit options), "text"
+- Question types: "multiple_choice" (2–4 options), "audio" (play an MP3 and pick from 2–4 options), "true_false" (options are always ["True","False"]; omit options), "text"
   (players type the answer; "options" lists 1–4 accepted answers, omit "correct". Case and plural endings are ignored, so "Airplanes" matches "Airplane")
   and "pin" (players drag a pin onto one of several labelled spots on the question's image).
 - "correct" is a list of 0-based option indices. For true_false use [0] for True or [1] for False.
-  A multiple_choice question may list several correct indices; picking ANY of them counts as correct.
+  Multiple choice and Audio questions may list several correct indices. Any marked option is correct.
+- Paced game modes play Audio questions. Streamed game modes skip them and require at least one other question to start.
+  For Audio questions, call upload_question_audio first. Use its ref in "audio" and set timeLimitSec to at least its minTimeLimitSec.
 - pin questions need an image and "spots": 2–20 {x, y} positions as fractions of the image (0,0 = top-left).
   "options" are the spot labels (omit for A, B, C…), "correct" is exactly one spot index; the other spots are distractors.
   Ask one location per question: e.g. a labelled diagram becomes "Where is the deltoid?", "Where is the biceps?", … sharing image and spots.
@@ -157,12 +159,34 @@ export function createMcpServer(store: QuizStore, version: string): McpServer {
         correct: QuestionDraft.shape.correct.optional(),
         timeLimitSec: QuestionDraft.shape.timeLimitSec,
         image: QuestionDraft.shape.image,
+        audio: QuestionDraft.shape.audio,
       },
     },
     ({ quizId, questionId, ...patch }) =>
       run(() => {
         const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
         return store.updateQuestion(quizId, questionId, defined);
+      }),
+  );
+
+  server.registerTool(
+    "upload_question_audio",
+    {
+      description:
+        "Store an MP3 clip up to 5 MB. Use the returned ref for the audio field when creating or editing an Audio question. Set its timeLimitSec to at least minTimeLimitSec.",
+      inputSchema: {
+        base64: z
+          .string()
+          .min(1)
+          .max(Math.ceil(MAX_MEDIA_BYTES / 3) * 4)
+          .describe("Base64-encoded MP3 file contents"),
+      },
+    },
+    ({ base64 }) =>
+      run(() => {
+        const bytes = Buffer.from(base64, "base64");
+        if (bytes.toString("base64") !== base64) throw new ValidationError("Provide valid base64-encoded MP3 file contents");
+        return store.saveAudio(bytes);
       }),
   );
 

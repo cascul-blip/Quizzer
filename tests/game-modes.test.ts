@@ -11,7 +11,8 @@ import { keysOf } from "../src/shared/keys-of.ts";
 import type { GameMode } from "../src/shared/mode-entries.ts";
 import { SHARED_MODES } from "../src/shared/mode-entries.ts";
 import type { ClientMsg, ModeSettingsInput } from "../src/shared/protocol.ts";
-import { FakeClock, tempDir } from "./helpers.ts";
+import { audioRef } from "./audio-fixture.ts";
+import { FakeClock, sampleQuiz, tempDir } from "./helpers.ts";
 import { fakeHub, HubSocket } from "./hub-harness.ts";
 
 const GAME_MODES = keysOf(MODES);
@@ -133,6 +134,19 @@ afterEach(() => {
 
 describe("Lobby handoff", () => {
   for (const mode of GAME_MODES) {
+    test(`${SHARED_MODES[mode].name} keeps the playable questions in saved order at handoff`, () => {
+      const quiz = sampleQuiz();
+      quiz.questions.splice(1, 0, { id: "audio", type: "audio", text: "Listen", audio: audioRef, timeLimitSec: 14, options: ["A", "B"], correct: [0] });
+      quiz.settings = { shuffleAnswers: true, shuffleQuestions: false };
+      const lobby = new Lobby(quiz, { mode });
+      const ids = PACED.has(mode) ? ["q1", "audio", "q2", "q3"] : ["q1", "q2", "q3"];
+      const facts = lobby.handoffFacts(mode);
+      expect(facts.quiz.questions.map(({ id }) => id)).toEqual(ids);
+      expect(facts.shuffle).toEqual({ answers: true, questions: false });
+      expect(lobby.hostView().quiz.questionCount).toBe(ids.length);
+      expect(lobby.handoffFacts("classic").quiz.questions.map(({ id }) => id)).toEqual(["q1", "audio", "q2", "q3"]);
+    });
+
     test(`each player can reconnect to ${SHARED_MODES[mode].name} with the same id and token`, () => {
       const players = openLobby(mode, ["Noel", "Holly"]);
       send(host, { type: "host.start", pacing: "manual" });

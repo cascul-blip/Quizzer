@@ -1,6 +1,7 @@
-import type { Quiz, SavedQuiz } from "../../shared/quiz-schema.ts";
+import type { Question, Quiz, SavedQuiz } from "../../shared/quiz-schema.ts";
 
-export type Draft = Pick<Quiz, "title" | "description" | "settings" | "questions">;
+export type EditableQuestion = Omit<Question, "audio"> & { audio?: Question["audio"] };
+export type Draft = Pick<Quiz, "title" | "description" | "settings"> & { questions: EditableQuestion[] };
 
 export function toDraft({ title, description, settings, questions }: Quiz): Draft {
   return { title, description, settings, questions };

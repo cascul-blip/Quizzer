@@ -8,6 +8,7 @@ import type { RunningServer } from "../src/server/http.ts";
 import { startServer } from "../src/server/http.ts";
 import { createMcpServer } from "../src/server/mcp/tools.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
+import { silentMp3 } from "./audio-fixture.ts";
 import { tempDir } from "./helpers.ts";
 
 type ToolResult = { isError?: boolean; content: { type: string; text: string }[] };
@@ -55,9 +56,35 @@ describe("MCP tools", () => {
         "set_question_image",
         "update_question",
         "update_quiz",
+        "upload_question_audio",
       ].sort(),
     );
     expect(client.getInstructions()).toContain("true_false");
+  });
+
+  test("uploads an MP3 and converts a multiple choice question while keeping its choices", async () => {
+    const created = await call("create_quiz", {
+      title: "Listening",
+      questions: [{ type: "multiple_choice", text: "Which instrument?", options: ["Piano", "Flute"], correct: [1] }],
+    });
+    expect(created.ok).toBe(true);
+    const quizId = created.data.id;
+    const questionId = created.data.questions[0].id;
+    const uploaded = await call("upload_question_audio", { base64: Buffer.from(silentMp3()).toString("base64") });
+    expect(uploaded.ok).toBe(true);
+    expect(uploaded.data.ref).toMatch(/^media\/[a-f0-9]{64}\.mp3$/);
+    expect(uploaded.data.minTimeLimitSec).toBe(14);
+    const patch = { quizId, questionId, audio: uploaded.data.ref, type: "audio" };
+    const tooShort = await call("update_question", { ...patch, timeLimitSec: 13 });
+    expect(tooShort.ok).toBe(false);
+    expect(tooShort.text).toContain("at least 14 seconds");
+    const saved = await call("update_question", { ...patch, timeLimitSec: 14 });
+    expect(saved).toMatchObject({ ok: true, data: { type: "audio", audio: uploaded.data.ref, options: ["Piano", "Flute"], correct: [1] } });
+    const converted = await call("update_question", { quizId, questionId, type: "multiple_choice" });
+    expect(converted.data).toMatchObject({ type: "multiple_choice", options: ["Piano", "Flute"], correct: [1] });
+    expect(converted.data).not.toHaveProperty("audio");
+    expect((await call("upload_question_audio", { base64: "ZmFrZQ==" })).ok).toBe(false);
+    expect((await call("delete_quiz", { id: quizId })).ok).toBe(true);
   });
 
   test("authoring workflow", async () => {

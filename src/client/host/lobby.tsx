@@ -1,8 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { keysOf } from "../../shared/keys-of.ts";
-import type { GameMode } from "../../shared/mode-entries.ts";
 import { SHARED_MODES } from "../../shared/mode-entries.ts";
-import type { HostPlayer, Pacing } from "../../shared/mode-views.ts";
+import type { HostPlayer } from "../../shared/mode-views.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import { teamVars } from "../shared/ui.tsx";
@@ -16,17 +15,18 @@ const MENU = keysOf(HOST_MODES);
 
 export function LobbyStage({ view, send }: { view: LobbyView; send: Send }) {
   useFullscreenKey();
+  const canStart = view.players.length > 0 && view.quiz.kind === "playable";
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, select, textarea")) return;
       if (e.key === " " || e.key === "ArrowRight") {
         e.preventDefault();
-        if (view.players.length > 0) send({ type: "host.start", pacing: view.pacing });
+        if (canStart) send({ type: "host.start", pacing: view.pacing });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view.players.length, view.pacing, send]);
+  }, [canStart, view.pacing, send]);
 
   return (
     <div class="stage">
@@ -42,7 +42,7 @@ export function LobbyStage({ view, send }: { view: LobbyView; send: Send }) {
           Close
         </button>
       </header>
-      <Lobby view={view} send={send} />
+      <Lobby view={view} send={send} canStart={canStart} />
     </div>
   );
 }
@@ -68,8 +68,15 @@ function PlayerChip({ p, send, draggable }: { p: HostPlayer; send: Send; draggab
   );
 }
 
-function Lobby({ view, send }: { view: LobbyView; send: Send }) {
-  const { join } = view;
+function Lobby({ view, send, canStart }: { view: LobbyView; send: Send; canStart: boolean }) {
+  const { join, quiz } = view;
+  const { questionCount } = quiz;
+  const startNotice =
+    quiz.kind === "blocked"
+      ? quiz.reason
+      : quiz.skippedAudioCount > 0
+        ? `${quiz.skippedAudioCount} Audio question${quiz.skippedAudioCount === 1 ? "" : "s"} will be skipped in this mode.`
+        : undefined;
   const connected = view.players.length;
   const { Settings, Preview } = lobbyEntryOf(view.mode);
   const flags = SHARED_MODES[view.mode].flags;
@@ -108,14 +115,22 @@ function Lobby({ view, send }: { view: LobbyView; send: Send }) {
           <h2>
             {connected} player{connected === 1 ? "" : "s"}
           </h2>
-          <button class="btn primary start" disabled={connected === 0} onClick={() => send({ type: "host.start", pacing: view.pacing })}>
+          <button class="btn primary start" disabled={!canStart} onClick={() => send({ type: "host.start", pacing: view.pacing })}>
             Start
           </button>
         </div>
+        {startNotice && <div role="status">{startNotice}</div>}
         <div class="game-options">
           <label class="opt">
             Game mode
-            <select value={view.mode} onChange={(e) => send({ type: "host.setMode", mode: e.currentTarget.value as GameMode })}>
+            <select
+              value={view.mode}
+              onChange={(e) => {
+                const value = e.currentTarget.value;
+                const mode = MENU.find((option) => option === value);
+                if (mode) send({ type: "host.setMode", mode });
+              }}
+            >
               {MENU.map((mode) => (
                 <option key={mode} value={mode}>
                   {lobbyEntryOf(mode).label(view.settings[mode])}
@@ -128,7 +143,13 @@ function Lobby({ view, send }: { view: LobbyView; send: Send }) {
               <>
                 <label class="opt">
                   Pacing
-                  <select value={view.pacing} onChange={(e) => send({ type: "host.setPacing", pacing: e.currentTarget.value as Pacing })}>
+                  <select
+                    value={view.pacing}
+                    onChange={(e) => {
+                      const pacing = e.currentTarget.value;
+                      if (pacing === "manual" || pacing === "auto") send({ type: "host.setPacing", pacing });
+                    }}
+                  >
                     <option value="manual">Manual: I click Next</option>
                     <option value="auto">Auto-advance</option>
                   </select>
@@ -209,7 +230,8 @@ function Lobby({ view, send }: { view: LobbyView; send: Send }) {
           </ul>
         )}
         <p class="hint">
-          {view.quiz.questionCount} questions · {canDrag ? "drag a name to move it to another team · " : ""}click a name to remove a player · Space to start
+          {questionCount} question{questionCount === 1 ? "" : "s"} · {canDrag ? "drag a name to move it to another team · " : ""}click a name to remove a player
+          {quiz.kind === "playable" && " · Space to start"}
         </p>
       </section>
     </main>

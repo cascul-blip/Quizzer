@@ -35,6 +35,8 @@ Before moving ownership or migrating handoff tests, match each case to existing 
 | Next (`host.next`) | Refuse and keep the lobby open for retry. | Start Classic even when another mode is selected. |
 | End (`host.end`) | Go straight to the Classic podium even when another mode is selected. | Go straight to the Classic podium even when another mode is selected. |
 
+The Lobby selects playable questions for the mode that will run. Paced modes receive the full quiz. Streamed modes skip Audio questions. The projector lobby shows the playable question count and the number of Audio questions the selected mode will skip. If skipping Audio leaves no questions, Start is disabled and the server keeps the lobby open. GameHub validates the Audio clips in the handoff quiz before starting play. End can still go straight to the Classic podium without the clips.
+
 # Adding or removing a game mode
 
 The [mode entry ADR](../adr/0002-route-game-behavior-through-mode-entries.md) records the rationale for the registries and import boundaries.

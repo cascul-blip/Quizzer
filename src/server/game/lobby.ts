@@ -2,7 +2,7 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import { cleanAvatar, randomAvatar } from "../../shared/avatars.ts";
 import type { GameMode } from "../../shared/mode-entries.ts";
 import type { Pacing } from "../../shared/mode-views.ts";
-import type { HostLobbyView, ModeSettingsMap, PlayerView, ShuffleOptions } from "../../shared/protocol.ts";
+import type { HostLobbyView, LobbyQuizAvailability, ModeSettingsMap, PlayerView, ShuffleOptions } from "../../shared/protocol.ts";
 import type { Quiz } from "../../shared/quiz-schema.ts";
 import { isSeasonTheme } from "../../shared/themed-modes.ts";
 import { assignTeams, GameError, teamInfo } from "./common.ts";
@@ -16,6 +16,8 @@ interface LobbyOptions extends Partial<LobbyChoices> {
   rng?: () => number;
   onChange?: () => void;
 }
+
+type LobbyQuizSelection = { kind: "playable"; quiz: Quiz; skippedAudioCount: number } | Extract<LobbyQuizAvailability, { kind: "blocked" }>;
 
 export class Lobby {
   readonly phase = "lobby";
@@ -33,7 +35,7 @@ export class Lobby {
   protect: boolean;
 
   constructor(
-    readonly quiz: Quiz,
+    private readonly quiz: Quiz,
     opts: LobbyOptions = {},
   ) {
     this.quizId = quiz.id;
@@ -173,9 +175,20 @@ export class Lobby {
     return { mode: this.mode, settings: { ...this.settings }, protect: this.protect, pacing: this.pacing };
   }
 
+  private quizForMode(mode: GameMode): LobbyQuizSelection {
+    const questions = MODES[mode].flags.paced ? this.quiz.questions : this.quiz.questions.filter((question) => question.type !== "audio");
+    const skippedAudioCount = this.quiz.questions.length - questions.length;
+    if (skippedAudioCount > 0 && questions.length === 0) {
+      return { kind: "blocked", questionCount: 0, reason: "This quiz has only Audio questions. Choose a Paced game mode to start." };
+    }
+    return { kind: "playable", quiz: skippedAudioCount > 0 ? { ...this.quiz, questions } : this.quiz, skippedAudioCount };
+  }
+
   handoffFacts<M extends GameMode>(mode: M): LobbyFacts<M> {
+    const selection = this.quizForMode(mode);
+    if (selection.kind === "blocked") throw new GameError(selection.reason);
     return {
-      quiz: this.quiz,
+      quiz: selection.quiz,
       settings: this.modeSettings[mode],
       shuffle: { ...this.shuffle },
       protect: MODES[mode].flags.protect && this.protect,
@@ -188,6 +201,7 @@ export class Lobby {
   hostView(): HostLobbyView {
     const players = [...this.players.values()].map(({ id, nickname, avatar, connected }) => ({ id, nickname, avatar, score: 0, connected }));
     const count = this.teamCount();
+    const selection = this.quizForMode(this.mode);
     return {
       kind: "lobby",
       phase: this.phase,
@@ -200,7 +214,13 @@ export class Lobby {
               ...teamInfo(i),
               members: players.filter((player) => this.teams.get(player.id) === i),
             })),
-      quiz: { id: this.quizId, title: this.title, questionCount: this.quiz.questions.length },
+      quiz: {
+        id: this.quizId,
+        title: this.title,
+        ...(selection.kind === "blocked"
+          ? selection
+          : { kind: selection.kind, questionCount: selection.quiz.questions.length, skippedAudioCount: selection.skippedAudioCount }),
+      },
       pacing: this.pacing,
       shuffle: this.shuffle,
       protect: this.protect,

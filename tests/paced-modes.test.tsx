@@ -8,6 +8,7 @@ import type { PlayerMemoryView } from "../src/shared/modes/memory.ts";
 import { MEMORY_TURN_MS } from "../src/shared/modes/memory.ts";
 import type { HostRacerState } from "../src/shared/modes/racer.ts";
 import type { ClientMsg, HostMsg, HostView } from "../src/shared/protocol.ts";
+import { silentMp3 } from "./audio-fixture.ts";
 import { departureHub } from "./departure-harness.ts";
 import { FakeClock, tempDir } from "./helpers.ts";
 import { fakeHub, HubSocket } from "./hub-harness.ts";
@@ -27,10 +28,11 @@ describe("Paced host modes from lobby to podium", () => {
   for (const mode of PACED) {
     test(`${mode} plays from the lobby to the Podium screen through the Paced stage`, async () => {
       const store = new QuizStore(data.dir);
+      const { ref: audio } = store.saveAudio(silentMp3());
       const quiz = await store.create({
         title: "Loop quiz",
         questions: [
-          { type: "true_false", text: "One", correct: [0] },
+          { type: "audio", text: "One", audio, options: ["Yes", "No"], correct: [0] },
           { type: "true_false", text: "Two", correct: [1] },
         ],
       });
@@ -54,6 +56,11 @@ describe("Paced host modes from lobby to podium", () => {
       const playing = await host.hostState((v) => v.kind === mode);
       show(playing.view, true);
       expect(dom.root.querySelector(".stage > .topbar .title")?.textContent).toBe("Loop quiz");
+      expect(dom.root.querySelector(".audio-clip")).toBeNull();
+      send({ type: "host.next" });
+      const open = await host.hostState((v) => v.kind === mode && v.phase === "open");
+      show(open.view, false);
+      expect(dom.root.querySelector(".audio-clip audio")?.getAttribute("src")).toBe(`/${audio}`);
 
       const previous = globalThis.confirm;
       globalThis.confirm = () => true;
@@ -68,6 +75,7 @@ describe("Paced host modes from lobby to podium", () => {
       const buttons = [...dom.root.querySelectorAll(".stage footer.controls button")].map((b) => b.textContent);
       expect(buttons.slice(-2)).toEqual(["↻ Play again", "Done"]);
       expect(dom.root.querySelector(".pacing-toggle")).toBeNull();
+      expect(dom.root.querySelector(".audio-clip")).toBeNull();
       host.sendMsg({ type: "host.close" });
     });
   }

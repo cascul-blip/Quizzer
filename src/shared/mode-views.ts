@@ -1,14 +1,13 @@
 import type { AvatarChoice } from "./avatars.ts";
-import type { PinSpot, QuestionType } from "./quiz-schema.ts";
+import type { PinSpot, Question } from "./quiz-schema.ts";
 
-export interface StreamQuestionView {
+type QuestionPrompt<Q extends Question = Question> = Q extends Question ? Pick<Q, "type" | "text" | "image" | "audio"> : never;
+
+export type StreamQuestionView = Pick<Question, "type" | "text" | "image"> & {
   seq: number;
-  type: QuestionType;
-  text: string;
-  image?: string;
   options: string[];
   spots?: PinSpot[];
-}
+};
 
 export interface StreamFeedbackView {
   seq: number;
@@ -43,12 +42,9 @@ export interface TeamInfo {
 
 export type Pacing = "manual" | "auto";
 
-export interface QuestionView {
+export type QuestionView = QuestionPrompt & {
   index: number;
   total: number;
-  type: QuestionType;
-  text: string;
-  image?: string;
   timeLimitSec: number;
   /** why: empty during the intro phase so phones can't answer early. */
   options: string[];
@@ -56,7 +52,7 @@ export interface QuestionView {
   spots?: PinSpot[];
   /** why: relative to send time; clients add it to their own clock to avoid clock skew. */
   remainingMs: number;
-}
+};
 
 /** why: the one Streamed answer message every Streamed mode accepts; its mode entry routes it to the Streamed session. seq identifies the active streamed question so a delayed answer cannot apply to the next one. */
 export type StreamedAnswerMsg = { type: "streamed.answer"; seq: number; option: number; text?: string };

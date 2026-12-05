@@ -64,7 +64,7 @@ const NAMES = ["Ana", "Ben", "Cal", "Dee", "Eve", "Fay"];
 function recordDir(lobby: Lobby, record: SiegeRecord): string {
   const { dir, cleanup } = tempDir();
   afterEach(cleanup);
-  saveSiegeRecord(dir, lobby.quiz.id, record);
+  saveSiegeRecord(dir, lobby.quizId, record);
   return dir;
 }
 

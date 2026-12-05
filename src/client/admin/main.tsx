@@ -1,12 +1,15 @@
 import { render } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { MUSIC_TRACKS } from "../../shared/music-tracks.ts";
+import type { AudioRef } from "../../shared/quiz-constants.ts";
 import {
   DEFAULT_TIME_LIMIT,
+  isAudioRef,
   MAX_IMAGE_SIDE,
   MAX_MEDIA_BYTES,
   MAX_OPTIONS,
   MAX_PIN_SPOTS,
+  MAX_TIME_LIMIT,
   MIN_OPTIONS,
   newId,
   pinLabel,
@@ -14,11 +17,11 @@ import {
   TF_OPTIONS,
   TIME_LIMITS,
 } from "../../shared/quiz-constants.ts";
-import type { Question, Quiz, QuizSummary, SavedQuiz } from "../../shared/quiz-schema.ts";
+import type { QuestionType, Quiz, QuizSummary, SavedQuiz } from "../../shared/quiz-schema.ts";
 import { PinBoard } from "../shared/pin.tsx";
 import { Tex } from "../shared/tex.tsx";
 import { optionColor, Shape, Toast } from "../shared/ui.tsx";
-import type { Draft } from "./save-quiz-draft.ts";
+import type { Draft, EditableQuestion } from "./save-quiz-draft.ts";
 import { saveQuizDraft, toDraft } from "./save-quiz-draft.ts";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -87,7 +90,7 @@ function App() {
   const edit = hash.match(/^#\/edit\/(.+)$/);
   return (
     <>
-      {edit ? <Editor id={decodeURIComponent(edit[1]!)} notify={setToast} /> : <Library notify={setToast} />}
+      {edit ? <Editor key={edit[1]} id={decodeURIComponent(edit[1]!)} notify={setToast} /> : <Library notify={setToast} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </>
   );
@@ -334,7 +337,19 @@ function Snippet({ label, text, onCopy }: { label: string; text: string; onCopy:
   );
 }
 
-function blankQuestion(type: Question["type"], taken: Set<string>): Question {
+const questionTypeLabels = {
+  multiple_choice: "Multiple choice",
+  true_false: "True / False",
+  text: "Type the answer",
+  pin: "Pin on picture",
+  audio: "Audio",
+} satisfies Record<QuestionType, string>;
+
+function isQuestionType(value: string): value is QuestionType {
+  return Object.hasOwn(questionTypeLabels, value);
+}
+
+function blankQuestion(type: QuestionType, taken: Set<string>): EditableQuestion {
   let id: string;
   do id = "q" + newId(5);
   while (taken.has(id));
@@ -347,9 +362,10 @@ function blankQuestion(type: Question["type"], taken: Set<string>): Question {
 /** why: pin questions take longer: find the spot, drag, submit. */
 const PIN_TIME_LIMIT_SEC = 30;
 
-function questionIssues(q: Question): string[] {
+function questionIssues(q: EditableQuestion): string[] {
   const issues: string[] = [];
   if (!q.text.trim()) issues.push("Question text is empty");
+  if (q.type === "audio" && !q.audio) issues.push("Add an MP3 clip");
   if (q.type === "pin") {
     if (!q.image) issues.push("Add the picture to pin on");
     if (q.options.length < MIN_OPTIONS) issues.push(`Click the picture to add at least ${MIN_OPTIONS} spots`);
@@ -373,6 +389,8 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
   }
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [audioUploads, setAudioUploads] = useState<ReadonlySet<string>>(() => new Set());
+  const uploadingAudio = audioUploads.size > 0;
 
   useEffect(() => {
     api<SavedQuiz>(`/api/quizzes/${encodeURIComponent(id)}`)
@@ -395,7 +413,7 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
   }, [dirty]);
 
   async function save(): Promise<boolean> {
-    if (!latest.current || !saved || saving) return false;
+    if (!latest.current || !saved || saving || uploadingAudio) return false;
     setSaving(true);
     try {
       const result = await saveQuizDraft(
@@ -450,7 +468,7 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
   if (!draft) return <div class="page">Loading…</div>;
 
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
-  const setQ = (i: number, q: Question) => set({ questions: draft.questions.map((x, j) => (j === i ? q : x)) });
+  const setQ = (i: number, q: EditableQuestion) => set({ questions: draft.questions.map((x, j) => (j === i ? q : x)) });
   const taken = new Set(draft.questions.map((q) => q.id));
 
   function move(i: number, delta: number) {
@@ -474,11 +492,17 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
         </a>
         <div class="spacer" />
         <span class={`save-state ${dirty ? "dirty" : ""}`}>
-          {issueCount > 0 ? `${issueCount} thing${issueCount === 1 ? "" : "s"} to fix` : dirty ? "Unsaved changes" : "All changes saved"}
+          {uploadingAudio
+            ? "Uploading audio…"
+            : issueCount > 0
+              ? `${issueCount} thing${issueCount === 1 ? "" : "s"} to fix`
+              : dirty
+                ? "Unsaved changes"
+                : "All changes saved"}
         </span>
         <button
           class="btn"
-          disabled={saving || draft.questions.length === 0}
+          disabled={saving || uploadingAudio || draft.questions.length === 0}
           onClick={async () => {
             if (dirty && issueCount > 0) return notify("Fix the quiz before hosting");
             if (dirty && !(await save())) return;
@@ -487,7 +511,7 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
         >
           ▶ Host
         </button>
-        <button class="btn primary" disabled={!dirty || saving || issueCount > 0} onClick={() => void save()} title="Ctrl+S">
+        <button class="btn primary" disabled={!dirty || saving || uploadingAudio || issueCount > 0} onClick={() => void save()} title="Ctrl+S">
           {saving ? "Saving…" : "Save"}
         </button>
       </header>
@@ -528,6 +552,9 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
             q={q}
             index={i}
             count={draft.questions.length}
+            audioUploading={audioUploads.has(q.id)}
+            saving={saving}
+            setAudioUploads={setAudioUploads}
             onChange={(nq) => setQ(i, nq)}
             onUpdateCurrentQuestion={(fn) => {
               const d = latest.current;
@@ -562,6 +589,9 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
         <button class="btn" onClick={() => set({ questions: [...draft.questions, blankQuestion("pin", taken)] })}>
           + Pin on picture
         </button>
+        <button class="btn" onClick={() => set({ questions: [...draft.questions, blankQuestion("audio", taken)] })}>
+          + Audio
+        </button>
       </div>
     </div>
   );
@@ -588,12 +618,15 @@ async function shrinkImageForUpload(file: File): Promise<Blob> {
 }
 
 function QuestionEditor(props: {
-  q: Question;
+  q: EditableQuestion;
   index: number;
   count: number;
-  onChange: (q: Question) => void;
+  audioUploading: boolean;
+  saving: boolean;
+  setAudioUploads: (update: (uploads: ReadonlySet<string>) => ReadonlySet<string>) => void;
+  onChange: (q: EditableQuestion) => void;
   /** why: applied by id after an await so edits made meanwhile survive; dropped if the question is gone. */
-  onUpdateCurrentQuestion: (update: (q: Question) => Question) => void;
+  onUpdateCurrentQuestion: (update: (q: EditableQuestion) => EditableQuestion) => void;
   onMove: (delta: number) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -605,9 +638,13 @@ function QuestionEditor(props: {
   const issues = questionIssues(q);
   const multi = q.correct.length > 1;
 
-  function setType(type: Question["type"]) {
+  function setType(type: QuestionType) {
     if (type === q.type) return;
-    const { spots: _, ...rest } = q;
+    const { spots: _, audio: _audio, ...rest } = q;
+    if ((type === "audio" || type === "multiple_choice") && (q.type === "audio" || q.type === "multiple_choice")) {
+      onChange({ ...rest, type });
+      return;
+    }
     if (type === "true_false") onChange({ ...rest, type, options: [...TF_OPTIONS], correct: [0] });
     else if (type === "text") onChange({ ...rest, type, options: [""], correct: [0] });
     else if (type === "pin") onChange({ ...rest, type, options: [], spots: [], correct: [], timeLimitSec: Math.max(q.timeLimitSec, PIN_TIME_LIMIT_SEC) });
@@ -645,11 +682,19 @@ function QuestionEditor(props: {
     <li class="q-card">
       <div class="q-card-head">
         <span class="q-num">Q{index + 1}</span>
-        <select value={q.type} onChange={(e) => setType(e.currentTarget.value as Question["type"])} aria-label="Question type">
-          <option value="multiple_choice">Multiple choice</option>
-          <option value="true_false">True / False</option>
-          <option value="text">Type the answer</option>
-          <option value="pin">Pin on picture</option>
+        <select
+          value={q.type}
+          onChange={(e) => {
+            const type = e.currentTarget.value;
+            if (isQuestionType(type)) setType(type);
+          }}
+          aria-label="Question type"
+        >
+          {Object.entries(questionTypeLabels).map(([type, label]) => (
+            <option key={type} value={type}>
+              {label}
+            </option>
+          ))}
         </select>
         <label class="inline">
           ⏱
@@ -717,6 +762,17 @@ function QuestionEditor(props: {
           }}
         />
       </div>
+      {q.type === "audio" && (
+        <QuestionAudioEditor
+          questionId={q.id}
+          audio={q.audio}
+          uploading={props.audioUploading}
+          saving={props.saving}
+          setUploads={props.setAudioUploads}
+          update={onUpdateCurrentQuestion}
+          notify={notify}
+        />
+      )}
 
       {q.type === "text" && <div class="note">Accepted answers. Case and plural endings (Airplanes / airplane) are ignored.</div>}
       {q.type === "pin" ? (
@@ -750,7 +806,7 @@ function QuestionEditor(props: {
                     <span>✓</span>
                   </label>
                 )}
-                {(q.type === "text" ? q.options.length > 1 : q.type === "multiple_choice" && q.options.length > MIN_OPTIONS) && (
+                {(q.type === "text" ? q.options.length > 1 : (q.type === "multiple_choice" || q.type === "audio") && q.options.length > MIN_OPTIONS) && (
                   <button class="opt-remove" title="Remove answer" aria-label={`Remove answer ${i + 1}`} onClick={() => removeOption(i)}>
                     ×
                   </button>
@@ -776,7 +832,103 @@ function QuestionEditor(props: {
   );
 }
 
-function PinSpotsEditor({ q, onChange, onRemove }: { q: Question; onChange: (q: Question) => void; onRemove: (i: number) => void }) {
+function QuestionAudioEditor({
+  questionId,
+  audio,
+  uploading,
+  saving,
+  setUploads,
+  update,
+  notify,
+}: {
+  questionId: string;
+  audio: AudioRef | undefined;
+  uploading: boolean;
+  saving: boolean;
+  setUploads: (update: (uploads: ReadonlySet<string>) => ReadonlySet<string>) => void;
+  update: (updateQuestion: (q: EditableQuestion) => EditableQuestion) => void;
+  notify: (message: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const currentUpload = useRef<AbortController | null>(null);
+  function clearUpload() {
+    setUploads((uploads) => {
+      const remaining = new Set(uploads);
+      remaining.delete(questionId);
+      return remaining;
+    });
+  }
+  useLayoutEffect(
+    () => () => {
+      if (!currentUpload.current) return;
+      currentUpload.current.abort();
+      clearUpload();
+    },
+    [questionId, setUploads],
+  );
+
+  async function upload(file: File) {
+    if (saving) return;
+    if (file.size > MAX_MEDIA_BYTES) return notify("Audio upload failed. The MP3 exceeds 5 MB.");
+    currentUpload.current?.abort();
+    const attempt = new AbortController();
+    currentUpload.current = attempt;
+    setUploads((uploads) => new Set(uploads).add(questionId));
+    try {
+      const result = await api<unknown>("/api/media/audio", {
+        method: "POST",
+        body: file,
+        signal: attempt.signal,
+      });
+      if (attempt.signal.aborted) return;
+      if (!result || typeof result !== "object" || !("ref" in result) || !("minTimeLimitSec" in result)) {
+        throw new Error("The server sent an invalid MP3 upload response.");
+      }
+      const { ref, minTimeLimitSec } = result;
+      if (
+        !isAudioRef(ref) ||
+        typeof minTimeLimitSec !== "number" ||
+        !Number.isInteger(minTimeLimitSec) ||
+        minTimeLimitSec < 1 ||
+        minTimeLimitSec > MAX_TIME_LIMIT
+      ) {
+        throw new Error("The server sent an invalid MP3 upload response.");
+      }
+      update((q) => (q.type === "audio" ? { ...q, audio: ref, timeLimitSec: Math.max(q.timeLimitSec, minTimeLimitSec) } : q));
+    } catch (error) {
+      if (!attempt.signal.aborted && error instanceof Error) notify(`Audio upload failed: ${error.message}`);
+    } finally {
+      if (currentUpload.current === attempt && !attempt.signal.aborted) {
+        currentUpload.current = null;
+        clearUpload();
+      }
+    }
+  }
+
+  return (
+    <div class="image-row">
+      <button class="btn tiny" disabled={saving || uploading} onClick={() => input.current?.click()}>
+        {uploading ? "Uploading…" : audio ? "Replace MP3" : "Add MP3"}
+      </button>
+      {audio && <audio key={audio} src={`/${audio}`} preload="none" controls aria-label="Preview audio clip" />}
+      <input
+        ref={input}
+        type="file"
+        accept=".mp3,audio/mpeg"
+        aria-label="MP3 clip"
+        hidden
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          if (file) void upload(file);
+          e.currentTarget.value = "";
+        }}
+      />
+      <span class="note">The time limit includes two plays, a 3-second pause, and 5 seconds to answer.</span>
+    </div>
+  );
+}
+
+function PinSpotsEditor({ q, onChange, onRemove }: { q: EditableQuestion; onChange: (q: EditableQuestion) => void; onRemove: (i: number) => void }) {
   const board = useRef<HTMLDivElement>(null);
   const drag = useRef<{ i: number; x0: number; y0: number; moved: boolean } | null>(null);
   const spots = q.spots ?? [];
@@ -851,7 +1003,7 @@ function PinSpotsEditor({ q, onChange, onRemove }: { q: Question; onChange: (q: 
 
 render(<App />, document.getElementById("app")!);
 
-function TexPreview({ q }: { q: Question }) {
+function TexPreview({ q }: { q: EditableQuestion }) {
   const parts = [q.text, ...(q.type === "pin" ? [] : q.options)];
   if (!parts.some((t) => t.includes("$"))) return null;
   return (

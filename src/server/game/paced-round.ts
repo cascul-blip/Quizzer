@@ -182,7 +182,7 @@ export class PacedRound<Extra extends string = never> {
     return {
       index: this.qIndex,
       total: this.opts.questions().length,
-      type: q.type,
+      ...(q.type === "audio" ? { type: q.type, audio: q.audio } : { type: q.type }),
       text: q.text,
       ...(q.image ? { image: q.image } : {}),
       timeLimitSec: q.timeLimitSec,

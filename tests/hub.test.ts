@@ -3,6 +3,7 @@ import type { ClassicGame } from "../src/server/game/classic.ts";
 import { AUTO_REVEAL_MS, INTRO_MS } from "../src/server/game/classic.ts";
 import type { DuelGame } from "../src/server/game/duel.ts";
 import { RESULT_MS } from "../src/server/game/fight.ts";
+import { Lobby } from "../src/server/game/lobby.ts";
 import { entryOf, MODES } from "../src/server/game/modes.ts";
 import { RacerGame } from "../src/server/game/racer.ts";
 import type { SiegeGame } from "../src/server/game/siege.ts";
@@ -16,6 +17,7 @@ import { GIFT_GOODS, GIFT_READY_MS } from "../src/shared/gift-rules.ts";
 import { CUP_ROLL_MS, CUP_SIP_MS, cupQuizMs } from "../src/shared/modes/cup.ts";
 import { ROBOT_MOVE_MS, robotQuizMs } from "../src/shared/modes/robot.ts";
 import { SIEGE_COUNTDOWN_MS, SIEGE_GIANT_WAIT_MS, SIEGE_OPENING_MS, SIEGE_TICK_MS } from "../src/shared/siege-rules.ts";
+import { silentMp3 } from "./audio-fixture.ts";
 import { FakeClock, tempDir } from "./helpers.ts";
 import { fakeHub, HubSocket, pastThrottle, withoutTimers } from "./hub-harness.ts";
 
@@ -1048,6 +1050,38 @@ describe("Phone attachment", () => {
 });
 
 describe("Lobby handoff", () => {
+  test("keeps the lobby open when Audio is missing and can start after re-upload", async () => {
+    const bytes = silentMp3();
+    const { ref } = store.saveAudio(bytes);
+    const quiz = await store.create({
+      title: "Listening quiz",
+      questions: [{ type: "audio", text: "What do you hear?", audio: ref, options: ["Flute", "Piano"], correct: [1] }],
+    });
+    await Bun.file(store.mediaFile(ref)!).delete();
+    expect(store.get(quiz.id).questions[0]?.audio).toBe(ref);
+    const host = new HubSocket(hub, { admin: true });
+    host.sendMsg({ type: "host.hello" });
+    host.sendMsg({ type: "host.open", quizId: quiz.id });
+    await host.hostState((view) => view.kind === "lobby");
+    const phone = new HubSocket(hub);
+    phone.sendMsg({ type: "join", nickname: "Ann" });
+    await phone.waitFor((message) => message.type === "joined");
+
+    host.sendMsg({ type: "host.start", pacing: "manual" });
+    expect(await host.waitFor((message) => message.type === "error")).toMatchObject({ message: expect.stringContaining("audio clip is missing") });
+    expect(hub.game).toBeInstanceOf(Lobby);
+
+    await Bun.write(store.mediaFile(ref)!, silentMp3(99));
+    host.sendMsg({ type: "host.start", pacing: "manual" });
+    expect(await host.waitFor((message) => message.type === "error")).toMatchObject({ message: expect.stringContaining("audio clip has changed") });
+    expect(store.saveAudio(bytes).ref).toBe(ref);
+    host.sendMsg({ type: "host.start", pacing: "manual" });
+    await host.hostState((view) => view.phase === "intro");
+    clock.advance(3000);
+    await hub.broadcast();
+    expect((await host.hostState((view) => view.phase === "open")).view).toMatchObject({ question: { audio: ref, options: ["Flute", "Piano"] } });
+  });
+
   test("the host moves a player to another team; the phone follows and the game starts with it", async () => {
     const quiz = await store.create({
       title: "Teams E2E",
