@@ -15,6 +15,10 @@ Use the five labels in `docs/agents/triage-labels.md` when triaging issues.
 Quizzer uses one root glossary and one directory for architecture decisions.
 See `docs/agents/domain.md` before exploring the codebase.
 
+### Formal verification
+
+For changes to quiz write locking, revision checks, or atomic quiz replacement, follow [verify-quiz-write-isolation](.claude/skills/verify-quiz-write-isolation/SKILL.md).
+
 ### Review
 
 Changing a session, the Paced question round or the QuestionStream, extracting logic into a shared module, or moving a mode onto any of them: pick test seams by the Extractions section in `CODING_STANDARDS.md`, which requires a direct test against the shared module, and run the Standards review on the working tree before committing. The branch is not ready to push until that review has run; put its verdict in your final report.
