@@ -207,8 +207,6 @@ export class GameHub {
   }
 
   private handoff(lobby: Lobby, action: HandoffAction): void {
-    if (action.type !== "end" && lobby.players.size === 0) throw new GameError("Wait for at least one player to join");
-
     const context: StartContext = {
       clock: this.opts.clock,
       rng: this.opts.rng,
@@ -220,7 +218,12 @@ export class GameHub {
     };
 
     const installAndActivate = <M extends GameMode>(mode: M, activate: (game: ModeGame[M]) => void) => {
-      const { game, log } = MODES[mode].start(lobby.handoffFacts(mode), context);
+      const facts = lobby.handoffFacts(mode);
+      if (action.type !== "end") {
+        if (facts.players.length === 0) throw new GameError("Wait for at least one player to join");
+        this.store.validateQuestionAudio(facts.quiz.questions);
+      }
+      const { game, log } = MODES[mode].start(facts, context);
       this.game = game;
       try {
         activate(game);

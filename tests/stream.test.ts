@@ -1,8 +1,28 @@
 import { describe, expect, test } from "bun:test";
 import { QuestionStream } from "../src/server/game/stream.ts";
+import { audioRef } from "./audio-fixture.ts";
 import { FakeClock, sampleQuiz } from "./helpers.ts";
 
 describe("QuestionStream", () => {
+  test("a Streamed question view omits the Audio clip and grades shuffled choice positions", () => {
+    const clock = new FakeClock();
+    const stream = new QuestionStream(
+      [{ id: "instrument", type: "audio", text: "Which instrument?", audio: audioRef, timeLimitSec: 14, options: ["Piano", "Flute"], correct: [0] }],
+      true,
+      () => 0,
+      clock,
+      { canAnswer: () => true },
+    );
+    const player = stream.registerPlayer({});
+    stream.open(player);
+    expect(stream.questionView(player)).toEqual({ seq: 1, type: "audio", text: "Which instrument?", options: ["Flute", "Piano"] });
+    expect(stream.answer(player, 1, 0)).toBe(false);
+    expect(stream.feedbackView(player)).toMatchObject({ correct: false, answers: ["Piano"] });
+    clock.advance(1000);
+    expect(stream.questionView(player)).toMatchObject({ seq: 2 });
+    expect(stream.answer(player, 2, 1)).toBe(true);
+  });
+
   test("keeps each deck independent and avoids repeating across a reshuffle", () => {
     const clock = new FakeClock();
     const { questions } = sampleQuiz();

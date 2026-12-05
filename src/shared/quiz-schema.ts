@@ -1,8 +1,11 @@
 import { z } from "zod";
 import {
+  AUDIO_REF_RE,
   DEFAULT_TIME_LIMIT,
+  isAudioRef,
   MAX_OPTIONS,
   MAX_PIN_SPOTS,
+  MAX_TIME_LIMIT,
   MEDIA_REF_RE,
   MIN_OPTIONS,
   newId,
@@ -14,16 +17,21 @@ import {
 
 export * from "./quiz-constants.ts";
 
-export const QuestionType = z.enum(["multiple_choice", "true_false", "text", "pin"]);
+const NonAudioQuestionType = z.enum(["multiple_choice", "true_false", "text", "pin"]);
+export const QuestionType = z.enum([...NonAudioQuestionType.options, "audio"]);
 export type QuestionType = z.infer<typeof QuestionType>;
 
 const PinSpotSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
+export const AudioRefSchema = z
+  .string({ error: (issue) => (issue.input === undefined ? "Audio questions need an MP3" : undefined) })
+  .refine(isAudioRef, { error: "Invalid MP3 reference" })
+  .meta({ pattern: AUDIO_REF_RE.source });
 
 /** why: loose input shape; `normalizeQuestion` adds defaults and enforces cross-field rules. */
 export const QuestionDraft = z.object({
   id: z.string().regex(QUESTION_ID_RE).optional().describe("Stable question id. Omit to have one generated."),
   type: QuestionType.describe(
-    '"multiple_choice" (2–4 options), "true_false" (options are always ["True","False"]), "text" (players type the answer; options are the accepted answers) or "pin" (players drag a pin onto one of several labelled spots on the image; needs image and spots).',
+    '"multiple_choice" (2–4 options), "true_false" (options are always ["True","False"]), "text" (players type the answer; options are the accepted answers), "pin" (players drag a pin onto one of several labelled spots on the image; needs image and spots), or "audio" (play an MP3 and pick from 2–4 options).',
   ),
   text: z.string().trim().min(1).max(300).describe("The question text shown on the projector and phones."),
   image: z
@@ -32,14 +40,15 @@ export const QuestionDraft = z.object({
     .nullable()
     .optional()
     .describe('Image reference like "media/ab12cd.png" (use set_question_image to add one). null removes it.'),
-  timeLimitSec: z.number().int().min(5).max(120).optional().describe(`Seconds to answer, 5–120. Default ${DEFAULT_TIME_LIMIT}.`),
+  audio: AudioRefSchema.optional().describe("MP3 reference returned by upload_question_audio. Required for audio questions."),
+  timeLimitSec: z.number().int().min(5).max(MAX_TIME_LIMIT).optional().describe(`Seconds to answer, 5–${MAX_TIME_LIMIT}. Default ${DEFAULT_TIME_LIMIT}.`),
   options: z
     .array(z.string().trim().min(1).max(120))
     .min(1)
     .max(MAX_PIN_SPOTS)
     .optional()
     .describe(
-      "Answer texts. 2–4 for multiple_choice; 1–4 accepted answers for text (case and plural endings are ignored); omit for true_false. For pin: the spot labels shown on the image, one per spot (omit for A, B, C, …).",
+      "Answer texts. 2–4 for multiple_choice or audio; 1–4 accepted answers for text (case and plural endings are ignored); omit for true_false. For pin: the spot labels shown on the image, one per spot (omit for A, B, C, …).",
     ),
   spots: z
     .array(PinSpotSchema)
@@ -57,17 +66,21 @@ export const QuestionDraft = z.object({
 });
 export type QuestionDraft = z.infer<typeof QuestionDraft>;
 
+const QuestionFields = z.object({
+  id: z.string().regex(QUESTION_ID_RE),
+  text: z.string().trim().min(1).max(300),
+  image: z.string().regex(MEDIA_REF_RE).optional(),
+  timeLimitSec: z.number().int().min(5).max(MAX_TIME_LIMIT),
+  options: z.array(z.string().trim().min(1).max(120)).min(1).max(MAX_PIN_SPOTS),
+  spots: z.array(PinSpotSchema).min(MIN_OPTIONS).max(MAX_PIN_SPOTS).optional(),
+  correct: z.array(z.number().int().min(0)).min(1),
+});
+
 export const Question = z
-  .object({
-    id: z.string().regex(QUESTION_ID_RE),
-    type: QuestionType,
-    text: z.string().trim().min(1).max(300),
-    image: z.string().regex(MEDIA_REF_RE).optional(),
-    timeLimitSec: z.number().int().min(5).max(120),
-    options: z.array(z.string().trim().min(1).max(120)).min(1).max(MAX_PIN_SPOTS),
-    spots: z.array(PinSpotSchema).min(MIN_OPTIONS).max(MAX_PIN_SPOTS).optional(),
-    correct: z.array(z.number().int().min(0)).min(1),
-  })
+  .discriminatedUnion("type", [
+    QuestionFields.extend({ type: z.literal("audio"), audio: AudioRefSchema }),
+    QuestionFields.extend({ type: NonAudioQuestionType, audio: z.never({ error: "MP3 clips are only for Audio questions" }).optional() }),
+  ])
   .superRefine((q, ctx) => {
     if (q.type === "pin") {
       if (!q.image) ctx.addIssue({ code: "custom", path: ["image"], message: "pin questions need an image" });
@@ -87,8 +100,8 @@ export const Question = z
     if (new Set(q.correct).size !== q.correct.length) {
       ctx.addIssue({ code: "custom", path: ["correct"], message: "correct contains duplicate indices" });
     }
-    if (q.type === "multiple_choice" && q.options.length < MIN_OPTIONS) {
-      ctx.addIssue({ code: "custom", path: ["options"], message: `multiple_choice needs ${MIN_OPTIONS}–${MAX_OPTIONS} options` });
+    if ((q.type === "multiple_choice" || q.type === "audio") && q.options.length < MIN_OPTIONS) {
+      ctx.addIssue({ code: "custom", path: ["options"], message: `${q.type} needs ${MIN_OPTIONS}–${MAX_OPTIONS} options` });
     }
     if (q.type === "text" && q.correct.length !== q.options.length) {
       ctx.addIssue({ code: "custom", path: ["correct"], message: "text questions accept every listed answer, so correct must list all of them" });
@@ -175,13 +188,14 @@ export function normalizeQuestion(draft: unknown, takenIds: Set<string> = new Se
     type: d.type,
     text: d.text,
     ...(d.image ? { image: d.image } : {}),
+    ...(d.audio ? { audio: d.audio } : {}),
     timeLimitSec: d.timeLimitSec ?? DEFAULT_TIME_LIMIT,
     options: d.type === "true_false" ? [...TF_OPTIONS] : d.type === "pin" && !d.options ? d.spots?.map((_, i) => pinLabel(i)) : d.options,
     ...(d.spots ? { spots: d.spots } : {}),
     correct: d.type === "text" && d.options ? d.options.map((_, i) => i) : d.correct,
   };
-  if (d.type === "multiple_choice" && !d.options) {
-    throw new ValidationError("options: multiple_choice questions need 2–4 options");
+  if ((d.type === "multiple_choice" || d.type === "audio") && !d.options) {
+    throw new ValidationError(`options: ${d.type} questions need 2–4 options`);
   }
   if (d.type === "text" && !d.options) {
     throw new ValidationError("options: text questions need 1–4 accepted answers");

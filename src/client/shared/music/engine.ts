@@ -598,11 +598,14 @@ interface Playing {
 const USUAL_LEVEL = 0.55;
 const DUCKED_LEVEL = 0.15;
 const DUCK_LEVEL = DUCKED_LEVEL / USUAL_LEVEL;
+const CLIP_DUCK_LEVEL = 0.2;
 const DEFAULT_RICH_REVERB_SEND = { acoustic: 0.3, arcade: 0.18 };
 
 export class MusicPlayer {
   private master: GainNode | null = null;
   private ducker: GainNode | null = null;
+  private clipDucker: GainNode | null = null;
+  private clipPlaying = false;
   private reverb: ConvolverNode | null = null;
   private rich: RichBus | null = null;
   private richTracksIncludingFadeOut = 0;
@@ -652,6 +655,13 @@ export class MusicPlayer {
     g.cancelScheduledValues(t);
     g.setTargetAtTime(DUCK_LEVEL, t, 0.08);
     g.setTargetAtTime(1, t + ms / 1000, 0.3);
+  }
+
+  setClipPlaying(playing: boolean): void {
+    if (playing === this.clipPlaying) return;
+    this.clipPlaying = playing;
+    const ctx = this.getCtx();
+    if (ctx && this.clipDucker) this.clipDucker.gain.setTargetAtTime(playing ? CLIP_DUCK_LEVEL : 1, ctx.currentTime, 0.08);
   }
 
   sting(id: string): void {
@@ -706,7 +716,9 @@ export class MusicPlayer {
       this.master = ctx.createGain();
       this.master.gain.value = this.level * USUAL_LEVEL;
       this.ducker = ctx.createGain();
-      this.master.connect(this.ducker).connect(comp).connect(ctx.destination);
+      this.clipDucker = ctx.createGain();
+      this.clipDucker.gain.value = this.clipPlaying ? CLIP_DUCK_LEVEL : 1;
+      this.master.connect(this.ducker).connect(this.clipDucker).connect(comp).connect(ctx.destination);
     }
     return this.master;
   }

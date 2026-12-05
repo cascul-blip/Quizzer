@@ -567,6 +567,27 @@ select {
   justify-content: center;
 }
 
+.center-media.has-audio {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.center-media.has-audio .q-image {
+  min-height: 0;
+}
+
+.audio-clip {
+  display: grid;
+  gap: 0.35rem;
+  flex: none;
+  justify-items: center;
+  text-align: center;
+}
+
+.audio-clip [role="status"]:empty {
+  display: none;
+}
+
 .q-image {
   max-width: 100%;
   max-height: 100%;

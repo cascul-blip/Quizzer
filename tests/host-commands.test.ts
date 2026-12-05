@@ -3,12 +3,14 @@ import { INTRO_MS } from "../src/server/game/classic.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import type { LiveGame } from "../src/server/game/mode-entry.ts";
 import { MODES } from "../src/server/game/modes.ts";
+import { STREAMED_COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import type { HostCommandContext } from "../src/server/host-commands.ts";
 import { applyHostCommand, lifecycleOf, stateOf } from "../src/server/host-commands.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub } from "../src/server/ws.ts";
 import type { GameMode } from "../src/shared/mode-entries.ts";
 import type { Quiz } from "../src/shared/quiz-schema.ts";
+import { silentMp3 } from "./audio-fixture.ts";
 import { FakeClock, lobbyFacts, sampleQuiz, startContext, tempDir } from "./helpers.ts";
 import { fakeHub, HubSocket } from "./hub-harness.ts";
 
@@ -95,8 +97,8 @@ describe("Host command through the hub", () => {
     t.cleanup();
   });
 
-  async function openEmptyLobby() {
-    const quiz = await store.create(QUIZ);
+  async function openEmptyLobby(draft: unknown = QUIZ) {
+    const quiz = await store.create(draft);
     const host = new HubSocket(hub, { admin: true });
     host.sendMsg({ type: "host.hello" });
     await host.hostState((v) => v.phase === "idle");
@@ -105,8 +107,8 @@ describe("Host command through the hub", () => {
     return { host, quizId: quiz.id };
   }
 
-  async function openLobby() {
-    const { host, quizId } = await openEmptyLobby();
+  async function openLobby(draft?: unknown) {
+    const { host, quizId } = await openEmptyLobby(draft);
     const phone = new HubSocket(hub);
     phone.sendMsg({ type: "join", nickname: "Ann" });
     await phone.waitFor((m) => m.type === "joined");
@@ -116,13 +118,25 @@ describe("Host command through the hub", () => {
   test.each([
     ["host.next", "intro"],
     ["host.end", "podium"],
-  ] as const)("%s targets Classic from another mode’s lobby", async (type, phase) => {
-    const { host, phone } = await openLobby();
+  ] as const)("%s targets Classic from a Streamed lobby with Audio", async (type, phase) => {
+    const { ref: audio } = store.saveAudio(silentMp3());
+    const { host, phone } = await openLobby({
+      ...QUIZ,
+      questions: [{ type: "audio", text: "Listen", audio, options: ["A", "B"], correct: [0] }, ...QUIZ.questions],
+    });
+    if (type === "host.end") await Bun.file(store.mediaFile(audio)!).delete();
     host.sendMsg({ type: "host.setMode", mode: "tower" });
     await host.hostState((v) => v.kind === "lobby" && v.mode === "tower");
     host.sendMsg({ type });
-    await host.hostState((v) => v.kind === "classic" && v.phase === phase);
+    const { view } = await host.hostState((v) => v.kind === "classic" && v.phase === phase);
+    expect(view).toMatchObject({ quiz: { questionCount: 3 } });
     await phone.playerState((v) => v.kind === "classic" && v.phase === phase);
+    if (type === "host.next") {
+      clock.advance(INTRO_MS);
+      hub.broadcast();
+      const open = await host.hostState((v) => v.kind === "classic" && v.phase === "open");
+      expect(open.view).toMatchObject({ question: { audio } });
+    }
   });
 
   test("legacy Next refuses an empty lobby", async () => {
@@ -140,6 +154,74 @@ describe("Host command through the hub", () => {
     host.sendMsg({ type: "host.end" });
     const { view } = await host.hostState((v) => v.kind === "classic" && v.phase === "podium");
     expect(view).toMatchObject({ players: [] });
+  });
+
+  test.each(["available", "missing"])("one player can start a Streamed game from a mixed quiz with the Audio clip %s", async (clip) => {
+    const { ref: audio } = store.saveAudio(silentMp3());
+    const quiz = await store.create({
+      title: "Mixed quiz",
+      questions: [{ type: "audio", text: "What do you hear?", audio, options: ["A", "B"], correct: [0] }, QUIZ.questions[0]],
+    });
+    if (clip === "missing") await Bun.file(store.mediaFile(audio)!).delete();
+    const host = new HubSocket(hub, { admin: true });
+    host.sendMsg({ type: "host.hello" });
+    host.sendMsg({ type: "host.open", quizId: quiz.id });
+    host.sendMsg({ type: "host.setMode", mode: "tower" });
+    const phone = new HubSocket(hub);
+    phone.sendMsg({ type: "join", nickname: "Ann" });
+    const joined = await phone.waitFor((m) => m.type === "joined");
+    await host.hostState((v) => v.kind === "lobby" && v.mode === "tower" && v.players.length === 1);
+
+    host.sendMsg({ type: "host.start", pacing: "manual" });
+    const started = await host.waitFor((m) => m.type === "error" || (m.type === "host.state" && m.view.kind === "tower"));
+    expect(started).toMatchObject({ type: "host.state", view: { kind: "tower", phase: "countdown", quiz: { questionCount: 1 } } });
+    clock.advance(STREAMED_COUNTDOWN_MS);
+    hub.broadcast();
+    const first = await phone.playerState((v) => v.kind === "tower" && v.phase === "playing");
+    expect(first.view).toMatchObject({
+      me: { id: joined.playerId },
+      question: { type: "multiple_choice", seq: 1, text: "2+2", options: ["3", "4"] },
+    });
+    phone.sendMsg({ type: "streamed.answer", seq: 1, option: 1 });
+    const next = await phone.playerState((v) => v.kind === "tower" && v.question?.seq === 2);
+    expect(next.view).toMatchObject({ feedback: { correct: true }, question: { type: "multiple_choice", text: "2+2" } });
+    expect(store.get(quiz.id)).toEqual(quiz);
+  });
+
+  test("Start keeps an Audio-only quiz in the lobby until the host selects a Paced game mode", async () => {
+    const { ref: audio } = store.saveAudio(silentMp3());
+    const quiz = await store.create({
+      title: "Audio quiz",
+      questions: [{ type: "audio", text: "What do you hear?", audio, options: ["A", "B"], correct: [0] }],
+    });
+    const host = new HubSocket(hub, { admin: true });
+    host.sendMsg({ type: "host.hello" });
+    host.sendMsg({ type: "host.open", quizId: quiz.id });
+    const phone = new HubSocket(hub);
+    phone.sendMsg({ type: "join", nickname: "Ann" });
+    await phone.waitFor((m) => m.type === "joined");
+
+    host.sendMsg({ type: "host.setMode", mode: "tower" });
+    const blocked = await host.hostState((v) => v.kind === "lobby" && v.mode === "tower");
+    const reason = "This quiz has only Audio questions. Choose a Paced game mode to start.";
+    expect(blocked.view).toMatchObject({
+      quiz: { kind: "blocked", questionCount: 0, reason },
+      players: [expect.objectContaining({ nickname: "Ann" })],
+    });
+    const lobby = hub.game;
+    host.sendMsg({ type: "host.start", pacing: "manual" });
+    expect(await host.waitFor((m) => m.type === "error")).toMatchObject({ message: reason });
+    expect(hub.game).toBe(lobby);
+
+    host.sendMsg({ type: "host.setMode", mode: "racer" });
+    const ready = await host.hostState((v) => v.kind === "lobby" && v.mode === "racer");
+    expect(ready.view).toMatchObject({ quiz: { kind: "playable", questionCount: 1, skippedAudioCount: 0 } });
+    host.sendMsg({ type: "host.start", pacing: "manual" });
+    await host.hostState((v) => v.kind === "racer" && v.phase === "confidence");
+    await phone.playerState((v) => v.kind === "racer" && v.phase === "confidence");
+    host.sendMsg({ type: "host.next" });
+    const open = await host.hostState((v) => v.kind === "racer" && v.phase === "open");
+    expect(open.view).toMatchObject({ question: { audio } });
   });
 
   test("pacing changed during the game carries over to the next lobby (Play again)", async () => {

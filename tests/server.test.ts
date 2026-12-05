@@ -5,6 +5,7 @@ import { startServer } from "../src/server/http.ts";
 import { isAdminRequest } from "../src/server/network.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { ClientMsg } from "../src/shared/protocol.ts";
+import { audioRef, silentMp3 } from "./audio-fixture.ts";
 import { FakeClock, tempDir } from "./helpers.ts";
 import { MessageLog, pastThrottle, withoutTimers } from "./hub-harness.ts";
 
@@ -70,6 +71,55 @@ afterAll(async () => {
 });
 
 describe("REST API", () => {
+  test("uploads Audio for use in a quiz and serves it to players with byte ranges", async () => {
+    const bytes = silentMp3();
+    const upload = (body: BodyInit, headers?: HeadersInit, path = "/api/media/audio") => fetch(base + path, { method: "POST", body, headers });
+    expect((await upload(bytes, { origin: "https://foreign.example" })).status).toBe(403);
+    expect((await upload(bytes, undefined, "/api/media")).status).toBe(400);
+    expect((await upload(new Uint8Array(5 * 1024 * 1024 + 1))).status).toBe(400);
+    expect((await upload("fake MP3")).status).toBe(400);
+    expect((await upload(bytes.subarray(0, -1))).status).toBe(400);
+    expect((await upload(silentMp3(2200))).status).toBe(400);
+    const posted = await upload(bytes);
+    expect(posted.status).toBe(201);
+    const { ref, durationMs, minTimeLimitSec } = await posted.json();
+    expect(ref).toMatch(/^media\/[a-f0-9]{64}\.mp3$/);
+    expect(durationMs).toBeCloseTo(2612.245, 2);
+    expect(minTimeLimitSec).toBe(14);
+    expect(await (await upload(bytes)).json()).toEqual({ ref, durationMs, minTimeLimitSec });
+
+    const url = `http://127.0.0.1:${srv.port}/${ref}`;
+    const full = await fetch(url);
+    expect(full.status).toBe(200);
+    expect(full.headers.get("content-type")).toBe("audio/mpeg");
+    expect(full.headers.get("cache-control")).toContain("immutable");
+    expect(new Uint8Array(await full.arrayBuffer())).toEqual(bytes);
+    const head = await fetch(url, { method: "HEAD" });
+    expect(head.headers.get("content-length")).toBe("41700");
+    expect(head.headers.get("accept-ranges")).toBe("bytes");
+    const range = await fetch(url, { headers: { range: "bytes=1-3" } });
+    expect(range.status).toBe(206);
+    expect(range.headers.get("content-range")).toBe("bytes 1-3/41700");
+    expect([...new Uint8Array(await range.arrayBuffer())]).toEqual([0xfb, 0x90, 0xc4]);
+    expect((await fetch(url, { headers: { range: "bytes=41700-" } })).status).toBe(416);
+
+    const question = { type: "audio", text: "What do you hear?", options: ["Flute", "Piano"], correct: [0], audio: ref, timeLimitSec: 14 };
+    const create = (patch: Record<string, unknown>) =>
+      fetch(`${base}/api/quizzes`, {
+        method: "POST",
+        body: JSON.stringify({ title: "Audio quiz", questions: [{ ...question, ...patch }] }),
+      });
+    expect((await create({ timeLimitSec: 13 })).status).toBe(400);
+    expect((await create({ audio: audioRef })).status).toBe(400);
+    expect((await create({ audio: "media/not-an-mp3.png" })).status).toBe(400);
+    expect((await create({ audio: undefined })).status).toBe(400);
+    expect((await create({ options: ["Flute"] })).status).toBe(400);
+    expect((await create({ type: "multiple_choice" })).status).toBe(400);
+    const saved = await create({});
+    expect(saved.status).toBe(201);
+    expect((await saved.json()).questions[0]).toMatchObject(question);
+  });
+
   test("/api/info reports the same join URL the hub uses for the startup banner", async () => {
     const info = await (await fetch(`${base}/api/info`)).json();
     expect(info.port).toBe(srv.port);

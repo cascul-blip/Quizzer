@@ -3,9 +3,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { musicTrackForFile } from "../../shared/music-tracks.ts";
-import { MAX_IMAGE_SIDE, MAX_MEDIA_BYTES, pinLabel, SHRINK_ABOVE_BYTES } from "../../shared/quiz-constants.ts";
+import type { AudioRef } from "../../shared/quiz-constants.ts";
+import { audioTimeLimitSec, isAudioRef, MAX_IMAGE_SIDE, MAX_MEDIA_BYTES, MAX_TIME_LIMIT, pinLabel, SHRINK_ABOVE_BYTES } from "../../shared/quiz-constants.ts";
 import type { Question, QuizSettings, QuizSummary, SavedQuiz } from "../../shared/quiz-schema.ts";
 import {
+  AudioRefSchema,
   DEFAULT_SETTINGS,
   formatZodError,
   MEDIA_REF_RE,
@@ -19,6 +21,7 @@ import {
   slugify,
   ValidationError,
 } from "../../shared/quiz-schema.ts";
+import { mp3DurationMs } from "./mp3.ts";
 
 export class NotFoundError extends Error {}
 
@@ -44,7 +47,17 @@ const MEDIA_TYPES: Record<string, string> = {
   "image/gif": "gif",
   "image/webp": "webp",
 };
-export const MEDIA_MIME: Record<string, string> = Object.fromEntries(Object.entries(MEDIA_TYPES).map(([m, e]) => [e, m]));
+export const MEDIA_MIME: Record<string, string> = { ...Object.fromEntries(Object.entries(MEDIA_TYPES).map(([m, e]) => [e, m])), mp3: "audio/mpeg" };
+
+function inspectAudio(bytes: Uint8Array) {
+  if (bytes.length > MAX_MEDIA_BYTES) throw new ValidationError("Audio clip is larger than 5 MB");
+  const durationMs = mp3DurationMs(bytes);
+  if (durationMs === null) throw new ValidationError("Upload a valid MP3 audio clip");
+  const minTimeLimitSec = audioTimeLimitSec(durationMs);
+  if (minTimeLimitSec > MAX_TIME_LIMIT) throw new ValidationError(`Use a shorter MP3 so both plays and time to answer fit in ${MAX_TIME_LIMIT} seconds.`);
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  return { ref: AudioRefSchema.parse(`media/${hash}.mp3`), durationMs, minTimeLimitSec };
+}
 
 // why: WebP reduces phone downloads, and lossless encoding keeps PNG text and diagrams sharp.
 export async function shrinkImage(bytes: Uint8Array, mime: string): Promise<{ bytes: Uint8Array; mime: string }> {
@@ -330,6 +343,7 @@ export class QuizStore {
         if (patch.correct === undefined && current.correct.some((c) => c >= count)) merged.correct = [0];
       }
       if (merged.image === null) delete merged.image;
+      if (merged.type !== "audio" && patch.audio === undefined) delete merged.audio;
       const others = new Set(quiz.questions.filter((_, i) => i !== idx).map((x) => x.id));
       const q = normalizeQuestion(merged, others);
       quiz.questions[idx] = q;
@@ -367,6 +381,7 @@ export class QuizStore {
     const next = { ...quiz, updatedAt };
     const parsed = Quiz.safeParse(next);
     if (!parsed.success) throw new ValidationError(formatZodError(parsed.error));
+    this.validateQuestionAudio(parsed.data.questions);
     const contents = JSON.stringify(parsed.data, null, 2) + "\n";
     writeAtomic(this.file(quiz.id), contents);
     return { ...parsed.data, revision: revision(contents) };
@@ -388,6 +403,34 @@ export class QuizStore {
     return ref;
   }
 
+  saveAudio(bytes: Uint8Array) {
+    const info = inspectAudio(bytes);
+    writeAtomic(join(this.dataDir, info.ref), bytes);
+    return info;
+  }
+
+  validateQuestionAudio(questions: Question[]): void {
+    const minimums = new Map<AudioRef, number>();
+    questions.forEach((q, index) => {
+      if (q.type !== "audio") return;
+      const field = `Question ${index + 1}`;
+      let minTimeLimitSec = minimums.get(q.audio);
+      if (minTimeLimitSec === undefined) {
+        const path = join(this.dataDir, q.audio);
+        const stat = statSync(path, { throwIfNoEntry: false });
+        if (!stat?.isFile()) throw new ValidationError(`${field}: audio clip is missing. Upload the MP3 again.`);
+        if (stat.size > MAX_MEDIA_BYTES) throw new ValidationError(`${field}: audio clip is larger than 5 MB`);
+        const info = inspectAudio(readFileSync(path));
+        if (info.ref !== q.audio) throw new ValidationError(`${field}: audio clip has changed. Upload the MP3 again.`);
+        minTimeLimitSec = info.minTimeLimitSec;
+        minimums.set(q.audio, minTimeLimitSec);
+      }
+      if (q.timeLimitSec < minTimeLimitSec) {
+        throw new ValidationError(`${field}: set the time limit to at least ${minTimeLimitSec} seconds for both plays and time to answer`);
+      }
+    });
+  }
+
   musicFiles(): Record<string, string> {
     const filenamesByTrackId: Record<string, string> = {};
     for (const name of readdirSync(this.musicDir).sort()) {
@@ -404,7 +447,7 @@ export class QuizStore {
   }
 
   mediaFile(ref: string): string | null {
-    if (!MEDIA_REF_RE.test(ref)) return null;
+    if (!MEDIA_REF_RE.test(ref) && !isAudioRef(ref)) return null;
     return join(this.dataDir, ref);
   }
 }

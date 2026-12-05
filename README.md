@@ -5,7 +5,7 @@ A self-hosted, Kahoot-style quiz game for classrooms and events on a local netwo
 - **One program** runs on the host computer (Linux or Windows) and serves everything.
 - The **projector screen** shows the join QR code and URL, the questions and answer tiles, the answer reveal, a leaderboard, and a podium.
 - **Players join from their phone's browser** by scanning the QR code or typing the URL. They don't install anything, and no domain name or internet connection is needed.
-- Quizzes support **multiple choice (2–4 options)**, **true/false** and **pin on picture** questions. You can add images and LaTeX maths, allow several correct answers, shuffle questions and answers, and export results to CSV.
+- Quizzes support **multiple choice**, **true/false**, **typed answers**, **pin on picture**, and **Audio** questions. You can add images and LaTeX maths, allow several correct answers, shuffle questions and answers, and export results to CSV.
 - **AI agents** can create and edit quizzes through the built-in **MCP server**.
 
 ## Quick start
@@ -16,13 +16,23 @@ A self-hosted, Kahoot-style quiz game for classrooms and events on a local netwo
 4. Players connect to **the same Wi-Fi** as the host computer and scan the QR code.
 5. Click **Start** when everyone is in.
 
-Quizzes, images and results are stored in a `data` folder next to the program:
+Quizzes, question media, and results are stored in a `data` folder next to the program.
 
 ```
 data/quizzes/<id>.json    one file per quiz; safe to back up, copy or hand-edit
-data/media/               question images
+data/media/               question images and MP3 clips
 data/results/             CSV of every finished game (rank, score, each answer and time)
 ```
+
+### Audio questions
+
+In the quiz editor, choose **+ Audio** and add an MP3 up to 5 MB. Enter a prompt and two to four answer choices. The editor lets you preview or replace the clip.
+
+Choose a Paced game mode to play every question in the quiz. Streamed game modes skip Audio questions, and the lobby shows how many it will skip. Quizzes with only Audio questions require a Paced game mode.
+
+The projector plays the clip when the question opens. If the browser blocks autoplay, select **Play audio** on the projector. The clip repeats after a three-second pause if the question is still open. Background music drops to 20% of your chosen volume during playback and returns to your chosen volume during the pause. The time limit must fit both plays, the pause, and at least five seconds to answer.
+
+To move an Audio quiz to another installation, copy the MP3 referenced by the quiz JSON into that installation's `data/media/` directory before importing the JSON.
 
 ### Firewall
 
@@ -392,6 +402,7 @@ If the program isn't next to its `data` folder, add `"--data-dir", "<path to dat
 | `update_quiz`, `delete_quiz` | Title, description, default shuffle settings; delete |
 | `add_question`, `update_question`, `delete_question`, `reorder_questions` | Per-question edits |
 | `set_question_image`, `remove_question_image` | Image from a local path, base64 data or an http(s) URL (PNG/JPEG/GIF/WebP, ≤ 5 MB). Large images are stored scaled to 1280 px as WebP (lossless for PNG) so phones load them quickly |
+| `upload_question_audio` | Upload an MP3 up to 5 MB as base64. Use the returned `ref` in the question's `audio` field and set `timeLimitSec` to at least `minTimeLimitSec`. |
 
 Edits made over MCP appear in the admin page right away. A game that is already running keeps the version it started with.
 

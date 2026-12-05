@@ -8,6 +8,7 @@ import { PinBoard, ProjectorPinNote } from "../shared/pin.tsx";
 import { play } from "../shared/sounds.ts";
 import { Tex, visibleLength } from "../shared/tex.tsx";
 import { optionColor, Shape, useCountdown } from "../shared/ui.tsx";
+import { AudioClip } from "./audio-clip.tsx";
 import type { Send } from "./common.tsx";
 
 // why: dropped phones don't count, because the server closes the question once every connected player has answered.
@@ -26,6 +27,7 @@ export function PacedQuestionIntro({ question: q, send }: { question: QuestionVi
       <h1 class="intro-text">
         <Tex text={q.text} />
       </h1>
+      {q.audio && <audio hidden src={`/${q.audio}`} preload="auto" />}
       <div class="intro-bar">
         <div class="intro-fill" style={{ animationDuration: `${q.remainingMs}ms` }} key={q.index} />
       </div>
@@ -77,6 +79,7 @@ export function PacedQuestionScreen({
 
   const { correct, counts, pin } = revealData(q, view.correct, view.answerCounts);
   const maxCount = Math.max(1, ...counts);
+  const audio = open ? q.audio : undefined;
 
   return (
     <main class={`question ${open ? "is-open" : "is-reveal"} ${pin ? "is-pin" : ""}`}>
@@ -93,7 +96,7 @@ export function PacedQuestionScreen({
             <div class="side-label">{everyoneAnswered(view.answeredCount, view.players) ? "Everyone answered!" : "Time's up"}</div>
           )}
         </div>
-        <div class="center-media">
+        <div class={audio ? "center-media has-audio" : "center-media"}>
           {pin ? (
             <PinBoard
               image={pin.image}
@@ -124,8 +127,9 @@ export function PacedQuestionScreen({
           ) : q.image ? (
             <img class="q-image" src={`/${q.image}`} alt="" />
           ) : (
-            <div class="no-image" />
+            !audio && <div class="no-image" />
           )}
+          {audio && <AudioClip key={`${q.index}:${audio}`} audio={audio} />}
         </div>
         <div class="side">
           <div class="answered">
@@ -275,6 +279,12 @@ export function PacedQuestionBody({
           q.image && <img src={`/${q.image}`} alt="" />
         )}
       </div>
+      {q.audio &&
+        (open ? (
+          <AudioClip key={`${q.index}:${q.audio}`} audio={q.audio} />
+        ) : phase === "intro" || phase === "confidence" ? (
+          <audio hidden src={`/${q.audio}`} preload="auto" />
+        ) : null)}
       {afterQuestion}
       {open && q.type === "text" && <TypingNote />}
       {(open || reveal) && pin && <ProjectorPinNote open={open} labels={[...correct].map((i) => q.options[i]!)} />}

@@ -4,11 +4,13 @@ import { PacedRound } from "../src/server/game/paced-round.ts";
 import { MAX_TYPED_ANSWER } from "../src/shared/answer-match.ts";
 import type { Pacing } from "../src/shared/mode-views.ts";
 import type { Question } from "../src/shared/quiz-schema.ts";
+import { audioRef } from "./audio-fixture.ts";
 import { FakeClock } from "./helpers.ts";
 
 const questions: Question[] = [
   { id: "a", type: "multiple_choice", text: "A?", timeLimitSec: 10, options: ["x", "y"], correct: [0], spots: undefined },
   { id: "b", type: "text", text: "B?", timeLimitSec: 5, options: ["answer"], correct: [0] },
+  { id: "c", type: "audio", text: "Which instrument?", audio: audioRef, timeLimitSec: 14, options: ["Piano", "Flute"], correct: [1] },
 ];
 
 function answerer(connected = true): PacedAnswerer<PacedAnswer> {
@@ -169,6 +171,21 @@ describe("Paced question round", () => {
     expect(paced.view()?.options).toEqual([]);
     paced.skip();
     expect(paced.view()?.options).toEqual(["answer"]);
+  });
+
+  test("an Audio question shows its clip and grades choices at the normal deadline", () => {
+    const player = answerer();
+    const { clock, paced } = round({ asked: [player] });
+    paced.intro(2);
+    expect(paced.view()).toMatchObject({ audio: audioRef, options: [] });
+    clock.advance(3000);
+    expect(paced.view()).toMatchObject({ type: "audio", audio: audioRef, options: ["Piano", "Flute"], remainingMs: 14_000 });
+    expect(paced.view()).not.toHaveProperty("correct");
+    clock.advance(14_499);
+    expect(paced.take(player, 2, 1, (answer) => answer)).toEqual({ option: 1, correct: true, msSinceOpen: 14_499 });
+    clock.advance(1);
+    expect(paced.phase).toBe("reveal");
+    expect(paced.take(answerer(), 2, 1, (answer) => answer)).toBeNull();
   });
 
   test("closing a question that is not open does nothing", () => {

@@ -15,7 +15,7 @@ test("confirmed overwrite uses the latest draft and keeps edits made during the 
       }
       expect(draft.title).toBe("Second edit");
       current = { ...current, title: "Third edit" };
-      return { ...sampleQuiz(), ...draft, revision: "new" };
+      return { ...sampleQuiz(), title: draft.title, revision: "new" };
     },
     () => true,
   );

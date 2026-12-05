@@ -75,4 +75,22 @@ describe("music level and ducking", () => {
     music.setLevel(0.5);
     expect(ctx.combinedMusicGainAt(10)).toBeCloseTo(0.5 * 0.55);
   });
+
+  test("an Audio clip reduces music to 20% of the user's volume until it stops", () => {
+    const { ctx, music } = player();
+    const full = ctx.combinedMusicGainAt(0);
+    music.setClipPlaying(true);
+    expect(ctx.combinedMusicGainAt(1)).toBeCloseTo(0.2 * full);
+    ctx.currentTime = 2;
+    music.setLevel(0.5);
+    expect(ctx.combinedMusicGainAt(3)).toBeCloseTo(0.1 * full);
+    ctx.currentTime = 4;
+    music.setClipPlaying(false);
+    expect(ctx.combinedMusicGainAt(5)).toBeCloseTo(0.5 * full);
+    ctx.currentTime = 6;
+    music.setClipPlaying(true);
+    music.setLevel(0);
+    music.setClipPlaying(false);
+    expect(ctx.combinedMusicGainAt(7)).toBe(0);
+  });
 });

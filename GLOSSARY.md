@@ -160,6 +160,10 @@ _Avoid_: reveal opportunity
 
 **Pin question** is a question answered by selecting a spot on a picture. The quiz saves each spot's coordinates as fractions of the picture so spots keep their positions across screen sizes.
 
+**Audio question** uses an Audio clip as part of the prompt and has two to four answer choices. Paced game modes play Audio questions on the projector. Streamed game modes skip them.
+
+**Audio clip** is the stored MP3 for an Audio question. The projector plays the clip when the question opens. It repeats once after a three-second pause if the question is still open.
+
 **Confidence lever** is Racer's three-stop control for the driver's confidence in the team's next answer. The handle follows a drag continuously and selects the nearest stop as it moves.
 
 **Arena ladder** is the order Showdown uses to pair players. Arenas are numbered from High Noon down. An odd player count makes the bottom arena a three-way duel. A win earns one point in the bottom arena and one more for each arena above it. At each boundary, the upper arena’s loser swaps with the lower arena’s winner when both exist. Exact ties leave the tied players in place. An arena draws if nobody answers correctly or if nobody wins or loses.

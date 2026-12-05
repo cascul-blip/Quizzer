@@ -229,8 +229,10 @@ describe("Lobby handoff to each Streamed mode", () => {
 
   for (const mode of STREAMED) {
     test(`${mode} shuffles answers only when the lobby says so`, () => {
-      expect(question(begin(mode, { shuffle: false, protect: false })).options).toEqual(OPTIONS);
-      expect(question(begin(mode, { shuffle: true, protect: false })).options).not.toEqual(OPTIONS);
+      const inOrder = question(begin(mode, { shuffle: false, protect: false }));
+      expect(inOrder.options).toEqual(OPTIONS);
+      const shuffled = question(begin(mode, { shuffle: true, protect: false }));
+      expect(shuffled.options).not.toEqual(OPTIONS);
     });
 
     test(`${mode} ${PROTECTED[mode] ? "follows" : "ignores"} the lobby's Protect`, () => {
