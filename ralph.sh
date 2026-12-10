@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Loop Claude over open GitHub issues until none remain.
 set -euo pipefail
 
 MAX_ITERATIONS="${MAX_ITERATIONS:-50}"
