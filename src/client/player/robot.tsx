@@ -5,7 +5,7 @@ import type { ClientMsg } from "../../shared/protocol.ts";
 import { MiniBoard } from "../shared/robot-art.tsx";
 import { SKIN_TEXT } from "../shared/robot-skin.ts";
 import { ordinal, useCountdown } from "../shared/ui.tsx";
-import { Feedback, StreamQuestion } from "./stream-question.tsx";
+import { StreamedPhoneStage } from "./streamed-phone-stage.tsx";
 
 type Send = (m: ClientMsg) => void;
 
@@ -14,53 +14,45 @@ const STEP: Record<RobotDir, [number, number]> = { up: [0, -1], down: [0, 1], le
 
 export function RobotPlayer({ view, send }: { view: PlayerRobotView; send: Send }) {
   const secs = useCountdown(view.phaseRemainingMs, `${view.phase}-${view.round}`);
-
-  let body;
-  if (view.phase === "countdown") {
-    body = (
-      <main class="center">
-        <div class="robot-emoji">{SKIN_TEXT.emoji}</div>
-        <p class="muted">
-          Answer questions to earn moves. When it's time to move, get off the red Xs before {SKIN_TEXT.attacker} {SKIN_TEXT.attack}!
-        </p>
-        <div class="tower-count">{Math.max(1, secs)}</div>
-      </main>
-    );
-  } else if (view.phase === "podium") {
-    body = <RobotResult view={view} />;
-  } else if (view.phase === "quiz") {
-    body = view.question ? (
-      <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />
-    ) : (
-      <main class="center">
-        <div class="spinner" />
-      </main>
-    );
-  } else if (view.phase === "move") {
-    body = <MoveScreen view={view} secs={secs} send={send} />;
-  } else {
-    body = <AttackScreen view={view} />;
-  }
+  const activity =
+    view.phase === "move" ? <MoveScreen view={view} secs={secs} send={send} /> : view.phase === "attack" ? <AttackScreen view={view} /> : undefined;
 
   return (
-    <div class={`game robot-game ${view.phase === "move" || view.phase === "attack" ? "fit-screen" : ""}`}>
-      <header class="bar">
-        <span class="name">{view.me.nickname}</span>
-        {view.me.out ? (
-          <span class="robot-out-tag">💀 Out</span>
-        ) : (
-          <span class="robot-stats">
-            <Hearts lives={view.me.lives} />
-            <span class="robot-points" aria-label={`${view.me.points} moves`}>
-              ⚡{view.me.points}
+    <StreamedPhoneStage
+      view={view}
+      send={send}
+      gameClass={`robot-game ${view.phase === "move" || view.phase === "attack" ? "fit-screen" : ""}`}
+      header={
+        <>
+          <span class="name">{view.me.nickname}</span>
+          {view.me.out ? (
+            <span class="robot-out-tag">💀 Out</span>
+          ) : (
+            <span class="robot-stats">
+              <Hearts lives={view.me.lives} />
+              <span class="robot-points" aria-label={`${view.me.points} moves`}>
+                ⚡{view.me.points}
+              </span>
             </span>
-          </span>
-        )}
-      </header>
-      {body}
-      {/* Unmounted outside the quiz so a lingering ✗ (and its wait) never blocks moving. */}
-      {view.phase === "quiz" && <Feedback feedback={view.feedback} rightText={view.me.out ? "Correct!" : "+1 move ⚡"} />}
-    </div>
+          )}
+        </>
+      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="robot-emoji">{SKIN_TEXT.emoji}</div>
+            <p class="muted">
+              Answer questions to earn moves. When it's time to move, get off the red Xs before {SKIN_TEXT.attacker} {SKIN_TEXT.attack}!
+            </p>
+          </>
+        ),
+      }}
+      podium={<RobotResult view={view} />}
+      activity={activity}
+      feedbackText={view.phase === "quiz" ? (view.me.out ? "Correct!" : "+1 move ⚡") : null}
+    />
   );
 }
 

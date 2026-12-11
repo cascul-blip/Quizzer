@@ -20,7 +20,7 @@ import {
 import { ChristmasBackdrop, TowerThemeProvider, useChristmasTower, useTowerTheme } from "../shared/tower-skin.tsx";
 import { formatClock, ordinal, teamInk, teamVars, useCountdown } from "../shared/ui.tsx";
 import { useAfterAnswerWait } from "./after-answer-wait.ts";
-import { Feedback, StreamQuestion } from "./stream-question.tsx";
+import { StreamedPhoneStage } from "./streamed-phone-stage.tsx";
 
 type Send = (m: ClientMsg) => void;
 type Build = NonNullable<PlayerTowerView["build"]>;
@@ -55,68 +55,63 @@ function TowerPlayerContent({ view, send }: { view: PlayerTowerView; send: Send 
 
   const build = view.phase === "playing" ? (view.build ?? hold) : null;
 
-  let body;
-  if (view.phase === "countdown") {
-    body = (
-      <main class="center">
-        <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
-          Team {view.team.name}
-        </div>
-        <p class="muted">Answer questions to earn blocks. Every {BLOCKS_PER_BUILD} correct answers, you get to build!</p>
-        <div class="tower-count">{Math.max(1, secs)}</div>
-      </main>
-    );
-  } else if (view.phase === "podium") {
-    body = <TowerResult view={view} />;
-  } else if (build) {
-    body = (
-      <BuildMode
-        build={build}
-        waitView={view.build?.wait ?? null}
-        blocksHeld={view.blocksHeld}
-        color={view.team.color}
-        team={view.team.index}
-        egg={view.egg}
-        send={send}
-        onLastDrop={onLastDrop}
-      />
-    );
-  } else if (view.question) {
-    body = (
-      <>
-        {view.egg && (
+  return (
+    <StreamedPhoneStage
+      view={view}
+      send={send}
+      gameClass={`tower-game ${christmas ? "tower-christmas" : ""}`}
+      gameStyle={teamVars(view.team.color)}
+      headerClass="team-bar"
+      header={
+        <>
+          <span class="name">{view.me.nickname}</span>
+          {view.phase === "playing" && (
+            <span class="blocks-meter" aria-label={`${view.blocksHeld} of ${BLOCKS_PER_BUILD} blocks`}>
+              {Array.from({ length: BLOCKS_PER_BUILD }, (_, i) => (
+                <i key={i} class={i < view.blocksHeld ? "full" : ""} />
+              ))}
+            </span>
+          )}
+          <span class="score">{view.phase === "playing" ? formatClock(secs) : `Team ${view.team.name}`}</span>
+        </>
+      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
+              Team {view.team.name}
+            </div>
+            <p class="muted">Answer questions to earn blocks. Every {BLOCKS_PER_BUILD} correct answers, you get to build!</p>
+          </>
+        ),
+      }}
+      podium={<TowerResult view={view} />}
+      activity={
+        build ? (
+          <BuildMode
+            build={build}
+            waitView={view.build?.wait ?? null}
+            blocksHeld={view.blocksHeld}
+            color={view.team.color}
+            team={view.team.index}
+            egg={view.egg}
+            send={send}
+            onLastDrop={onLastDrop}
+          />
+        ) : undefined
+      }
+      beforeQuestion={
+        view.egg && (
           <div class="egg-chip">
             {words.itemIcon} {christmas ? "Yeti bell" : "Monster egg"} at level {view.egg.row + 1} ({COLUMN_NAMES[view.egg.col]}): build to it first!
           </div>
-        )}
-        <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />
-      </>
-    );
-  } else {
-    body = (
-      <main class="center">
-        <div class="spinner" />
-      </main>
-    );
-  }
-
-  return (
-    <div class={`game tower-game ${christmas ? "tower-christmas" : ""}`} style={teamVars(view.team.color)}>
-      <header class="bar team-bar">
-        <span class="name">{view.me.nickname}</span>
-        {view.phase === "playing" && (
-          <span class="blocks-meter" aria-label={`${view.blocksHeld} of ${BLOCKS_PER_BUILD} blocks`}>
-            {Array.from({ length: BLOCKS_PER_BUILD }, (_, i) => (
-              <i key={i} class={i < view.blocksHeld ? "full" : ""} />
-            ))}
-          </span>
-        )}
-        <span class="score">{view.phase === "playing" ? formatClock(secs) : `Team ${view.team.name}`}</span>
-      </header>
-      {body}
-      <Feedback feedback={view.feedback} rightText={view.state === "build" ? "+1 block. Build time!" : "+1 block"} />
-      <MonsterNotice event={view.monsterEvent} egg={view.egg} />
-    </div>
+        )
+      }
+      feedbackText={view.state === "build" ? "+1 block. Build time!" : "+1 block"}
+      overlays={<MonsterNotice event={view.monsterEvent} egg={view.egg} />}
+    />
   );
 }
 

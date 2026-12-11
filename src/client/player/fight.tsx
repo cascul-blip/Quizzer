@@ -6,7 +6,7 @@ import type { ClientMsg } from "../../shared/protocol.ts";
 import { AvatarSprite, Battlefield, FIGHT_PHONE_UI, HealthBar, ShotLayer, sy } from "../shared/fight-art.tsx";
 import { FightThemeProvider, fightChristmasArt, useGingerbread } from "../shared/fight-skin.tsx";
 import { teamInk, teamVars, useCountdown } from "../shared/ui.tsx";
-import { Feedback, StreamQuestion } from "./stream-question.tsx";
+import { StreamedPhoneStage } from "./streamed-phone-stage.tsx";
 
 type Send = (m: ClientMsg) => void;
 
@@ -55,20 +55,10 @@ function FightPlayerContent({ view, send }: { view: PlayerFightView; send: Send 
     return () => clearTimeout(t);
   }, [view.state]);
 
-  let body;
-  if (view.phase === "countdown") {
-    body = (
-      <main class="center">
-        <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
-          Team {view.team.name}
-        </div>
-        <p class="muted">Answer questions to earn moves. Every {CORRECT_PER_DECISION} correct answers, attack the other tower or repair yours!</p>
-        <div class="tower-count">{Math.max(1, secs)}</div>
-      </main>
-    );
-  } else if (view.phase === "collapse") {
+  let activity;
+  if (view.phase === "collapse") {
     const fallen = view.damage.findIndex((d) => d >= FIGHT_MAX_DAMAGE);
-    body = (
+    activity = (
       <main class="fight-screen" style={BACKDROP}>
         <Battlefield
           hill={view.hill}
@@ -82,59 +72,69 @@ function FightPlayerContent({ view, send }: { view: PlayerFightView; send: Send 
         <h1 class="fight-msg">{fallen === view.team.index ? "😱 Your tower is falling!" : `🎉 Team ${view.teams[fallen]?.name}'s tower is falling!`}</h1>
       </main>
     );
-  } else if (view.phase === "podium") {
-    body = <FightResult view={view} />;
   } else if (view.state === "repair") {
-    body = <RepairWall color={view.team.color} repairRemainingMs={view.repairRemainingMs} />;
+    activity = <RepairWall color={view.team.color} repairRemainingMs={view.repairRemainingMs} />;
   } else if (cleared) {
-    body = <RepairWall color={view.team.color} repairRemainingMs={0} done={cleared} />;
+    activity = <RepairWall color={view.team.color} repairRemainingMs={0} done={cleared} />;
   } else if (view.state === "decide") {
-    body = <DecideScreen view={view} send={send} />;
+    activity = <DecideScreen view={view} send={send} />;
   } else if (view.state === "aim") {
-    body = <AimScreen view={view} send={send} />;
+    activity = <AimScreen view={view} send={send} />;
   } else if (view.state === "watch" && view.shot) {
-    body = <WatchScreen view={view} shot={view.shot} />;
-  } else if (view.question) {
-    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />;
-  } else {
-    body = (
-      <main class="center">
-        <div class="spinner" />
-      </main>
-    );
+    activity = <WatchScreen view={view} shot={view.shot} />;
   }
 
   const [me, them] = [view.team.index, 1 - view.team.index];
   return (
-    <div
-      class="game fight-game"
-      data-theme={view.theme ?? "classic"}
-      style={{ ...teamVars(view.team.color), ...(view.theme === "christmas" ? { "--fight-backdrop": `url(${fightChristmasArt().sky})` } : {}) }}
-    >
-      <header class="bar team-bar">
-        <span class="name">{view.me.nickname}</span>
-        {view.phase === "playing" && (
-          <span class="blocks-meter" aria-label={`${view.towardDecision} of ${CORRECT_PER_DECISION} toward your next move`}>
-            {Array.from({ length: CORRECT_PER_DECISION }, (_, i) => (
-              <i key={i} class={i < view.towardDecision ? "full" : ""} />
-            ))}
-          </span>
-        )}
-        <span class="score">Team {view.team.name}</span>
-      </header>
-      {view.phase === "playing" && (
-        <div class="fight-strip">
-          <span>
-            You <HealthBar damage={view.damage[me]!} color={view.teams[me]!.color} label="Your tower" />
-          </span>
-          <span>
-            <HealthBar damage={view.damage[them]!} color={view.teams[them]!.color} label={`Team ${view.teams[them]!.name}'s tower`} /> {view.teams[them]!.name}
-          </span>
-        </div>
-      )}
-      {body}
-      <Feedback feedback={view.feedback} rightText={view.state === "decide" || view.state === "aim" ? "⚔️ Your move!" : "Correct!"} />
-    </div>
+    <StreamedPhoneStage
+      view={view}
+      send={send}
+      gameClass="fight-game"
+      dataTheme={view.theme ?? "classic"}
+      gameStyle={{ ...teamVars(view.team.color), ...(view.theme === "christmas" ? { "--fight-backdrop": `url(${fightChristmasArt().sky})` } : {}) }}
+      headerClass="team-bar"
+      header={
+        <>
+          <span class="name">{view.me.nickname}</span>
+          {view.phase === "playing" && (
+            <span class="blocks-meter" aria-label={`${view.towardDecision} of ${CORRECT_PER_DECISION} toward your next move`}>
+              {Array.from({ length: CORRECT_PER_DECISION }, (_, i) => (
+                <i key={i} class={i < view.towardDecision ? "full" : ""} />
+              ))}
+            </span>
+          )}
+          <span class="score">Team {view.team.name}</span>
+        </>
+      }
+      afterHeader={
+        view.phase === "playing" && (
+          <div class="fight-strip">
+            <span>
+              You <HealthBar damage={view.damage[me]!} color={view.teams[me]!.color} label="Your tower" />
+            </span>
+            <span>
+              <HealthBar damage={view.damage[them]!} color={view.teams[them]!.color} label={`Team ${view.teams[them]!.name}'s tower`} />{" "}
+              {view.teams[them]!.name}
+            </span>
+          </div>
+        )
+      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
+              Team {view.team.name}
+            </div>
+            <p class="muted">Answer questions to earn moves. Every {CORRECT_PER_DECISION} correct answers, attack the other tower or repair yours!</p>
+          </>
+        ),
+      }}
+      podium={<FightResult view={view} />}
+      activity={activity}
+      feedbackText={view.state === "decide" || view.state === "aim" ? "⚔️ Your move!" : "Correct!"}
+    />
   );
 }
 

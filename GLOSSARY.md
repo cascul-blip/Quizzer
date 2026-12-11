@@ -75,6 +75,10 @@ _Avoid_: base game, mode lifecycle
 The projector frame every Streamed session mode shares: topbar, End game, fullscreen key, countdown overlay, podium switch and stage sounds. The mode supplies its board and podium.
 _Avoid_: stage frame, host shell
 
+**Streamed phone stage**:
+The phone frame every Streamed session mode shares: outer game frame, header bar, countdown screen, Streamed question with Streamed answer dispatch, spinner fallback, answer feedback and podium switch. The mode supplies its header, countdown copy, optional activity screen, feedback text and podium result.
+_Avoid_: phone shell, player frame
+
 **Paced stage**:
 The projector frame the paced modes share: topbar, pacing controls, End game with its confirm, next and skip shortcuts, fullscreen key, start and fanfare sounds on phase change, and the swap to the Podium screen. The mode supplies its phase screens and podium, and can set its own start phases. The paced counterpart of the Streamed stage.
 _Avoid_: paced header, paced shell

@@ -7,7 +7,7 @@ import type { Rev } from "../shared/sounds.ts";
 import { play, startRev } from "../shared/sounds.ts";
 import { useCountdown } from "../shared/ui.tsx";
 import { winterGradient } from "../shared/winter-gradient.ts";
-import { Feedback, StreamQuestion } from "./stream-question.tsx";
+import { StreamedPhoneStage } from "./streamed-phone-stage.tsx";
 
 type Send = (m: ClientMsg) => void;
 
@@ -29,21 +29,9 @@ export function SledPlayer({ view, send }: { view: PlayerSledView; send: Send })
     clearTimeout(afterTimer.current);
     afterTimer.current = setTimeout(() => setAfterBoost(false), NEXT_ANSWER_TAP_GUARD_MS);
   };
-  let body;
-  if (view.phase === "countdown") {
-    body = (
-      <main class="center">
-        <div class="sled-emoji">🐕🛷🎄</div>
-        <h1>Get ready!</h1>
-        <p class="muted">
-          Answer questions to earn boosts. Every {CORRECT_PER_BOOST} correct answers, hold the boost button to send the sled racing away from the Christmas
-          goblin!
-        </p>
-        <div class="tower-count">{Math.max(1, secs)}</div>
-      </main>
-    );
-  } else if (view.phase === "escaped") {
-    body = (
+  let activity;
+  if (view.phase === "escaped") {
+    activity = (
       <main class="center">
         <div class="sled-emoji">🎉</div>
         <h1>Level {view.level} cleared!</h1>
@@ -51,45 +39,57 @@ export function SledPlayer({ view, send }: { view: PlayerSledView; send: Send })
       </main>
     );
   } else if (view.phase === "caught") {
-    body = (
+    activity = (
       <main class="center">
         <div class="sled-emoji">😱</div>
         <h1>SNATCH!</h1>
         <p class="muted">The Christmas goblin caught the sled at {view.distance} m.</p>
       </main>
     );
-  } else if (view.phase === "podium") {
-    body = <SledResult view={view} />;
   } else if (view.phase === "trail") {
-    body = <TrailScreen view={view} send={send} />;
+    activity = <TrailScreen view={view} send={send} />;
   } else if (view.state === "boost" || afterBoost) {
-    body = <BoostButton onBoost={onBoost} />;
-  } else if (view.question) {
-    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />;
-  } else {
-    body = (
-      <main class="center">
-        <div class="spinner" />
-      </main>
-    );
+    activity = <BoostButton onBoost={onBoost} />;
   }
 
   return (
-    <div class="game sled-game" style={{ background: winterGradient() }}>
-      <header class="bar sled-bar">
-        <span class="name">{view.me.nickname}</span>
-        {view.phase === "chase" && (
-          <span class="blocks-meter boost-meter" aria-label={`${view.towardBoost} of ${CORRECT_PER_BOOST} toward a boost`}>
-            {Array.from({ length: CORRECT_PER_BOOST }, (_, i) => (
-              <i key={i} class={i < view.towardBoost || view.state === "boost" ? "full" : ""} />
-            ))}
-          </span>
-        )}
-        <span class="score">{view.distance} m</span>
-      </header>
-      {body}
-      <Feedback feedback={view.feedback} rightText={view.state === "boost" ? "⚡ Boost ready!" : "Correct!"} />
-    </div>
+    <StreamedPhoneStage
+      view={view}
+      send={send}
+      gameClass="sled-game"
+      gameStyle={{ background: winterGradient() }}
+      headerClass="sled-bar"
+      header={
+        <>
+          <span class="name">{view.me.nickname}</span>
+          {view.phase === "chase" && (
+            <span class="blocks-meter boost-meter" aria-label={`${view.towardBoost} of ${CORRECT_PER_BOOST} toward a boost`}>
+              {Array.from({ length: CORRECT_PER_BOOST }, (_, i) => (
+                <i key={i} class={i < view.towardBoost || view.state === "boost" ? "full" : ""} />
+              ))}
+            </span>
+          )}
+          <span class="score">{view.distance} m</span>
+        </>
+      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="sled-emoji">🐕🛷🎄</div>
+            <h1>Get ready!</h1>
+            <p class="muted">
+              Answer questions to earn boosts. Every {CORRECT_PER_BOOST} correct answers, hold the boost button to send the sled racing away from the Christmas
+              goblin!
+            </p>
+          </>
+        ),
+      }}
+      podium={<SledResult view={view} />}
+      activity={activity}
+      feedbackText={view.state === "boost" ? "⚡ Boost ready!" : "Correct!"}
+    />
   );
 }
 

@@ -19,7 +19,7 @@ import { DEFENDER_EMOJI, SiegeIcon } from "../shared/siege-art.tsx";
 import { SiegeThemeProvider, useChristmasSiege, useSiegeTheme } from "../shared/siege-skin.tsx";
 import { useCountdown } from "../shared/ui.tsx";
 import type { PhoneBanner } from "./common.tsx";
-import { Feedback, StreamQuestion } from "./stream-question.tsx";
+import { StreamedPhoneStage } from "./streamed-phone-stage.tsx";
 
 type Send = (m: ClientMsg) => void;
 
@@ -40,6 +40,7 @@ export function SiegePlayer({ view, send }: { view: PlayerSiegeView; send: Send 
 }
 
 function SiegePlayerContent({ view, send }: { view: PlayerSiegeView; send: Send }) {
+  const secs = useCountdown(view.phase === "countdown" ? view.phaseRemainingMs : 0, view.phase);
   const christmas = useChristmasSiege();
   const playing = view.phase === "build" || view.phase === "wave";
   const [mapOpen, setMapOpen] = useState(false);
@@ -56,42 +57,55 @@ function SiegePlayerContent({ view, send }: { view: PlayerSiegeView; send: Send 
     if (mapOpen && noMap && playing) send({ type: "siege.map", open: true });
   }, [mapOpen, noMap]);
 
-  let body;
-  if (view.phase === "countdown") body = <Countdown view={view} />;
-  else if (view.result) body = <SiegeResult view={view} />;
-  else if (view.question)
-    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />;
-  else
-    body = (
-      <main class="center">
-        <div class="spinner" />
-      </main>
-    );
-
   return (
-    <div class={`game siege-game ${christmas ? "siege-christmas" : ""}`}>
-      <header class="bar siege-bar">
-        <span class="siege-bar-hearts" aria-label={`${view.hearts} of ${SIEGE_HEARTS} hearts`}>
-          <SiegeIcon kind="heart" /> <b>{view.hearts}</b>
-        </span>
-        <span class="siege-bar-gold" aria-label={`${view.gold} gold in your purse`}>
-          <SiegeIcon kind="coin" /> <b>{view.gold}</b>
-        </span>
-        <span class="siege-bar-wave">{view.wave > 0 ? (view.waves === "endless" ? `Wave ${view.wave}` : `Wave ${view.wave}/${view.waves}`) : view.title}</span>
-      </header>
-      <AlertBanner alert={view.alert} />
-      {body}
-      {playing && !mapOpen && view.question && (
-        <button class={`siege-build ${view.gold >= SIEGE_CHEAPEST ? "ready" : ""}`} onClick={() => openMap(true)}>
-          🔨 Build{" "}
-          <span class="siege-build-gold">
-            · <SiegeIcon kind="coin" /> {view.gold}
+    <StreamedPhoneStage
+      view={view}
+      send={send}
+      gameClass={`siege-game ${christmas ? "siege-christmas" : ""}`}
+      headerClass="siege-bar"
+      header={
+        <>
+          <span class="siege-bar-hearts" aria-label={`${view.hearts} of ${SIEGE_HEARTS} hearts`}>
+            <SiegeIcon kind="heart" /> <b>{view.hearts}</b>
           </span>
-        </button>
-      )}
-      {playing && mapOpen && <LaneMap view={view} send={send} onClose={() => openMap(false)} />}
-      <Feedback feedback={view.feedback} rightText={`+${SIEGE_GOLD_PER_CORRECT} gold`} />
-    </div>
+          <span class="siege-bar-gold" aria-label={`${view.gold} gold in your purse`}>
+            <SiegeIcon kind="coin" /> <b>{view.gold}</b>
+          </span>
+          <span class="siege-bar-wave">
+            {view.wave > 0 ? (view.waves === "endless" ? `Wave ${view.wave}` : `Wave ${view.wave}/${view.waves}`) : view.title}
+          </span>
+        </>
+      }
+      afterHeader={<AlertBanner alert={view.alert} />}
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="cup-emoji">🛡️</div>
+            <p class="muted">
+              Every right answer adds {SIEGE_GOLD_PER_CORRECT} gold to your own purse. Tap Build to spend it on defenders. The monsters won't wait!
+            </p>
+          </>
+        ),
+      }}
+      podium={<SiegeResult view={view} />}
+      activity={view.result ? <SiegeResult view={view} /> : undefined}
+      feedbackText={`+${SIEGE_GOLD_PER_CORRECT} gold`}
+      overlays={
+        <>
+          {playing && !mapOpen && view.question && (
+            <button class={`siege-build ${view.gold >= SIEGE_CHEAPEST ? "ready" : ""}`} onClick={() => openMap(true)}>
+              🔨 Build{" "}
+              <span class="siege-build-gold">
+                · <SiegeIcon kind="coin" /> {view.gold}
+              </span>
+            </button>
+          )}
+          {playing && mapOpen && <LaneMap view={view} send={send} onClose={() => openMap(false)} />}
+        </>
+      }
+    />
   );
 }
 
@@ -115,17 +129,6 @@ function AlertBanner({ alert }: { alert: PlayerSiegeView["alert"] }) {
     <div class={`siege-alert ${shown.kind}`} role="status" key={shown.seq}>
       {ALERT_TEXT[shown.kind]}
     </div>
-  );
-}
-
-function Countdown({ view }: { view: PlayerSiegeView }) {
-  const secs = useCountdown(view.phaseRemainingMs, "countdown");
-  return (
-    <main class="center">
-      <div class="cup-emoji">🛡️</div>
-      <p class="muted">Every right answer adds {SIEGE_GOLD_PER_CORRECT} gold to your own purse. Tap Build to spend it on defenders. The monsters won't wait!</p>
-      <div class="tower-count">{Math.max(1, secs)}</div>
-    </main>
   );
 }
 
