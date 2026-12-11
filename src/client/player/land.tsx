@@ -10,7 +10,7 @@ import { useEventFlash } from "../shared/tower-art.tsx";
 import { formatClock, ordinal, teamInk, teamVars, useCountdown } from "../shared/ui.tsx";
 import { useAfterAnswerWait } from "./after-answer-wait.ts";
 import { usePanZoom } from "./pan-zoom.ts";
-import { Feedback, StreamQuestion } from "./stream-question.tsx";
+import { StreamedPhoneStage } from "./streamed-phone-stage.tsx";
 
 type Send = (m: ClientMsg) => void;
 
@@ -42,22 +42,9 @@ function LandPlayerContent({ view, send }: { view: PlayerLandView; send: Send })
   const playing = view.phase === "playing";
   const board = playing ? (view.board ?? hold) : null;
 
-  let body;
-  if (view.phase === "countdown") {
-    body = (
-      <main class="center">
-        <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
-          <LandShape team={view.team.index} />
-          Team {view.team.name}
-        </div>
-        <p class="muted">Every {LAND_QUESTIONS_PER_ROUND} questions, your correct answers become tiles. Surround land to capture it!</p>
-        <div class="tower-count">{Math.max(1, secs)}</div>
-      </main>
-    );
-  } else if (view.phase === "podium") {
-    body = <LandResult view={view} />;
-  } else if (view.phase === "conquered") {
-    body = (
+  let activity;
+  if (view.phase === "conquered") {
+    activity = (
       <main class="center">
         <div class="land-big-icon">👑</div>
         <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
@@ -68,48 +55,59 @@ function LandPlayerContent({ view, send }: { view: PlayerLandView; send: Send })
       </main>
     );
   } else if (board) {
-    body = <ClaimMode board={board} claimWait={view.claimWait} claims={view.claims} team={view.team.index} send={send} onLastTile={onLastTile} />;
+    activity = <ClaimMode board={board} claimWait={view.claimWait} claims={view.claims} team={view.team.index} send={send} onLastTile={onLastTile} />;
   } else if (view.state === "empty") {
-    body = <EmptyNotice ms={view.emptyRemainingMs} />;
-  } else if (view.question) {
-    body = <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />;
-  } else {
-    body = (
-      <main class="center">
-        <div class="spinner" />
-      </main>
-    );
+    activity = <EmptyNotice ms={view.emptyRemainingMs} />;
   }
 
   return (
-    <div class={`game tower-game land-game ${christmas ? "land-christmas" : ""}`} style={teamVars(view.team.color)}>
-      <header class="bar team-bar">
-        <span class="name">{view.me.nickname}</span>
-        {playing && (
-          <span class="land-meter" aria-label={`${view.answered} of ${LAND_QUESTIONS_PER_ROUND} questions answered, ${view.claims} tiles to place`}>
-            <span class="blocks-meter">
-              {Array.from({ length: LAND_QUESTIONS_PER_ROUND }, (_, i) => (
-                <i key={i} class={i < view.answered ? "full" : ""} />
-              ))}
+    <StreamedPhoneStage
+      view={view}
+      send={send}
+      gameClass={`tower-game land-game ${christmas ? "land-christmas" : ""}`}
+      gameStyle={teamVars(view.team.color)}
+      headerClass="team-bar"
+      header={
+        <>
+          <span class="name">{view.me.nickname}</span>
+          {playing && (
+            <span class="land-meter" aria-label={`${view.answered} of ${LAND_QUESTIONS_PER_ROUND} questions answered, ${view.claims} tiles to place`}>
+              <span class="blocks-meter">
+                {Array.from({ length: LAND_QUESTIONS_PER_ROUND }, (_, i) => (
+                  <i key={i} class={i < view.answered ? "full" : ""} />
+                ))}
+              </span>
+              <b>🚩 {view.claims}</b>
             </span>
-            <b>🚩 {view.claims}</b>
-          </span>
-        )}
-        <span class="score">
-          {playing ? (
-            formatClock(secs)
-          ) : (
-            <>
-              <LandShape team={view.team.index} />
-              Team {view.team.name}
-            </>
           )}
-        </span>
-      </header>
-      {body}
-      {!board && <Feedback feedback={view.feedback} rightText="+1 tile" />}
-      <ConqueredNotice event={view.conquered} />
-    </div>
+          <span class="score">
+            {playing ? (
+              formatClock(secs)
+            ) : (
+              <>
+                <LandShape team={view.team.index} />
+                Team {view.team.name}
+              </>
+            )}
+          </span>
+        </>
+      }
+      countdownMs={view.remainingMs}
+      countdown={
+        <>
+          <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
+            <LandShape team={view.team.index} />
+            Team {view.team.name}
+          </div>
+          <p class="muted">Every {LAND_QUESTIONS_PER_ROUND} questions, your correct answers become tiles. Surround land to capture it!</p>
+        </>
+      }
+      podium={<LandResult view={view} />}
+      activity={activity}
+      showFeedback={!board}
+      rightText="+1 tile"
+      overlays={<ConqueredNotice event={view.conquered} />}
+    />
   );
 }
 

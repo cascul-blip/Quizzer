@@ -4,7 +4,8 @@ import type { ClientMsg } from "../../shared/protocol.ts";
 import { CupArt, Die, RocketHead, RollingDie } from "../shared/cup-art.tsx";
 import { CupThemeProvider, useChristmasCup } from "../shared/cup-skin.tsx";
 import { ordinal, useCountdown } from "../shared/ui.tsx";
-import { Feedback, StreamQuestion } from "./stream-question.tsx";
+import { StreamQuestion } from "./stream-question.tsx";
+import { StreamedPhoneStage } from "./streamed-phone-stage.tsx";
 
 type Send = (m: ClientMsg) => void;
 
@@ -36,42 +37,23 @@ function CupPlayerContent({ view, send }: { view: PlayerCupView; send: Send }) {
   const me = view.me;
   const onAnswer = (seq: number, option: number, text?: string) => send({ type: "streamed.answer", seq, option, text });
 
-  let body;
-  if (view.phase === "countdown") {
-    body = (
-      <main class="center">
-        <div class="cup-emoji">{christmas ? "☕" : "🤠"}</div>
-        <h1>{christmas ? "Cup of Cheer" : "Cup of Death"}</h1>
-        <p class="muted">
-          {christmas
-            ? "Roll the die and answer that many questions before time runs out. Fall short and sip some cocoa. One cup is supercharged: shake, sparkle and blast off!"
-            : "Roll the die, then answer that many questions right before time runs out. Fall short and you'll have to drink. One cup is poisoned!"}
-        </p>
-        <div class="tower-count">{Math.max(1, secs)}</div>
-      </main>
-    );
-  } else if (view.phase === "podium") {
-    body = <CupResult view={view} />;
-  } else if (me.out && !(view.phase === "reveal" && view.myDrink?.turn)) {
-    body = <GhostScreen view={view} onAnswer={onAnswer} />;
+  let activity;
+  if (me.out && !(view.phase === "reveal" && view.myDrink?.turn)) {
+    activity = <GhostScreen view={view} onAnswer={onAnswer} />;
   } else if (view.phase === "roll") {
-    body = <RollScreen key={view.round} round={view.round} target={me.target} rollMs={Math.max(0, view.phaseRemainingMs - 850)} />;
+    activity = <RollScreen key={view.round} round={view.round} target={me.target} rollMs={Math.max(0, view.phaseRemainingMs - 850)} />;
   } else if (view.phase === "quiz") {
-    body = me.safe ? (
-      <main class="center cup-safe">
-        <div class="cup-emoji">😅</div>
-        <h1>Safe!</h1>
-        <p class="muted">You don't have to drink this round. Wait for the others…</p>
-      </main>
-    ) : view.question ? (
-      <StreamQuestion question={view.question} onAnswer={onAnswer} />
-    ) : (
-      <main class="center">
-        <div class="spinner" />
-      </main>
-    );
+    if (me.safe) {
+      activity = (
+        <main class="center cup-safe">
+          <div class="cup-emoji">😅</div>
+          <h1>Safe!</h1>
+          <p class="muted">You don't have to drink this round. Wait for the others…</p>
+        </main>
+      );
+    }
   } else if (view.phase === "drink") {
-    body = view.drink ? (
+    activity = view.drink ? (
       <CupPicker view={view} secs={secs} send={send} />
     ) : (
       <main class="center cup-safe">
@@ -80,32 +62,51 @@ function CupPlayerContent({ view, send }: { view: PlayerCupView; send: Send }) {
         <p class="muted">{christmas ? "Watch the others pick their cocoa…" : "Watch the others pick their poison…"}</p>
       </main>
     );
-  } else {
-    body = <RevealScreen view={view} />;
+  } else if (view.phase !== "countdown" && view.phase !== "podium") {
+    activity = <RevealScreen view={view} />;
   }
 
   const timed = (view.phase === "quiz" && !me.safe && !me.out) || (view.phase === "drink" && !!view.drink);
   return (
-    <div class={`game cup-game ${christmas ? "cup-christmas" : ""} ${me.out ? "ghost" : ""}`}>
-      <header class="bar">
-        <span class="name">{me.nickname}</span>
-        {me.out ? (
-          <span class="robot-out-tag">{christmas ? "🚀 In orbit" : "☠ Ghost"}</span>
-        ) : (
-          <span class="cup-stats">
-            {view.phase === "quiz" && me.target > 0 && (
-              <span class={`cup-need ${me.safe ? "done" : ""}`}>
-                <Die value={me.target} class="mini-die" /> {me.progress}/{me.target}
-              </span>
-            )}
-            <CupIcons count={me.cups} of={view.startCups} />
-          </span>
-        )}
-      </header>
-      {timed && <PhoneBar view={view} />}
-      {body}
-      <Feedback feedback={view.feedback} rightText={me.out ? "Correct!" : me.safe ? "Safe! 😅" : `${me.progress}/${me.target}`} />
-    </div>
+    <StreamedPhoneStage
+      view={view}
+      send={send}
+      gameClass={`cup-game ${christmas ? "cup-christmas" : ""} ${me.out ? "ghost" : ""}`}
+      header={
+        <>
+          <span class="name">{me.nickname}</span>
+          {me.out ? (
+            <span class="robot-out-tag">{christmas ? "🚀 In orbit" : "☠ Ghost"}</span>
+          ) : (
+            <span class="cup-stats">
+              {view.phase === "quiz" && me.target > 0 && (
+                <span class={`cup-need ${me.safe ? "done" : ""}`}>
+                  <Die value={me.target} class="mini-die" /> {me.progress}/{me.target}
+                </span>
+              )}
+              <CupIcons count={me.cups} of={view.startCups} />
+            </span>
+          )}
+        </>
+      }
+      afterHeader={timed && <PhoneBar view={view} />}
+      countdownMs={view.phaseRemainingMs}
+      countdownKey={`${view.phase}-${view.round}`}
+      countdown={
+        <>
+          <div class="cup-emoji">{christmas ? "☕" : "🤠"}</div>
+          <h1>{christmas ? "Cup of Cheer" : "Cup of Death"}</h1>
+          <p class="muted">
+            {christmas
+              ? "Roll the die and answer that many questions before time runs out. Fall short and sip some cocoa. One cup is supercharged: shake, sparkle and blast off!"
+              : "Roll the die, then answer that many questions right before time runs out. Fall short and you'll have to drink. One cup is poisoned!"}
+          </p>
+        </>
+      }
+      podium={<CupResult view={view} />}
+      activity={activity}
+      rightText={me.out ? "Correct!" : me.safe ? "Safe! 😅" : `${me.progress}/${me.target}`}
+    />
   );
 }
 

@@ -17,7 +17,8 @@ import sweater from "../shared/gift/sweater.webp";
 import toothbrush from "../shared/gift/toothbrush.webp";
 import workshop from "../shared/gift/workshop.webp";
 import { formatClock, ordinal, useCountdown } from "../shared/ui.tsx";
-import { Feedback, StreamQuestion } from "./stream-question.tsx";
+import { Feedback } from "./stream-question.tsx";
+import { StreamedPhoneStage } from "./streamed-phone-stage.tsx";
 import "./gift.css";
 
 type Send = (msg: ClientMsg) => void;
@@ -56,42 +57,49 @@ export function GiftPlayer({ view, send }: { view: PlayerGiftView; send: Send })
   }
 
   return (
-    <div class="game gift-game">
-      <header class="bar">
-        <span class="name">🎁 Gift Grab</span>
-        {view.phase === "playing" && (
-          <span class="qnum">
-            {view.progress} / {GIFT_CORRECT_TO_PLAY} correct
-          </span>
-        )}
-        <span class="score">
-          {view.score.toLocaleString()} pts{view.phase === "playing" && ` · ${formatClock(seconds)}`}
-        </span>
-      </header>
-      {view.question ? (
-        <StreamQuestion question={view.question} onAnswer={(seq, option, text) => send({ type: "streamed.answer", seq, option, text })} />
-      ) : (
-        <main class="center">
-          {view.phase === "countdown" ? (
-            <>
-              <h1>{Math.max(1, seconds)}</h1>
-              <p>Get five questions right to open Santa’s chest.</p>
-              <p>Tap gifts and power-ups. Dodge the duds.</p>
-            </>
-          ) : view.phase === "podium" ? (
-            <>
-              <h1>{view.rank !== null && `${ordinal(view.rank)} place`}</h1>
-              <p>
-                {view.score.toLocaleString()} points · {view.correct} correct
-              </p>
-            </>
-          ) : (
-            <h1>Finishing bonus rounds…</h1>
+    <StreamedPhoneStage
+      view={view}
+      send={send}
+      gameClass="gift-game"
+      header={
+        <>
+          <span class="name">🎁 Gift Grab</span>
+          {view.phase === "playing" && (
+            <span class="qnum">
+              {view.progress} / {GIFT_CORRECT_TO_PLAY} correct
+            </span>
           )}
+          <span class="score">
+            {view.score.toLocaleString()} pts{view.phase === "playing" && ` · ${formatClock(seconds)}`}
+          </span>
+        </>
+      }
+      countdownMs={view.remainingMs}
+      countdown={(secs) => (
+        <main class="center">
+          <h1>{secs}</h1>
+          <p>Get five questions right to open Santa’s chest.</p>
+          <p>Tap gifts and power-ups. Dodge the duds.</p>
         </main>
       )}
-      {view.phase === "playing" && <Feedback feedback={view.feedback} rightText="Correct!" />}
-    </div>
+      podium={
+        <main class="center">
+          <h1>{view.rank !== null && `${ordinal(view.rank)} place`}</h1>
+          <p>
+            {view.score.toLocaleString()} points · {view.correct} correct
+          </p>
+        </main>
+      }
+      activity={
+        !view.question ? (
+          <main class="center">
+            <h1>Finishing bonus rounds…</h1>
+          </main>
+        ) : undefined
+      }
+      showFeedback={view.phase === "playing"}
+      rightText="Correct!"
+    />
   );
 }
 
