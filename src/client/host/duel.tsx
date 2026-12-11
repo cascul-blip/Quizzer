@@ -4,8 +4,8 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { DuelArena, DuelArenaResult, DuelistResult } from "../../shared/modes/duel.ts";
 import { DUEL_ROUNDS, duelArenaName, duelPodiumAwards } from "../../shared/modes/duel.ts";
 import type { HostView } from "../../shared/protocol.ts";
-import type { ScreenOf, SeasonTheme } from "../../shared/themed-modes.ts";
-import { modeTheme, themedLabel, themedName, themedTrack } from "../../shared/themed-modes.ts";
+import type { ScreenOf } from "../../shared/themed-modes.ts";
+import { isSeasonTheme, modeTheme, themedLabel, themedName, themedTrack } from "../../shared/themed-modes.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import type { DuelHat, DuelPose } from "../shared/duel-art.tsx";
 import {
@@ -673,8 +673,10 @@ function DuelSettings({ settings, send, children }: LobbySettingsProps<"duel">) 
         <select
           aria-label="Showdown theme"
           value={modeTheme("duel", settings.theme)}
-          // checked: the select only offers the season themes, and the server refuses any other (pickTheme)
-          onChange={(e) => send({ type: "host.setModeSettings", mode: "duel", settings: { ...settings, theme: e.currentTarget.value as SeasonTheme } })}
+          onChange={(e) => {
+            const theme = e.currentTarget.value;
+            if (isSeasonTheme(theme)) send({ type: "host.setModeSettings", mode: "duel", settings: { ...settings, theme } });
+          }}
         >
           <option value="christmas">North Pole Snowball Showdown</option>
           <option value="classic">Classic Showdown</option>

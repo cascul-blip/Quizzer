@@ -39,7 +39,7 @@ export function ScreenControls({ voice = false, join }: { voice?: boolean; join?
       return;
     }
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest?.("input, select, textarea")) return;
+      if (e.target instanceof window.Element && e.target.closest("input, select, textarea")) return;
       if (e.key === "q" || e.key === "Q") setQrOpen((o) => !o);
       else if (e.key === "Escape") setQrOpen(false);
     };

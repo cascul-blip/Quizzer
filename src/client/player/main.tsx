@@ -50,8 +50,9 @@ function preloadImages(refs: string[]): void {
 
 function savedAvatar(): AvatarChoice | null {
   try {
-    const raw = JSON.parse(storage.get(AVATAR_KEY) ?? "null");
-    return cleanAvatar(raw?.avatar, raw?.accessory);
+    const raw: unknown = JSON.parse(storage.get(AVATAR_KEY) ?? "null");
+    if (!raw || typeof raw !== "object" || !("avatar" in raw) || !("accessory" in raw)) return null;
+    return cleanAvatar(raw.avatar, raw.accessory);
   } catch {
     return null;
   }

@@ -1,4 +1,4 @@
-import type { ComponentChildren, Ref } from "preact";
+import type { ComponentChildren, Ref, TargetedMouseEvent, TargetedPointerEvent } from "preact";
 import { useRef, useState } from "preact/hooks";
 import type { PinSpot } from "../../shared/quiz-constants.ts";
 
@@ -37,9 +37,9 @@ export function PinBoard({
 }) {
   const [loaded, setLoaded] = useState<{ image: string; ratio: number } | null>(null);
   const ratio = loaded?.image === image ? loaded.ratio : null;
-  const imageClick = (e: MouseEvent) => {
+  const imageClick = (e: TargetedMouseEvent<HTMLImageElement>) => {
     if (!onImageClick) return;
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const clamp = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000;
     onImageClick(clamp((e.clientX - rect.left) / rect.width), clamp((e.clientY - rect.top) / rect.height));
@@ -57,7 +57,7 @@ export function PinBoard({
         alt=""
         draggable={false}
         onLoad={(e) => {
-          const img = e.currentTarget as HTMLImageElement;
+          const img = e.currentTarget;
           if (img.naturalWidth && img.naturalHeight) setLoaded({ image, ratio: img.naturalWidth / img.naturalHeight });
         }}
         onClick={onImageClick ? imageClick : undefined}
@@ -143,10 +143,10 @@ export function PinDragger({
   const pinTipPx = (e: PointerEvent) => ({ xPx: e.clientX, yPx: e.clientY - PIN_TIP_LIFT_PX });
   const snapTargetAtPx = (xPx: number, yPx: number) => (board.current ? nearestSpotWithinSnapRange(board.current, spots, xPx, yPx) : null);
 
-  const onDown = (e: PointerEvent) => {
-    if (disabled || !(e.target as Element).closest?.(".pin-grab")) return;
+  const onDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
+    if (disabled || !(e.target instanceof Element) || !e.target.closest(".pin-grab")) return;
     e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     dragging.current = true;
     const tipPx = pinTipPx(e);
     setDrag({ ...tipPx, snapTargetIndex: snapTargetAtPx(tipPx.xPx, tipPx.yPx) });

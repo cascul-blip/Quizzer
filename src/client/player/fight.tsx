@@ -1,3 +1,4 @@
+import type { TargetedPointerEvent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { CATAPULT_X, LAUNCH_Y, launchVector, MAX_PULL, shotPos, simulate } from "../../shared/fight-physics.ts";
 import type { FightShot, PlayerFightView } from "../../shared/modes/fight.ts";
@@ -200,25 +201,24 @@ function AimScreen({ view, send }: { view: PlayerFightView; send: Send }) {
   const [fired, setFired] = useState(false);
   const team = view.team.index;
 
-  const toPull = (e: PointerEvent) => {
-    const s = start.current!;
+  const toPull = (e: PointerEvent, s: { x: number; y: number }) => {
     const fullPx = Math.max(MIN_FULL_POWER_PX, (areaRef.current?.clientWidth ?? 360) * FULL_POWER_SCREEN_SHARE);
     const k = MAX_PULL / fullPx;
     return { dx: (e.clientX - s.x) * k, dy: -(e.clientY - s.y) * k };
   };
 
-  const onDown = (e: PointerEvent) => {
+  const onDown = (e: TargetedPointerEvent<HTMLElement>) => {
     if (fired) return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     start.current = { x: e.clientX, y: e.clientY };
     setPull({ dx: 0, dy: 0 });
   };
   const onMove = (e: PointerEvent) => {
-    if (start.current && !fired) setPull(toPull(e));
+    if (start.current && !fired) setPull(toPull(e, start.current));
   };
   const onUp = (e: PointerEvent) => {
     if (!start.current || fired) return;
-    const p = toPull(e);
+    const p = toPull(e, start.current);
     start.current = null;
     if (launchVector(p.dx, p.dy)) {
       setFired(true);

@@ -162,7 +162,8 @@ export class TowerGame {
     const victim = this.teams[target.index]!;
     const before = [...victim.columns];
     const cap = Math.max(0, floorsOf(victim) - MONSTER_DAMAGE);
-    victim.columns = victim.columns.map((h) => Math.min(h, cap)) as TowerTeam["columns"];
+    const [left, middle, right] = victim.columns;
+    victim.columns = [Math.min(left, cap), Math.min(middle, cap), Math.min(right, cap)];
     this.lastAttack = { seq: ++this.monsterSeq, byTeam: team.index, byNickname: p.nickname, target: victim.index, before, after: [...victim.columns] };
     this.lastMonsterEvent = { seq: this.lastAttack.seq, kind: "attack" };
     this.session.changed();

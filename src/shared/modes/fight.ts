@@ -8,6 +8,7 @@ import type { SeasonTheme } from "../themed-modes.ts";
 export type FightPhase = "countdown" | "playing" | "collapse" | "podium";
 export type HillSetting = HillHeight | "random";
 export const HILL_SETTINGS: readonly HillSetting[] = ["random", "low", "medium", "high"];
+export const isHillSetting = (value: unknown): value is HillSetting => HILL_SETTINGS.some((hill) => hill === value);
 export const CORRECT_PER_DECISION = 4;
 export const FIGHT_MAX_DAMAGE = 5;
 /** why: the move is forfeited after this; aiming has no time limit. */

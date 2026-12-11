@@ -4,7 +4,7 @@ import { siegePodiumAwards, siegeWords } from "../../shared/modes/siege.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { SIEGE_HEARTS, SIEGE_WAVE_CHOICES } from "../../shared/siege-rules.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
-import { modeTheme, themedLabel, themedName, themedTrack } from "../../shared/themed-modes.ts";
+import { isSeasonTheme, modeTheme, themedLabel, themedName, themedTrack } from "../../shared/themed-modes.ts";
 import type { MusicCue } from "../shared/music/index.ts";
 import {
   ArrowShot,
@@ -387,8 +387,10 @@ function SiegeSettings({ settings, send }: LobbySettingsProps<"siege">) {
         <select
           aria-label="Kingdom Siege theme"
           value={modeTheme("siege", settings.theme)}
-          // checked: the select only offers the season themes, and the server refuses any other (pickTheme)
-          onChange={(e) => send({ type: "host.setModeSettings", mode: "siege", settings: { ...settings, theme: e.currentTarget.value as SeasonTheme } })}
+          onChange={(e) => {
+            const theme = e.currentTarget.value;
+            if (isSeasonTheme(theme)) send({ type: "host.setModeSettings", mode: "siege", settings: { ...settings, theme } });
+          }}
         >
           <option value="classic">🛡️ Classic Kingdom Siege</option>
           <option value="christmas">🎄 Christmas Toybox</option>

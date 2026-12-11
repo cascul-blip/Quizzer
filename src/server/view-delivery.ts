@@ -142,7 +142,9 @@ export class ViewDelivery<S extends ViewSocket> {
     state.comparisonKey = key;
 
     const full = JSON.stringify({ type: "player.state", view } satisfies ServerMsg);
-    const plain: unknown = JSON.parse(full).view;
+    const snapshot: unknown = JSON.parse(full);
+    if (!snapshot || typeof snapshot !== "object" || !("view" in snapshot)) throw new Error("Invalid phone snapshot");
+    const plain = snapshot.view;
     let message = full;
     if (state.baseline !== null) {
       const patch = JSON.stringify({ type: "player.patch", ops: diffView(state.baseline, plain) } satisfies ServerMsg);

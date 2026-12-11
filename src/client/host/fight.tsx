@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "preact/hooks";
 import type { FightEvent, FightShot, HillSetting } from "../../shared/modes/fight.ts";
-import { CORRECT_PER_DECISION, FIGHT_MAX_DAMAGE, FIGHT_PODIUM_AWARDS, HILL_SETTINGS } from "../../shared/modes/fight.ts";
+import { CORRECT_PER_DECISION, FIGHT_MAX_DAMAGE, FIGHT_PODIUM_AWARDS, HILL_SETTINGS, isHillSetting } from "../../shared/modes/fight.ts";
 import type { HostView } from "../../shared/protocol.ts";
-import type { SeasonTheme } from "../../shared/themed-modes.ts";
-import { modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
+import { isSeasonTheme, modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import { Battlefield, HealthBar, ShotLayer } from "../shared/fight-art.tsx";
 import { FightThemeProvider } from "../shared/fight-skin.tsx";
@@ -189,8 +188,10 @@ function FightSettings({ settings, send }: LobbySettingsProps<"fight">) {
         <select
           aria-label="Tower Fight theme"
           value={modeTheme("fight", settings.theme)}
-          // checked: the select only offers the season themes, and the server refuses any other (pickTheme)
-          onChange={(e) => send({ type: "host.setModeSettings", mode: "fight", settings: { theme: e.currentTarget.value as SeasonTheme } })}
+          onChange={(e) => {
+            const theme = e.currentTarget.value;
+            if (isSeasonTheme(theme)) send({ type: "host.setModeSettings", mode: "fight", settings: { theme } });
+          }}
         >
           <option value="classic">🏰 Normal</option>
           <option value="christmas">🎄 Gingerbread Siege</option>
@@ -200,7 +201,10 @@ function FightSettings({ settings, send }: LobbySettingsProps<"fight">) {
         Hill
         <select
           value={settings.hill}
-          onChange={(e) => send({ type: "host.setModeSettings", mode: "fight", settings: { hill: e.currentTarget.value as HillSetting } })}
+          onChange={(e) => {
+            const hill = e.currentTarget.value;
+            if (isHillSetting(hill)) send({ type: "host.setModeSettings", mode: "fight", settings: { hill } });
+          }}
         >
           {HILL_SETTINGS.map((h) => (
             <option key={h} value={h}>

@@ -1100,4 +1100,12 @@ describe("Endless records", () => {
     writeFileSync(siegeRecordsPath(t.dir), "{ not json");
     expect(loadSiegeRecord(t.dir, "quiz-a")).toBeNull();
   });
+
+  test("keeps valid quiz records beside an invalid record", () => {
+    const record = { waves: 7, avgScale: 104, date: "2026-10-19T00:00:00.000Z" };
+    writeFileSync(siegeRecordsPath(t.dir), JSON.stringify({ "quiz-a": record, "quiz-b": { ...record, waves: "7" } }));
+    expect(loadSiegeRecord(t.dir, "quiz-a")).toEqual(record);
+    expect(loadSiegeRecord(t.dir, "quiz-b")).toBeNull();
+    expect(loadSiegeRecord(t.dir, "constructor")).toBeNull();
+  });
 });

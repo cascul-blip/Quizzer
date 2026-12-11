@@ -6,10 +6,17 @@ import { setPhoneArt } from "../../src/client/shared/phone-art.ts";
 import type { HostSiegeDefender, HostSiegeMonster, HostSiegeState, PlayerSiegeView, SiegePhase } from "../../src/shared/modes/siege.ts";
 import type { HostView } from "../../src/shared/protocol.ts";
 import type { SeasonTheme } from "../../src/shared/themed-modes.ts";
+import { isSeasonTheme } from "../../src/shared/themed-modes.ts";
+
+const scenes = ["lobby", "countdown", "build", "wave", "damaged", "stands", "fallen", "podium"] as const satisfies readonly (
+  | SiegePhase
+  | "lobby"
+  | "damaged"
+)[];
 
 function Preview({ phone, fixture }: { phone: boolean; fixture: { host: HostSiegeState; phone: PlayerSiegeView } }) {
   const [theme, setTheme] = useState<SeasonTheme>(new URLSearchParams(location.search).get("theme") === "classic" ? "classic" : "christmas");
-  const [scene, setScene] = useState("wave");
+  const [scene, setScene] = useState<(typeof scenes)[number]>("wave");
   const [seq, setSeq] = useState(0);
   const [built, setBuilt] = useState<HostSiegeDefender[]>([]);
   const defenders: HostSiegeDefender[] = Array.from({ length: 5 }, (_, lane) => [
@@ -32,7 +39,7 @@ function Preview({ phone, fixture }: { phone: boolean; fixture: { host: HostSieg
     hitSeq: 0,
     attackSeq: seq,
   }));
-  const phase: SiegePhase = scene === "lobby" || scene === "damaged" ? "wave" : (scene as SiegePhase);
+  const phase: SiegePhase = scene === "lobby" || scene === "damaged" ? "wave" : scene;
   const ended = ["stands", "fallen", "podium"].includes(scene);
   const result = ended
     ? {
@@ -75,12 +82,26 @@ function Preview({ phone, fixture }: { phone: boolean; fixture: { host: HostSieg
   return (
     <div style={{ height: "100dvh", display: "flex", flexDirection: "column" }}>
       <nav style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: 6, background: "#173b30", zIndex: 100, fontSize: 12 }}>
-        <select aria-label="Theme" value={theme} onChange={(e) => setTheme(e.currentTarget.value as SeasonTheme)}>
+        <select
+          aria-label="Theme"
+          value={theme}
+          onChange={(e) => {
+            const value = e.currentTarget.value;
+            if (isSeasonTheme(value)) setTheme(value);
+          }}
+        >
           <option value="christmas">Christmas Toybox</option>
           <option value="classic">Classic</option>
         </select>
-        <select aria-label="Scene" value={scene} onChange={(e) => setScene(e.currentTarget.value)}>
-          {["lobby", "countdown", "build", "wave", "damaged", "stands", "fallen", "podium"].map((s) => (
+        <select
+          aria-label="Scene"
+          value={scene}
+          onChange={(e) => {
+            const value = scenes.find((scene) => scene === e.currentTarget.value);
+            if (value) setScene(value);
+          }}
+        >
+          {scenes.map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>

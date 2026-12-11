@@ -1,23 +1,21 @@
 export type PatchPath = (string | number)[];
 export type PatchOp = [path: PatchPath, replacement: unknown] | [pathToDelete: PatchPath];
 
-type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
-
-const isObject = (v: unknown): v is Record<string, Json> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** why: View patches operate on plain JSON. */
 export function diffView(prev: unknown, next: unknown): PatchOp[] {
   const ops: PatchOp[] = [];
-  diff(prev as Json, next as Json, [], ops);
+  diff(prev, next, [], ops);
   return ops;
 }
 
-function diff(a: Json, b: Json, path: PatchPath, ops: PatchOp[]): void {
+function diff(a: unknown, b: unknown, path: PatchPath, ops: PatchOp[]): void {
   if (a === b) return;
   if (isObject(a) && isObject(b)) {
-    for (const k of Object.keys(a)) if (!(k in b)) ops.push([[...path, k]]);
+    for (const k of Object.keys(a)) if (!Object.hasOwn(b, k)) ops.push([[...path, k]]);
     for (const k of Object.keys(b)) {
-      if (k in a) diff(a[k]!, b[k]!, [...path, k], ops);
+      if (Object.hasOwn(a, k)) diff(a[k], b[k], [...path, k], ops);
       else ops.push([[...path, k], b[k]]);
     }
     return;
@@ -27,7 +25,7 @@ function diff(a: Json, b: Json, path: PatchPath, ops: PatchOp[]): void {
     let changed = 0;
     for (let i = 0; i < b.length; i++) {
       const before = inner.length;
-      diff(a[i]!, b[i]!, [...path, i], inner);
+      diff(a[i], b[i], [...path, i], inner);
       if (inner.length > before) changed++;
     }
     if (changed * 2 <= b.length) ops.push(...inner);
@@ -37,29 +35,43 @@ function diff(a: Json, b: Json, path: PatchPath, ops: PatchOp[]): void {
   ops.push([path, b]);
 }
 
+function copyContainer(value: unknown): object | null {
+  if (Array.isArray(value)) return [...value];
+  return isObject(value) ? { ...value } : null;
+}
+
 export function applyPatch<T>(view: T, ops: PatchOp[]): T {
-  let root: unknown = Array.isArray(view) ? [...view] : { ...(view as object) };
-  const copiedThisPatch = new Set<unknown>([root]);
+  let root: unknown = copyContainer(view) ?? view;
+  const copies = new Set<unknown>([root]);
   for (const op of ops) {
     const [path] = op;
-    if (path.length === 0) {
-      root = op[1];
-      copiedThisPatch.clear();
+    const last = path.at(-1);
+    if (last === undefined) {
+      if (op.length !== 2) return view;
+      root = copyContainer(op[1]) ?? op[1];
+      copies.add(root);
       continue;
     }
-    let node = root as Record<string | number, unknown>;
+    if (typeof root !== "object" || root === null) return view;
+    let node = root;
     for (const key of path.slice(0, -1)) {
-      let child = node[key] as Record<string | number, unknown>;
-      if (!copiedThisPatch.has(child)) {
-        child = Array.isArray(child) ? ([...child] as unknown as Record<number, unknown>) : { ...child };
-        copiedThisPatch.add(child);
-        node[key] = child;
+      if (!Object.hasOwn(node, key)) return view;
+      const child: unknown = Reflect.get(node, key);
+      if (typeof child !== "object" || child === null) return view;
+      if (copies.has(child)) {
+        node = child;
+        continue;
       }
-      node = child;
+      const copy = copyContainer(child);
+      if (!copy) return view;
+      Object.defineProperty(node, key, { value: copy, enumerable: true, configurable: true, writable: true });
+      copies.add(copy);
+      node = copy;
     }
-    const last = path[path.length - 1]!;
-    if (op.length === 2) node[last] = op[1];
-    else delete node[last];
+    if (Array.isArray(node) && (typeof last !== "number" || !Number.isInteger(last) || last < 0 || last >= node.length)) return view;
+    if (op.length === 2) Object.defineProperty(node, last, { value: op[1], enumerable: true, configurable: true, writable: true });
+    else Reflect.deleteProperty(node, last);
   }
+  // checked: view delivery diffs two snapshots of the same protocol union, with the full new view for a root replacement.
   return root as T;
 }

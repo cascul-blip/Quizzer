@@ -3,8 +3,7 @@ import type { HostTowerTeam, MonsterAttack, MonsterEggs } from "../../shared/mod
 import { EGG_LEVELS_ABOVE, MONSTER_DAMAGE, TOWER_MINUTES, TOWER_PODIUM_AWARDS, towerWords } from "../../shared/modes/tower.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { MAX_TEAMS } from "../../shared/protocol.ts";
-import type { SeasonTheme } from "../../shared/themed-modes.ts";
-import { modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
+import { isSeasonTheme, modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
 import type { MusicCue } from "../shared/music/index.ts";
 import { play } from "../shared/sounds.ts";
 import {
@@ -370,14 +369,15 @@ function TowerSettings({ settings, send }: LobbySettingsProps<"tower">) {
         <select
           aria-label="Tower theme"
           value={modeTheme("tower", settings.theme)}
-          onChange={(e) =>
-            send({
-              type: "host.setModeSettings",
-              mode: "tower",
-              // checked: the select only offers the season themes, and the server refuses any other (pickTheme)
-              settings: { teams: settings.teams, minutes: settings.minutes, theme: e.currentTarget.value as SeasonTheme },
-            })
-          }
+          onChange={(e) => {
+            const theme = e.currentTarget.value;
+            if (isSeasonTheme(theme))
+              send({
+                type: "host.setModeSettings",
+                mode: "tower",
+                settings: { teams: settings.teams, minutes: settings.minutes, theme },
+              });
+          }}
         >
           <option value="christmas">🎄 North Pole Workshop</option>
           <option value="classic">🏗 Normal</option>

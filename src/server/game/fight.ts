@@ -2,18 +2,8 @@ import { gingerbreadTerrain } from "../../shared/fight-ground.ts";
 import type { HillHeight, ShotImpact } from "../../shared/fight-physics.ts";
 import { carve, HILL_HEIGHTS, launchVector, makeTerrain, simulate } from "../../shared/fight-physics.ts";
 import { keysOf } from "../../shared/keys-of.ts";
-import type {
-  FightAwardKey,
-  FightEvent,
-  FightOutcome,
-  FightPhase,
-  FightSettings,
-  FightShot,
-  FightState,
-  HostFightState,
-  PlayerFightView,
-} from "../../shared/modes/fight.ts";
-import { CORRECT_PER_DECISION, DECISION_MS, FIGHT_MAX_DAMAGE, fightShared, HILL_SETTINGS, REPAIR_MS } from "../../shared/modes/fight.ts";
+import type { FightAwardKey, FightEvent, FightOutcome, FightPhase, FightShot, FightState, HostFightState, PlayerFightView } from "../../shared/modes/fight.ts";
+import { CORRECT_PER_DECISION, DECISION_MS, FIGHT_MAX_DAMAGE, fightShared, isHillSetting, REPAIR_MS } from "../../shared/modes/fight.ts";
 import type { Question } from "../../shared/quiz-schema.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
@@ -432,8 +422,8 @@ export const fightMode: ModeEntry<"fight"> = streamedModeEntry<"fight">({
   ...fightShared,
   defaultSettings: { hill: "random", theme: THEMED_MODES.fight.default },
   readSettings(raw, current) {
-    const hill = raw.hill as FightSettings["hill"] | undefined;
-    if (hill !== undefined && !HILL_SETTINGS.includes(hill)) throw new GameError("Unknown hill height");
+    const hill = raw.hill;
+    if (hill !== undefined && !isHillSetting(hill)) throw new GameError("Unknown hill height");
     const theme = pickTheme(raw.theme, modeTheme("fight", current.theme), "fight");
     return { ...current, hill: hill ?? current.hill, theme };
   },

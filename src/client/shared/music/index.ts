@@ -1,4 +1,5 @@
 import { useEffect } from "preact/hooks";
+import { MusicLibrary } from "../../../shared/api-schemas.ts";
 import type { MusicTrackId } from "../../../shared/music-tracks.ts";
 import { getAudioContext, isMuted, onMuteChange } from "../sounds.ts";
 import { instrumentsOf, MusicPlayer, usesSamples } from "./engine.ts";
@@ -63,7 +64,7 @@ export async function loadCustomMusic(): Promise<void> {
   if (!synth) prefetchSamples(Object.values(TRACKS).flatMap((t) => (usesSamples(t) ? [...instrumentsOf(t)] : [])));
   try {
     const res = await fetch("/api/music");
-    if (res.ok) custom = (await res.json()).files ?? {};
+    if (res.ok) custom = MusicLibrary.parse(await res.json()).files;
   } catch {
     // why: Built-in tracks remain available when the server cannot list overrides.
   }
@@ -85,8 +86,9 @@ export function useMusic(cue: MusicCue): void {
   }, [cue.track]);
   useEffect(() => {
     music.setIntensity(cue.intensity ?? 0, 600);
-    if (cue.rampTo !== undefined && cue.rampMs) {
-      const t = setTimeout(() => music.setIntensity(cue.rampTo!, cue.rampMs), 650);
+    const { rampTo, rampMs } = cue;
+    if (rampTo !== undefined && rampMs) {
+      const t = setTimeout(() => music.setIntensity(rampTo, rampMs), 650);
       return () => clearTimeout(t);
     }
   }, [cue.key ?? "", cue.track, cue.rampTo === undefined ? Math.round((cue.intensity ?? 0) * 20) : -1]);

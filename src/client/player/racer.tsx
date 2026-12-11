@@ -1,3 +1,4 @@
+import type { TargetedPointerEvent } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { PlayerRacerView, RacerTurn } from "../../shared/modes/racer.ts";
 import type { ClientMsg } from "../../shared/protocol.ts";
@@ -174,9 +175,9 @@ function Lever({ level, onChange }: { level: RacerConfidence; onChange?: (level:
     const nearestStop = RACER_CONFIDENCE_LEVELS[Math.round(bottomToTopFraction * last)]!;
     onChange?.(nearestStop);
   };
-  const onDown = (e: PointerEvent) => {
+  const onDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     dragging.current = true;
     follow(e);
   };

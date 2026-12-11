@@ -4,8 +4,7 @@ import type { HostLandTeam, LandBoard } from "../../shared/modes/land.ts";
 import { LAND_GUARD_COST, LAND_MIN_TEAMS, LAND_MINUTES, LAND_PODIUM_AWARDS, LAND_STEAL_COST } from "../../shared/modes/land.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { MAX_TEAMS } from "../../shared/protocol.ts";
-import type { SeasonTheme } from "../../shared/themed-modes.ts";
-import { modeTheme, themedTrack } from "../../shared/themed-modes.ts";
+import { isSeasonTheme, modeTheme, themedTrack } from "../../shared/themed-modes.ts";
 import { BANNER_CAPTURE, BANNER_KNOCKOUT, HexBoard, LandShape, landArt, Plinth, useBanner, useTeamCard } from "../shared/land-art.tsx";
 import { LandThemeProvider, northPoleArt, useNorthPole } from "../shared/land-skin.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
@@ -177,14 +176,15 @@ function LandSettings({ settings, send }: LobbySettingsProps<"land">) {
         <select
           aria-label="Land Grab theme"
           value={modeTheme("land", settings.theme)}
-          onChange={(e) =>
-            send({
-              type: "host.setModeSettings",
-              mode: "land",
-              // checked: the select only offers the season themes, and the server refuses any other (pickTheme)
-              settings: { teams: settings.teams, minutes: settings.minutes, theme: e.currentTarget.value as SeasonTheme },
-            })
-          }
+          onChange={(e) => {
+            const theme = e.currentTarget.value;
+            if (isSeasonTheme(theme))
+              send({
+                type: "host.setModeSettings",
+                mode: "land",
+                settings: { teams: settings.teams, minutes: settings.minutes, theme },
+              });
+          }}
         >
           <option value="christmas">🎄 North Pole</option>
           <option value="classic">🚩 Classic</option>

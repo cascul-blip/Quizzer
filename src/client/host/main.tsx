@@ -2,6 +2,7 @@ import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { HostView, ServerMsg } from "../../shared/protocol.ts";
 import type { QuizSummary } from "../../shared/quiz-schema.ts";
+import { QuizSummaries } from "../../shared/quiz-schema.ts";
 import { loadCustomMusic, useMusic } from "../shared/music/index.ts";
 import { play, unlockAudio } from "../shared/sounds.ts";
 import { ConnBanner, ErrorBoundary, Toast } from "../shared/ui.tsx";
@@ -119,7 +120,7 @@ function Idle({ onOpen }: { onOpen: (id: string) => void }) {
   const [quizzes, setQuizzes] = useState<QuizSummary[] | null>(null);
   useEffect(() => {
     fetch("/api/quizzes")
-      .then((r) => (r.ok ? r.json() : []))
+      .then(async (r) => (r.ok ? QuizSummaries.parse(await r.json()) : []))
       .then(setQuizzes)
       .catch(() => setQuizzes([]));
   }, []);

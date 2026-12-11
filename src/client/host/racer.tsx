@@ -3,8 +3,7 @@ import type { RacerTurn } from "../../shared/modes/racer.ts";
 import { RACER_PODIUM_AWARDS } from "../../shared/modes/racer.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { RACER_CONFIDENCE, RACER_CONFIDENCE_LEVELS, RACER_REPAIR_MPH } from "../../shared/racer-rules.ts";
-import type { SeasonTheme } from "../../shared/themed-modes.ts";
-import { modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
+import { isSeasonTheme, modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import type { MusicCue } from "../shared/music/index.ts";
 import { RacerScene } from "../shared/racer-art.tsx";
@@ -322,8 +321,10 @@ function RacerSettings({ settings, send, children }: LobbySettingsProps<"racer">
         <select
           aria-label="Racer theme"
           value={modeTheme("racer", settings?.theme)}
-          // checked: the select only offers the season themes, and the server refuses any other (pickTheme)
-          onChange={(e) => send({ type: "host.setModeSettings", mode: "racer", settings: { theme: e.currentTarget.value as SeasonTheme } })}
+          onChange={(e) => {
+            const theme = e.currentTarget.value;
+            if (isSeasonTheme(theme)) send({ type: "host.setModeSettings", mode: "racer", settings: { theme } });
+          }}
         >
           <option value="christmas">🎄 Neon Noel</option>
           <option value="classic">🏎 Normal</option>

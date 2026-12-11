@@ -1,3 +1,4 @@
+import type { TargetedDragEvent } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { keysOf } from "../../shared/keys-of.ts";
 import { SHARED_MODES } from "../../shared/mode-entries.ts";
@@ -196,8 +197,8 @@ function Lobby({ view, send, canStart }: { view: LobbyView; send: Send; canStart
                     if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
                     setDragOver(t.index);
                   },
-                  onDragLeave: (e: DragEvent) => {
-                    if (!(e.currentTarget as Element).contains(e.relatedTarget as Node | null)) setDragOver(null);
+                  onDragLeave: (e: TargetedDragEvent<HTMLElement>) => {
+                    if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDragOver(null);
                   },
                   onDrop: (e: DragEvent) => {
                     e.preventDefault();

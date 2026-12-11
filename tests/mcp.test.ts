@@ -8,18 +8,22 @@ import type { RunningServer } from "../src/server/http.ts";
 import { startServer } from "../src/server/http.ts";
 import { createMcpServer } from "../src/server/mcp/tools.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
+import { AudioUpload } from "../src/shared/api-schemas.ts";
+import { Question, Quiz, QuizSummaries } from "../src/shared/quiz-schema.ts";
 import { silentMp3 } from "./audio-fixture.ts";
 import { tempDir } from "./helpers.ts";
-
-type ToolResult = { isError?: boolean; content: { type: string; text: string }[] };
 
 let t: ReturnType<typeof tempDir>;
 let store: QuizStore;
 let client: Client;
 
-async function call(name: string, args: Record<string, unknown> = {}): Promise<{ ok: boolean; data: any; text: string }> {
-  const r = (await client.callTool({ name, arguments: args })) as ToolResult;
-  const text = r.content[0]!.text;
+async function call(name: string, args: Record<string, unknown> = {}): Promise<{ ok: boolean; data: unknown; text: string }> {
+  const r = await client.callTool({ name, arguments: args });
+  const content: unknown = Array.isArray(r.content) ? r.content[0] : undefined;
+  if (!content || typeof content !== "object" || !("text" in content) || typeof content.text !== "string") {
+    throw new Error(`${name} did not return text`);
+  }
+  const { text } = content;
   let data: unknown = text;
   try {
     data = JSON.parse(text);
@@ -68,18 +72,22 @@ describe("MCP tools", () => {
       questions: [{ type: "multiple_choice", text: "Which instrument?", options: ["Piano", "Flute"], correct: [1] }],
     });
     expect(created.ok).toBe(true);
-    const quizId = created.data.id;
-    const questionId = created.data.questions[0].id;
+    const quiz = Quiz.parse(created.data);
+    const quizId = quiz.id;
+    const [question] = quiz.questions;
+    if (!question) throw new Error("The new quiz did not contain the submitted question");
+    const questionId = question.id;
     const uploaded = await call("upload_question_audio", { base64: Buffer.from(silentMp3()).toString("base64") });
     expect(uploaded.ok).toBe(true);
-    expect(uploaded.data.ref).toMatch(/^media\/[a-f0-9]{64}\.mp3$/);
-    expect(uploaded.data.minTimeLimitSec).toBe(14);
-    const patch = { quizId, questionId, audio: uploaded.data.ref, type: "audio" };
+    const upload = AudioUpload.parse(uploaded.data);
+    expect(upload.ref).toMatch(/^media\/[a-f0-9]{64}\.mp3$/);
+    expect(upload.minTimeLimitSec).toBe(14);
+    const patch = { quizId, questionId, audio: upload.ref, type: "audio" };
     const tooShort = await call("update_question", { ...patch, timeLimitSec: 13 });
     expect(tooShort.ok).toBe(false);
     expect(tooShort.text).toContain("at least 14 seconds");
     const saved = await call("update_question", { ...patch, timeLimitSec: 14 });
-    expect(saved).toMatchObject({ ok: true, data: { type: "audio", audio: uploaded.data.ref, options: ["Piano", "Flute"], correct: [1] } });
+    expect(saved).toMatchObject({ ok: true, data: { type: "audio", audio: upload.ref, options: ["Piano", "Flute"], correct: [1] } });
     const converted = await call("update_question", { quizId, questionId, type: "multiple_choice" });
     expect(converted.data).toMatchObject({ type: "multiple_choice", options: ["Piano", "Flute"], correct: [1] });
     expect(converted.data).not.toHaveProperty("audio");
@@ -96,14 +104,15 @@ describe("MCP tools", () => {
       ],
     });
     expect(created.ok).toBe(true);
-    const id = created.data.id as string;
+    const id = Quiz.parse(created.data).id;
 
-    expect((await call("list_quizzes")).data[0]).toMatchObject({ id, questionCount: 2 });
+    expect(QuizSummaries.parse((await call("list_quizzes")).data)[0]).toMatchObject({ id, questionCount: 2 });
 
     const added = await call("add_question", { quizId: id, question: { type: "true_false", text: "Earth is round", correct: [0] }, position: 0 });
     expect(added.ok).toBe(true);
 
-    const [q0, q1, q2] = (await call("get_quiz", { id })).data.questions;
+    const [q0, q1, q2] = Quiz.parse((await call("get_quiz", { id })).data).questions;
+    if (!q0 || !q1 || !q2) throw new Error("Expected three questions after adding Earth");
     expect(q0.text).toBe("Earth is round");
 
     const upd = await call("update_question", { quizId: id, questionId: q1.id, options: ["Saturn", "Jupiter"], correct: [0, 1] });
@@ -120,10 +129,10 @@ describe("MCP tools", () => {
     const png = join(t.dir, "x.png");
     writeFileSync(png, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]));
     const img = await call("set_question_image", { quizId: id, questionId: q1.id, path: png });
-    expect(img.data.image).toMatch(/^media\/.*\.png$/);
+    expect(Question.parse(img.data).image).toMatch(/^media\/.*\.png$/);
     const img64 = await call("set_question_image", { quizId: id, questionId: q2.id, base64: "iVBORw0KGgoAAAABAgM=" });
     expect(img64.ok).toBe(true);
-    expect((await call("remove_question_image", { quizId: id, questionId: q1.id })).data.image).toBeUndefined();
+    expect(Question.parse((await call("remove_question_image", { quizId: id, questionId: q1.id })).data).image).toBeUndefined();
 
     expect((await call("delete_quiz", { id })).ok).toBe(true);
     expect(store.list()).toEqual([]);
@@ -163,7 +172,7 @@ describe("MCP over HTTP", () => {
       },
     });
     await c.connect(transport);
-    const r = (await c.callTool({ name: "create_quiz", arguments: { title: "Via HTTP" } })) as ToolResult;
+    const r = await c.callTool({ name: "create_quiz", arguments: { title: "Via HTTP" } });
     expect(r.isError).toBeFalsy();
     expect(store.list().some((q) => q.title === "Via HTTP")).toBe(true);
     expect(await getStatus).toBe(405);

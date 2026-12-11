@@ -33,11 +33,11 @@ export const MUSIC_EXTENSIONS: Record<string, string> = {
   flac: "audio/flac",
 };
 
-const TRACK_IDS = new Set<string>(MUSIC_TRACKS.map((t) => t.id));
+const TRACK_IDS = new Map<string, MusicTrackId>(MUSIC_TRACKS.map(({ id }) => [id, id]));
 
 export function musicTrackForFile(fileName: string): MusicTrackId | null {
   const m = /^([a-z-]+)\.([a-z0-9]+)$/i.exec(fileName);
-  if (!m || !MUSIC_EXTENSIONS[m[2]!.toLowerCase()]) return null;
-  const id = m[1]!.toLowerCase();
-  return TRACK_IDS.has(id) ? (id as MusicTrackId) : null;
+  const [, stem, extension] = m ?? [];
+  if (stem === undefined || extension === undefined || !Object.hasOwn(MUSIC_EXTENSIONS, extension.toLowerCase())) return null;
+  return TRACK_IDS.get(stem.toLowerCase()) ?? null;
 }

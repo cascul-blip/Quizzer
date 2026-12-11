@@ -7,11 +7,15 @@ import { setPhoneArt } from "../../src/client/shared/phone-art.ts";
 import type { DuelPhase, HostDuelState, PlayerDuelView } from "../../src/shared/modes/duel.ts";
 import type { HostView } from "../../src/shared/protocol.ts";
 import type { SeasonTheme } from "../../src/shared/themed-modes.ts";
+import { isSeasonTheme } from "../../src/shared/themed-modes.ts";
 
 type Fixture = Record<DuelPhase, { host: HostDuelState; phone: PlayerDuelView }>;
+const phases = ["intro", "open", "reveal", "podium"] as const satisfies readonly DuelPhase[];
+const findPhase = (value: string | null) => phases.find((phase) => phase === value);
+
 function Review({ fixture, phone }: { fixture: Fixture; phone: boolean }) {
   const query = new URLSearchParams(location.search);
-  const [phase, setPhase] = useState<DuelPhase>((query.get("phase") as DuelPhase) || "reveal");
+  const [phase, setPhase] = useState<DuelPhase>(findPhase(query.get("phase")) ?? "reveal");
   const [theme, setTheme] = useState<SeasonTheme>(query.get("theme") === "classic" ? "classic" : "christmas");
   const [draw, setDraw] = useState(false);
   const [swap, setSwap] = useState(false);
@@ -56,15 +60,29 @@ function Review({ fixture, phone }: { fixture: Fixture; phone: boolean }) {
       >
         <label>
           Theme{" "}
-          <select aria-label="Theme" value={theme} onChange={(e) => setTheme(e.currentTarget.value as SeasonTheme)}>
+          <select
+            aria-label="Theme"
+            value={theme}
+            onChange={(e) => {
+              const value = e.currentTarget.value;
+              if (isSeasonTheme(value)) setTheme(value);
+            }}
+          >
             <option value="christmas">Christmas</option>
             <option value="classic">Classic</option>
           </select>
         </label>
         <label>
           Phase{" "}
-          <select aria-label="Phase" value={phase} onChange={(e) => setPhase(e.currentTarget.value as DuelPhase)}>
-            {["intro", "open", "reveal", "podium"].map((p) => (
+          <select
+            aria-label="Phase"
+            value={phase}
+            onChange={(e) => {
+              const value = findPhase(e.currentTarget.value);
+              if (value) setPhase(value);
+            }}
+          >
+            {phases.map((p) => (
               <option value={p}>{p}</option>
             ))}
           </select>

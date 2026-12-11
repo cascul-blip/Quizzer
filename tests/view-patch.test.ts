@@ -28,7 +28,7 @@ describe("diffView / applyPatch", () => {
       [{ v: [1] }, { v: "now a string" }],
       [{ same: { deep: [1, 2] } }, { same: { deep: [1, 2] } }],
     ];
-    for (const [a, b] of cases) expect(roundTrip(a, b)).toEqual(b as object);
+    for (const [a, b] of cases) expect(roundTrip(a, b)).toEqual(b);
   });
 
   test("sends only what changed", () => {
@@ -55,6 +55,22 @@ describe("diffView / applyPatch", () => {
     expect(next).not.toBe(view);
     // why: no ops still gives a new object, so a forced resync re-renders the page.
     expect(applyPatch(view, [])).not.toBe(view);
+  });
+
+  test("ignores a patch with a path that is absent from its baseline", () => {
+    const view = { round: 1, answer: null };
+    expect(
+      applyPatch(view, [
+        [["round"], 2],
+        [["answer", "choice"], 1],
+      ]),
+    ).toBe(view);
+  });
+
+  test("keeps keys that share names with object properties", () => {
+    const before = { toString: "old" };
+    const after = { ["__proto__"]: "new" };
+    expect(roundTrip(before, after)).toEqual(after);
   });
 });
 

@@ -136,7 +136,8 @@ export const Quiz = z.object({
   questions: z.array(Question),
 });
 export type Quiz = z.infer<typeof Quiz>;
-export type SavedQuiz = Quiz & { revision: string };
+export const SavedQuiz = Quiz.extend({ revision: z.string() });
+export type SavedQuiz = z.infer<typeof SavedQuiz>;
 
 export const QuizDraft = z.object({
   title: z.string().trim().min(1).max(120),
@@ -146,14 +147,16 @@ export const QuizDraft = z.object({
 });
 export type QuizDraft = z.infer<typeof QuizDraft>;
 
-export interface QuizSummary {
-  id: string;
-  title: string;
-  description: string;
-  questionCount: number;
-  updatedAt: string;
-  error?: string;
-}
+export const QuizSummary = z.object({
+  id: Quiz.shape.id,
+  title: z.string(),
+  description: Quiz.shape.description,
+  questionCount: z.number().int().nonnegative(),
+  updatedAt: Quiz.shape.updatedAt,
+  error: z.string().optional(),
+});
+export type QuizSummary = z.infer<typeof QuizSummary>;
+export const QuizSummaries = z.array(QuizSummary);
 
 export class ValidationError extends Error {}
 
@@ -217,7 +220,7 @@ export function normalizeQuestions(drafts: unknown[]): Question[] {
       taken.add(q.id);
       return q;
     } catch (e) {
-      throw new ValidationError(`questions.${i}: ${(e as Error).message}`);
+      throw new ValidationError(`questions.${i}: ${e instanceof Error ? e.message : String(e)}`);
     }
   });
 }

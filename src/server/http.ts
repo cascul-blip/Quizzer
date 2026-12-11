@@ -3,6 +3,7 @@ import type { Server } from "bun";
 import adminPage from "../client/admin/index.html";
 import hostPage from "../client/host/index.html";
 import playerPage from "../client/player/index.html";
+import type { AudioUpload, ImageUpload, MusicLibrary, ServerInfo } from "../shared/api-schemas.ts";
 import { MUSIC_EXTENSIONS } from "../shared/music-tracks.ts";
 import { BASE_VERSION_HEADER, QUIZ_REVISION_HEADER } from "../shared/quiz-constants.ts";
 import { ValidationError } from "../shared/quiz-schema.ts";
@@ -124,30 +125,31 @@ export function startServer(opts: ServerOptions): RunningServer {
       const len = Number(req.headers.get("content-length") ?? 0);
       if (len > MAX_MEDIA_BYTES) throw new ValidationError("Image is larger than 5 MB");
       const ref = await store.saveMedia(new Uint8Array(await req.arrayBuffer()));
-      return json({ ref }, 201);
+      return json({ ref } satisfies ImageUpload, 201);
     }
 
     if (path === "/api/media/audio" && method === "POST") {
-      return json(store.saveAudio(await readAudioUpload(req)), 201);
+      return json(store.saveAudio(await readAudioUpload(req)) satisfies AudioUpload, 201);
     }
 
     if (path === "/api/music" && method === "GET") {
       const files = Object.fromEntries(Object.entries(store.musicFiles()).map(([id, name]) => [id, `/music/${encodeURIComponent(name)}`]));
-      return json({ dir: store.musicDir, files });
+      return json({ dir: store.musicDir, files } satisfies MusicLibrary);
     }
 
     if (path === "/api/info" && method === "GET") {
+      const port = hub.join.port;
       return json({
         version,
         dataDir: store.dataDir,
         musicDir: store.musicDir,
-        port: server.port,
+        port,
         joinUrl: hub.join.url(),
         mcp: {
-          httpUrl: `http://localhost:${server.port}/mcp`,
+          httpUrl: `http://localhost:${port}/mcp`,
           stdioCommand: [process.execPath, ...(isCompiled() ? [] : [Bun.main]), "mcp", "--data-dir", store.dataDir],
         },
-      });
+      } satisfies ServerInfo);
     }
 
     if (path === "/api/results/latest.csv" && method === "GET") {
@@ -183,9 +185,10 @@ export function startServer(opts: ServerOptions): RunningServer {
 
       if (path.startsWith("/music/")) {
         const name = decodePath(path.slice("/music/".length));
-        const file = name === null ? null : store.musicFile(name);
+        if (name === null) return new Response("Not found", { status: 404 });
+        const file = store.musicFile(name);
         if (!file) return new Response("Not found", { status: 404 });
-        const ext = name!.slice(name!.lastIndexOf(".") + 1).toLowerCase();
+        const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
         return new Response(Bun.file(file), { headers: { "content-type": MUSIC_EXTENSIONS[ext] ?? "application/octet-stream", "cache-control": "no-cache" } });
       }
 
@@ -207,7 +210,7 @@ export function startServer(opts: ServerOptions): RunningServer {
           if (e instanceof ValidationError) return errorJson(e.message, 400);
           if (e instanceof NotFoundError) return errorJson(e.message, 404);
           if (e instanceof ConflictError) return errorJson(e.message, 409);
-          log(`API error ${req.method} ${path}: ${(e as Error).stack ?? e}`);
+          log(`API error ${req.method} ${path}: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
           return errorJson("Internal error", 500);
         }
       }
@@ -226,12 +229,14 @@ export function startServer(opts: ServerOptions): RunningServer {
     },
   });
 
-  hub.join.port = server.port!;
+  const port = server.port;
+  if (port === undefined) throw new Error("HTTP server did not bind to a port");
+  hub.join.port = port;
 
   return {
     server,
     hub,
-    port: server.port!,
+    port,
     async stop() {
       hub.closeGame();
       await server.stop(true);

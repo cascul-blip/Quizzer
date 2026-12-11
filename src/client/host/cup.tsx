@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "preact/hooks";
 import { CUP_MAX_CUPS, CUP_MIN_CUPS, cupPodiumAwards } from "../../shared/modes/cup.ts";
 import type { HostView } from "../../shared/protocol.ts";
-import type { ScreenOf, SeasonTheme } from "../../shared/themed-modes.ts";
-import { modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
+import type { ScreenOf } from "../../shared/themed-modes.ts";
+import { isSeasonTheme, modeTheme, themedLabel, themedTrack } from "../../shared/themed-modes.ts";
 import { Avatar } from "../shared/avatar-art.tsx";
 import type { SaloonMode } from "../shared/cup-art.tsx";
 import { SaloonScene, TABLE_CENTER } from "../shared/cup-art.tsx";
@@ -265,8 +265,10 @@ function CupSettings({ settings, send }: LobbySettingsProps<"cup">) {
         <select
           aria-label="Cup theme"
           value={modeTheme("cup", settings.theme)}
-          // checked: the select only offers the season themes, and the server refuses any other (pickTheme)
-          onChange={(e) => send({ type: "host.setModeSettings", mode: "cup", settings: { cups: settings.cups, theme: e.currentTarget.value as SeasonTheme } })}
+          onChange={(e) => {
+            const theme = e.currentTarget.value;
+            if (isSeasonTheme(theme)) send({ type: "host.setModeSettings", mode: "cup", settings: { cups: settings.cups, theme } });
+          }}
         >
           <option value="christmas">🎄 Santa's Workshop</option>
           <option value="classic">☠️ Normal</option>

@@ -1,15 +1,16 @@
+import type { TargetedPointerEvent } from "preact";
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { ZodType } from "zod";
+import { ApiError, AudioUpload, ImageUpload, MusicLibrary, ServerInfo } from "../../shared/api-schemas.ts";
 import { MUSIC_TRACKS } from "../../shared/music-tracks.ts";
 import type { AudioRef } from "../../shared/quiz-constants.ts";
 import {
   DEFAULT_TIME_LIMIT,
-  isAudioRef,
   MAX_IMAGE_SIDE,
   MAX_MEDIA_BYTES,
   MAX_OPTIONS,
   MAX_PIN_SPOTS,
-  MAX_TIME_LIMIT,
   MIN_OPTIONS,
   newId,
   pinLabel,
@@ -17,25 +18,33 @@ import {
   TF_OPTIONS,
   TIME_LIMITS,
 } from "../../shared/quiz-constants.ts";
-import type { QuestionType, Quiz, QuizSummary, SavedQuiz } from "../../shared/quiz-schema.ts";
+import type { QuestionType, QuizSummary } from "../../shared/quiz-schema.ts";
+import { formatZodError, Quiz, QuizDraft, QuizSummaries, SavedQuiz } from "../../shared/quiz-schema.ts";
 import { PinBoard } from "../shared/pin.tsx";
 import { Tex } from "../shared/tex.tsx";
 import { optionColor, Shape, Toast } from "../shared/ui.tsx";
 import type { Draft, EditableQuestion } from "./save-quiz-draft.ts";
 import { saveQuizDraft, toDraft } from "./save-quiz-draft.ts";
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+async function request(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(path, init);
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
     try {
-      message = (await res.json()).error ?? message;
+      const parsed = ApiError.safeParse(await res.json());
+      if (parsed.success) message = parsed.data.error;
     } catch {
       // why: a non-JSON error body keeps the status text as the message
     }
     throw Object.assign(new Error(message), { status: res.status });
   }
-  return res.status === 204 ? (undefined as T) : res.json();
+  return res;
+}
+
+async function api<T>({ path, schema, init }: { path: string; schema: ZodType<T>; init?: RequestInit }): Promise<T> {
+  const res = await request(path, init);
+  const data: unknown = await res.json();
+  return schema.parse(data);
 }
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -43,15 +52,6 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
-
-interface Info {
-  version: string;
-  dataDir: string;
-  musicDir: string;
-  port: number;
-  joinUrl: string;
-  mcp: { httpUrl: string; stdioCommand: string[] };
-}
 
 function openHost(quizId?: string) {
   window.open(quizId ? `/host?quiz=${encodeURIComponent(quizId)}` : "/host", "quizzer-host");
@@ -98,17 +98,17 @@ function App() {
 
 function Library({ notify }: { notify: (m: string) => void }) {
   const [quizzes, setQuizzes] = useState<QuizSummary[] | null>(null);
-  const [info, setInfo] = useState<Info | null>(null);
+  const [info, setInfo] = useState<ServerInfo | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
   const load = () =>
-    api<QuizSummary[]>("/api/quizzes")
+    api({ path: "/api/quizzes", schema: QuizSummaries })
       .then(setQuizzes)
-      .catch((e) => notify(e.message));
+      .catch((e: unknown) => notify(e instanceof Error ? e.message : String(e)));
 
   useEffect(() => {
     load();
-    api<Info>("/api/info").then(setInfo, () => {});
+    api({ path: "/api/info", schema: ServerInfo }).then(setInfo, () => {});
     // why: agents may edit quizzes via MCP while this page is open
     const onFocus = () => load();
     window.addEventListener("focus", onFocus);
@@ -119,43 +119,42 @@ function Library({ notify }: { notify: (m: string) => void }) {
     const title = prompt("Quiz title:");
     if (!title?.trim()) return;
     try {
-      const q = await api<Quiz>("/api/quizzes", jsonInit("POST", { title: title.trim() }));
+      const q = await api({ path: "/api/quizzes", schema: Quiz, init: jsonInit("POST", { title: title.trim() }) });
       location.hash = `#/edit/${q.id}`;
     } catch (e) {
-      notify((e as Error).message);
+      notify(e instanceof Error ? e.message : String(e));
     }
   }
 
   async function importFile(file: File) {
     try {
-      const data = JSON.parse(await file.text());
-      const q = await api<Quiz>(
-        "/api/quizzes",
-        jsonInit("POST", { title: data.title, description: data.description, settings: data.settings, questions: data.questions }),
-      );
+      const data: unknown = JSON.parse(await file.text());
+      const draft = QuizDraft.safeParse(data);
+      if (!draft.success) throw new Error(formatZodError(draft.error));
+      const q = await api({ path: "/api/quizzes", schema: Quiz, init: jsonInit("POST", draft.data) });
       notify(`Imported "${q.title}"`);
       load();
     } catch (e) {
-      notify(`Import failed: ${(e as Error).message}`);
+      notify(`Import failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
   async function duplicate(id: string) {
     try {
-      await api("/api/quizzes/" + encodeURIComponent(id) + "/duplicate", { method: "POST" });
+      await request("/api/quizzes/" + encodeURIComponent(id) + "/duplicate", { method: "POST" });
       load();
     } catch (e) {
-      notify((e as Error).message);
+      notify(e instanceof Error ? e.message : String(e));
     }
   }
 
   async function remove(q: QuizSummary) {
     if (!confirm(`Delete "${q.title}"? This cannot be undone.`)) return;
     try {
-      await api("/api/quizzes/" + encodeURIComponent(q.id), { method: "DELETE" });
+      await request("/api/quizzes/" + encodeURIComponent(q.id), { method: "DELETE" });
       load();
     } catch (e) {
-      notify((e as Error).message);
+      notify(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -251,7 +250,7 @@ function Library({ notify }: { notify: (m: string) => void }) {
 function MusicPanel({ dir }: { dir: string }) {
   const [files, setFiles] = useState<Record<string, string>>({});
   useEffect(() => {
-    api<{ files: Record<string, string> }>("/api/music").then(
+    api({ path: "/api/music", schema: MusicLibrary }).then(
       (r) => setFiles(r.files),
       () => {},
     );
@@ -294,7 +293,7 @@ function shellQuote(arg: string): string {
   return /^[\w@%+=:,./\\-]+$/.test(arg) ? arg : `"${arg.replace(/(["\\$`])/g, "\\$1")}"`;
 }
 
-function InfoPanel({ info, notify }: { info: Info; notify: (m: string) => void }) {
+function InfoPanel({ info, notify }: { info: ServerInfo; notify: (m: string) => void }) {
   const stdio = `claude mcp add quizzer -- ${info.mcp.stdioCommand.map(shellQuote).join(" ")}`;
   const http = `claude mcp add --transport http quizzer ${info.mcp.httpUrl}`;
   const [cmd, ...args] = info.mcp.stdioCommand;
@@ -393,12 +392,12 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
   const uploadingAudio = audioUploads.size > 0;
 
   useEffect(() => {
-    api<SavedQuiz>(`/api/quizzes/${encodeURIComponent(id)}`)
+    api({ path: `/api/quizzes/${encodeURIComponent(id)}`, schema: SavedQuiz })
       .then((q) => {
         setSaved(q);
         setDraft(toDraft(q));
       })
-      .catch((e) => setLoadError(e.message));
+      .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : String(e)));
   }, [id]);
 
   const dirty = useMemo(() => !!saved && !!draft && JSON.stringify(toDraft(saved)) !== JSON.stringify(draft), [saved, draft]);
@@ -422,7 +421,7 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
         (submitted, revision) => {
           const init = jsonInit("PUT", { ...submitted, createdAt: saved.createdAt, updatedAt: saved.updatedAt });
           if (revision !== undefined) init.headers = { ...init.headers, [QUIZ_REVISION_HEADER]: revision };
-          return api<SavedQuiz>(`/api/quizzes/${encodeURIComponent(id)}`, init);
+          return api({ path: `/api/quizzes/${encodeURIComponent(id)}`, schema: SavedQuiz, init });
         },
         () => confirm("This quiz changed since you opened it. Save your current draft over those changes?"),
       );
@@ -435,11 +434,11 @@ function Editor({ id, notify }: { id: string; notify: (m: string) => void }) {
       notify(result.allSaved ? "Saved" : "Earlier edits saved. Your latest edits are still open.");
       return result.allSaved;
     } catch (e) {
-      if ((e as { status?: number }).status === 404) {
+      if (e instanceof Error && "status" in e && e.status === 404) {
         notify("This quiz was deleted. Your draft is still open.");
         return false;
       }
-      notify(`Not saved: ${(e as Error).message}`);
+      notify(`Not saved: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     } finally {
       setSaving(false);
@@ -669,10 +668,10 @@ function QuestionEditor(props: {
     setUploading(true);
     try {
       const body = await shrinkImageForUpload(file);
-      const { ref } = await api<{ ref: string }>("/api/media", { method: "POST", headers: { "content-type": body.type }, body });
+      const { ref } = await api({ path: "/api/media", schema: ImageUpload, init: { method: "POST", headers: { "content-type": body.type }, body } });
       onUpdateCurrentQuestion((current) => ({ ...current, image: ref }));
     } catch (e) {
-      notify(`Image upload failed: ${(e as Error).message}`);
+      notify(`Image upload failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setUploading(false);
     }
@@ -875,25 +874,12 @@ function QuestionAudioEditor({
     currentUpload.current = attempt;
     setUploads((uploads) => new Set(uploads).add(questionId));
     try {
-      const result = await api<unknown>("/api/media/audio", {
-        method: "POST",
-        body: file,
-        signal: attempt.signal,
-      });
+      const response = await request("/api/media/audio", { method: "POST", body: file, signal: attempt.signal });
+      const data: unknown = await response.json();
       if (attempt.signal.aborted) return;
-      if (!result || typeof result !== "object" || !("ref" in result) || !("minTimeLimitSec" in result)) {
-        throw new Error("The server sent an invalid MP3 upload response.");
-      }
-      const { ref, minTimeLimitSec } = result;
-      if (
-        !isAudioRef(ref) ||
-        typeof minTimeLimitSec !== "number" ||
-        !Number.isInteger(minTimeLimitSec) ||
-        minTimeLimitSec < 1 ||
-        minTimeLimitSec > MAX_TIME_LIMIT
-      ) {
-        throw new Error("The server sent an invalid MP3 upload response.");
-      }
+      const result = AudioUpload.safeParse(data);
+      if (!result.success) throw new Error("The server sent an invalid MP3 upload response.");
+      const { ref, minTimeLimitSec } = result.data;
       update((q) => (q.type === "audio" ? { ...q, audio: ref, timeLimitSec: Math.max(q.timeLimitSec, minTimeLimitSec) } : q));
     } catch (error) {
       if (!attempt.signal.aborted && error instanceof Error) notify(`Audio upload failed: ${error.message}`);
@@ -942,11 +928,11 @@ function PinSpotsEditor({ q, onChange, onRemove }: { q: EditableQuestion; onChan
     onChange({ ...q, spots: [...spots, { x: xFraction, y: yFraction }], options: [...q.options, pinLabel(n)] });
   }
 
-  const onDown = (e: PointerEvent) => {
-    const el = (e.target as Element).closest?.("[data-spot]");
+  const onDown = (e: TargetedPointerEvent<HTMLDivElement>) => {
+    const el = e.target instanceof Element ? e.target.closest("[data-spot]") : null;
     if (!el) return;
     e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { i: Number(el.getAttribute("data-spot")), x0: e.clientX, y0: e.clientY, moved: false };
   };
   const onMove = (e: PointerEvent) => {
