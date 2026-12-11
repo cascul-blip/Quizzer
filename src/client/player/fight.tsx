@@ -39,6 +39,7 @@ export function FightPlayer(props: { view: PlayerFightView; send: Send }) {
 }
 
 function FightPlayerContent({ view, send }: { view: PlayerFightView; send: Send }) {
+  const secs = useCountdown(view.phaseRemainingMs, view.phase);
   const colors = view.teams.map((t) => t.color);
 
   const [cleared, setCleared] = useState<{ seq: number; repaired: boolean } | null>(null);
@@ -118,18 +119,21 @@ function FightPlayerContent({ view, send }: { view: PlayerFightView; send: Send 
           </div>
         )
       }
-      countdownMs={view.phaseRemainingMs}
-      countdown={
-        <>
-          <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
-            Team {view.team.name}
-          </div>
-          <p class="muted">Answer questions to earn moves. Every {CORRECT_PER_DECISION} correct answers, attack the other tower or repair yours!</p>
-        </>
-      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
+              Team {view.team.name}
+            </div>
+            <p class="muted">Answer questions to earn moves. Every {CORRECT_PER_DECISION} correct answers, attack the other tower or repair yours!</p>
+          </>
+        ),
+      }}
       podium={<FightResult view={view} />}
       activity={activity}
-      rightText={view.state === "decide" || view.state === "aim" ? "⚔️ Your move!" : "Correct!"}
+      feedbackText={view.state === "decide" || view.state === "aim" ? "⚔️ Your move!" : "Correct!"}
     />
   );
 }

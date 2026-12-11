@@ -75,15 +75,18 @@ function TowerPlayerContent({ view, send }: { view: PlayerTowerView; send: Send 
           <span class="score">{view.phase === "playing" ? formatClock(secs) : `Team ${view.team.name}`}</span>
         </>
       }
-      countdownMs={view.remainingMs}
-      countdown={
-        <>
-          <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
-            Team {view.team.name}
-          </div>
-          <p class="muted">Answer questions to earn blocks. Every {BLOCKS_PER_BUILD} correct answers, you get to build!</p>
-        </>
-      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
+              Team {view.team.name}
+            </div>
+            <p class="muted">Answer questions to earn blocks. Every {BLOCKS_PER_BUILD} correct answers, you get to build!</p>
+          </>
+        ),
+      }}
       podium={<TowerResult view={view} />}
       activity={
         build ? (
@@ -106,7 +109,7 @@ function TowerPlayerContent({ view, send }: { view: PlayerTowerView; send: Send 
           </div>
         )
       }
-      rightText={view.state === "build" ? "+1 block. Build time!" : "+1 block"}
+      feedbackText={view.state === "build" ? "+1 block. Build time!" : "+1 block"}
       overlays={<MonsterNotice event={view.monsterEvent} egg={view.egg} />}
     />
   );

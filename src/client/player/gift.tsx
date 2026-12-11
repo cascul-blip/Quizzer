@@ -74,14 +74,16 @@ export function GiftPlayer({ view, send }: { view: PlayerGiftView; send: Send })
           </span>
         </>
       }
-      countdownMs={view.remainingMs}
-      countdown={(secs) => (
-        <main class="center">
-          <h1>{secs}</h1>
-          <p>Get five questions right to open Santa’s chest.</p>
-          <p>Tap gifts and power-ups. Dodge the duds.</p>
-        </main>
-      )}
+      countdown={{
+        kind: "custom",
+        content: (
+          <main class="center">
+            <h1>{Math.max(1, seconds)}</h1>
+            <p>Get five questions right to open Santa’s chest.</p>
+            <p>Tap gifts and power-ups. Dodge the duds.</p>
+          </main>
+        ),
+      }}
       podium={
         <main class="center">
           <h1>{view.rank !== null && `${ordinal(view.rank)} place`}</h1>
@@ -97,8 +99,7 @@ export function GiftPlayer({ view, send }: { view: PlayerGiftView; send: Send })
           </main>
         ) : undefined
       }
-      showFeedback={view.phase === "playing"}
-      rightText="Correct!"
+      feedbackText={view.phase === "playing" ? "Correct!" : null}
     />
   );
 }

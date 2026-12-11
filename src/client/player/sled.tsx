@@ -5,6 +5,7 @@ import type { ClientMsg } from "../../shared/protocol.ts";
 import { GlyphSymbol } from "../shared/glyph-symbol.tsx";
 import type { Rev } from "../shared/sounds.ts";
 import { play, startRev } from "../shared/sounds.ts";
+import { useCountdown } from "../shared/ui.tsx";
 import { winterGradient } from "../shared/winter-gradient.ts";
 import { StreamedPhoneStage } from "./streamed-phone-stage.tsx";
 
@@ -18,6 +19,7 @@ const BOOST_RETRY_MS = 1500;
 const NEXT_ANSWER_TAP_GUARD_MS = 1200;
 
 export function SledPlayer({ view, send }: { view: PlayerSledView; send: Send }) {
+  const secs = useCountdown(view.phaseRemainingMs, `${view.phase}:${view.level}`);
   const [afterBoost, setAfterBoost] = useState(false);
   const afterTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(afterTimer.current), []);
@@ -70,21 +72,23 @@ export function SledPlayer({ view, send }: { view: PlayerSledView; send: Send })
           <span class="score">{view.distance} m</span>
         </>
       }
-      countdownMs={view.phaseRemainingMs}
-      countdownKey={`${view.phase}:${view.level}`}
-      countdown={
-        <>
-          <div class="sled-emoji">🐕🛷🎄</div>
-          <h1>Get ready!</h1>
-          <p class="muted">
-            Answer questions to earn boosts. Every {CORRECT_PER_BOOST} correct answers, hold the boost button to send the sled racing away from the Christmas
-            goblin!
-          </p>
-        </>
-      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="sled-emoji">🐕🛷🎄</div>
+            <h1>Get ready!</h1>
+            <p class="muted">
+              Answer questions to earn boosts. Every {CORRECT_PER_BOOST} correct answers, hold the boost button to send the sled racing away from the Christmas
+              goblin!
+            </p>
+          </>
+        ),
+      }}
       podium={<SledResult view={view} />}
       activity={activity}
-      rightText={view.state === "boost" ? "⚡ Boost ready!" : "Correct!"}
+      feedbackText={view.state === "boost" ? "⚡ Boost ready!" : "Correct!"}
     />
   );
 }

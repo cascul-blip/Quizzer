@@ -37,21 +37,21 @@ export function RobotPlayer({ view, send }: { view: PlayerRobotView; send: Send 
           )}
         </>
       }
-      countdownMs={view.phaseRemainingMs}
-      countdownKey={`${view.phase}-${view.round}`}
-      countdown={
-        <>
-          <div class="robot-emoji">{SKIN_TEXT.emoji}</div>
-          <p class="muted">
-            Answer questions to earn moves. When it's time to move, get off the red Xs before {SKIN_TEXT.attacker} {SKIN_TEXT.attack}!
-          </p>
-        </>
-      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="robot-emoji">{SKIN_TEXT.emoji}</div>
+            <p class="muted">
+              Answer questions to earn moves. When it's time to move, get off the red Xs before {SKIN_TEXT.attacker} {SKIN_TEXT.attack}!
+            </p>
+          </>
+        ),
+      }}
       podium={<RobotResult view={view} />}
       activity={activity}
-      // why: unmounted outside the quiz so a lingering ✗ (and its wait) never blocks moving.
-      showFeedback={view.phase === "quiz"}
-      rightText={view.me.out ? "Correct!" : "+1 move ⚡"}
+      feedbackText={view.phase === "quiz" ? (view.me.out ? "Correct!" : "+1 move ⚡") : null}
     />
   );
 }

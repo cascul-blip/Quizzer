@@ -90,22 +90,24 @@ function CupPlayerContent({ view, send }: { view: PlayerCupView; send: Send }) {
         </>
       }
       afterHeader={timed && <PhoneBar view={view} />}
-      countdownMs={view.phaseRemainingMs}
-      countdownKey={`${view.phase}-${view.round}`}
-      countdown={
-        <>
-          <div class="cup-emoji">{christmas ? "☕" : "🤠"}</div>
-          <h1>{christmas ? "Cup of Cheer" : "Cup of Death"}</h1>
-          <p class="muted">
-            {christmas
-              ? "Roll the die and answer that many questions before time runs out. Fall short and sip some cocoa. One cup is supercharged: shake, sparkle and blast off!"
-              : "Roll the die, then answer that many questions right before time runs out. Fall short and you'll have to drink. One cup is poisoned!"}
-          </p>
-        </>
-      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="cup-emoji">{christmas ? "☕" : "🤠"}</div>
+            <h1>{christmas ? "Cup of Cheer" : "Cup of Death"}</h1>
+            <p class="muted">
+              {christmas
+                ? "Roll the die and answer that many questions before time runs out. Fall short and sip some cocoa. One cup is supercharged: shake, sparkle and blast off!"
+                : "Roll the die, then answer that many questions right before time runs out. Fall short and you'll have to drink. One cup is poisoned!"}
+            </p>
+          </>
+        ),
+      }}
       podium={<CupResult view={view} />}
       activity={activity}
-      rightText={me.out ? "Correct!" : me.safe ? "Safe! 😅" : `${me.progress}/${me.target}`}
+      feedbackText={me.out ? "Correct!" : me.safe ? "Safe! 😅" : `${me.progress}/${me.target}`}
     />
   );
 }

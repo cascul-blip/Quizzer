@@ -40,6 +40,7 @@ export function SiegePlayer({ view, send }: { view: PlayerSiegeView; send: Send 
 }
 
 function SiegePlayerContent({ view, send }: { view: PlayerSiegeView; send: Send }) {
+  const secs = useCountdown(view.phase === "countdown" ? view.phaseRemainingMs : 0, view.phase);
   const christmas = useChristmasSiege();
   const playing = view.phase === "build" || view.phase === "wave";
   const [mapOpen, setMapOpen] = useState(false);
@@ -76,11 +77,21 @@ function SiegePlayerContent({ view, send }: { view: PlayerSiegeView; send: Send 
         </>
       }
       afterHeader={<AlertBanner alert={view.alert} />}
-      countdownMs={view.phaseRemainingMs}
-      countdown={() => <Countdown view={view} />}
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="cup-emoji">🛡️</div>
+            <p class="muted">
+              Every right answer adds {SIEGE_GOLD_PER_CORRECT} gold to your own purse. Tap Build to spend it on defenders. The monsters won't wait!
+            </p>
+          </>
+        ),
+      }}
       podium={<SiegeResult view={view} />}
       activity={view.result ? <SiegeResult view={view} /> : undefined}
-      rightText={`+${SIEGE_GOLD_PER_CORRECT} gold`}
+      feedbackText={`+${SIEGE_GOLD_PER_CORRECT} gold`}
       overlays={
         <>
           {playing && !mapOpen && view.question && (
@@ -118,17 +129,6 @@ function AlertBanner({ alert }: { alert: PlayerSiegeView["alert"] }) {
     <div class={`siege-alert ${shown.kind}`} role="status" key={shown.seq}>
       {ALERT_TEXT[shown.kind]}
     </div>
-  );
-}
-
-function Countdown({ view }: { view: PlayerSiegeView }) {
-  const secs = useCountdown(view.phaseRemainingMs, "countdown");
-  return (
-    <main class="center">
-      <div class="cup-emoji">🛡️</div>
-      <p class="muted">Every right answer adds {SIEGE_GOLD_PER_CORRECT} gold to your own purse. Tap Build to spend it on defenders. The monsters won't wait!</p>
-      <div class="tower-count">{Math.max(1, secs)}</div>
-    </main>
   );
 }
 

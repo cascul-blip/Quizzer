@@ -92,20 +92,22 @@ function LandPlayerContent({ view, send }: { view: PlayerLandView; send: Send })
           </span>
         </>
       }
-      countdownMs={view.remainingMs}
-      countdown={
-        <>
-          <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
-            <LandShape team={view.team.index} />
-            Team {view.team.name}
-          </div>
-          <p class="muted">Every {LAND_QUESTIONS_PER_ROUND} questions, your correct answers become tiles. Surround land to capture it!</p>
-        </>
-      }
+      countdown={{
+        kind: "standard",
+        seconds: secs,
+        copy: (
+          <>
+            <div class="team-badge big" style={{ background: view.team.color, color: teamInk(view.team.color) }}>
+              <LandShape team={view.team.index} />
+              Team {view.team.name}
+            </div>
+            <p class="muted">Every {LAND_QUESTIONS_PER_ROUND} questions, your correct answers become tiles. Surround land to capture it!</p>
+          </>
+        ),
+      }}
       podium={<LandResult view={view} />}
       activity={activity}
-      showFeedback={!board}
-      rightText="+1 tile"
+      feedbackText={board ? null : "+1 tile"}
       overlays={<ConqueredNotice event={view.conquered} />}
     />
   );
