@@ -1,6 +1,6 @@
 import { render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { HostView, ServerMsg } from "../../shared/protocol.ts";
+import type { HostView } from "../../shared/protocol.ts";
 import type { QuizSummary } from "../../shared/quiz-schema.ts";
 import { QuizSummaries } from "../../shared/quiz-schema.ts";
 import { loadCustomMusic, useMusic } from "../shared/music/index.ts";
@@ -24,7 +24,7 @@ function App() {
     const c = connect({
       onStatus: setStatus,
       onOpen: (send) => send({ type: "host.hello" }),
-      onMessage: (msg: ServerMsg) => {
+      onMessage: (msg) => {
         if (msg.type === "host.state") setView(msg.view);
         else if (msg.type === "error") setError(msg.message);
       },

@@ -24,9 +24,11 @@ export const TEAMS = [
 ] as const satisfies readonly { name: string; color: string; shape: TeamShape }[];
 export const MAX_TEAMS = TEAMS.length;
 
-export type PlayerMsg =
+export type PlayerConnectionMsg =
   /** why: avatar/accessory are the last pick remembered on the phone. */
-  { type: "join"; nickname: string; avatar?: string; accessory?: string } | { type: "resume"; token: string } | ProtocolOf<GameMode>["msg"];
+  { type: "join"; nickname: string; avatar?: string; accessory?: string } | { type: "resume"; token: string } | { type: "player.resync" };
+
+export type PlayerMsg = PlayerConnectionMsg | ProtocolOf<GameMode>["msg"];
 
 export type ModeSettingsMap = { [M in GameMode]: ProtocolOf<M>["settings"] };
 

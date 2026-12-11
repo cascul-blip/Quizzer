@@ -1,5 +1,7 @@
-import type { ClientMsg, PlayerView, ServerMsg } from "../../shared/protocol.ts";
+import type { ClientMsg, PlayerView } from "../../shared/protocol.ts";
+import type { ReceivedServerMessage } from "../../shared/server-message.ts";
 import { applyPatch } from "../../shared/view-patch.ts";
+import { isPhoneView } from "../../shared/view-schemas.ts";
 
 interface PhoneScreenState {
   view: PlayerView | null;
@@ -22,11 +24,13 @@ export class PhoneSession {
   private screen = initialPhoneScreen;
   private patchBaseline: PlayerView | null = null;
   private resuming = false;
+  private waitingForSnapshot = false;
 
   constructor(private readonly effects: PhoneSessionEffects) {}
 
   open(token: string | null): void {
     this.patchBaseline = null;
+    this.waitingForSnapshot = false;
     this.resuming = Boolean(token);
     if (token) {
       if (this.screen.view?.kind === "none") this.show({ view: null });
@@ -47,13 +51,20 @@ export class PhoneSession {
     this.show({ error: null });
   }
 
-  receive(message: ServerMsg): void {
+  receive(message: ReceivedServerMessage): void {
     switch (message.type) {
       case "player.state":
+        this.waitingForSnapshot = false;
         return this.updateView(message.view);
-      case "player.patch":
-        if (this.patchBaseline) this.updateView(applyPatch(this.patchBaseline, message.ops));
-        return;
+      case "connection.messageInvalid":
+        return this.requestSnapshot();
+      case "player.patch": {
+        if (this.waitingForSnapshot) return;
+        if (!this.patchBaseline) return this.requestSnapshot();
+        const result = applyPatch(this.patchBaseline, message.ops);
+        if (result.kind === "invalid" || !isPhoneView(result.view)) return this.requestSnapshot();
+        return this.updateView(result.view);
+      }
       case "joined":
         this.effects.saveToken(message.token);
         this.effects.preloadImages(message.images ?? []);
@@ -71,6 +82,12 @@ export class PhoneSession {
       case "error":
         this.show({ error: message.message, joining: false });
     }
+  }
+
+  private requestSnapshot(): void {
+    if (this.waitingForSnapshot) return;
+    this.waitingForSnapshot = true;
+    this.effects.send({ type: "player.resync" });
   }
 
   private updateView(view: PlayerView): void {

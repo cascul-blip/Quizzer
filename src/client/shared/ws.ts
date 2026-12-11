@@ -1,4 +1,6 @@
-import type { ClientMsg, ServerMsg } from "../../shared/protocol.ts";
+import type { ClientMsg } from "../../shared/protocol.ts";
+import type { ReceivedServerMessage } from "../../shared/server-message.ts";
+import { decodeServerMessage } from "../../shared/server-message.ts";
 
 export type ConnStatus = "connecting" | "open" | "closed";
 
@@ -12,7 +14,7 @@ interface Connection {
 
 export function connect(handlers: {
   onOpen: (send: (msg: ClientMsg) => void) => void;
-  onMessage: (msg: ServerMsg) => void;
+  onMessage: (msg: ReceivedServerMessage) => void;
   onStatus: (status: ConnStatus) => void;
 }): Connection {
   let ws: WebSocket | null = null;
@@ -40,12 +42,7 @@ export function connect(handlers: {
       handlers.onOpen(send);
     };
     sock.onmessage = (ev) => {
-      let msg: ServerMsg;
-      try {
-        msg = JSON.parse(ev.data);
-      } catch (e) {
-        return console.error("Bad message", e);
-      }
+      const msg = decodeServerMessage(ev.data);
       if (msg.type === "hello") {
         // why: a restarted server means this page may be running outdated code, so reload it.
         if (serverId && serverId !== msg.serverId) {

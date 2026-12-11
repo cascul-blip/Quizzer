@@ -5,7 +5,13 @@ import { applyPatch, diffView } from "../src/shared/view-patch.ts";
 import { FakeClock, tempDir } from "./helpers.ts";
 import { fakeHub, HubSocket } from "./hub-harness.ts";
 
-const roundTrip = (a: unknown, b: unknown) => applyPatch(structuredClone(a), diffView(a, b));
+function patched(a: unknown, ops: ReturnType<typeof diffView>): unknown {
+  const result = applyPatch(a, ops);
+  if (result.kind === "invalid") throw new Error("Expected a valid patch");
+  return result.view;
+}
+
+const roundTrip = (a: unknown, b: unknown) => patched(structuredClone(a), diffView(a, b));
 
 describe("diffView / applyPatch", () => {
   test("rebuilds the new view from the old one", () => {
@@ -48,13 +54,14 @@ describe("diffView / applyPatch", () => {
 
   test("copies along the changed path and shares the rest", () => {
     const view = { question: { text: "Q" }, board: { owners: [0, 1, 2] } };
-    const next = applyPatch(view, [[["board", "owners", 1], 5]]);
+    const next = patched(view, [[["board", "owners", 1], 5]]);
+    if (!next || typeof next !== "object" || !("board" in next) || !("question" in next)) throw new Error("Expected a view");
     expect(view.board.owners).toEqual([0, 1, 2]);
-    expect(next.board.owners).toEqual([0, 5, 2]);
+    expect(next.board).toEqual({ owners: [0, 5, 2] });
     expect(next.question).toBe(view.question);
     expect(next).not.toBe(view);
-    // why: no ops still gives a new object, so a forced resync re-renders the page.
-    expect(applyPatch(view, [])).not.toBe(view);
+    // why: no ops still gives a new object, so a forced refresh re-renders the page.
+    expect(patched(view, [])).not.toBe(view);
   });
 
   test("ignores a patch with a path that is absent from its baseline", () => {
@@ -64,7 +71,13 @@ describe("diffView / applyPatch", () => {
         [["round"], 2],
         [["answer", "choice"], 1],
       ]),
-    ).toBe(view);
+    ).toEqual({ kind: "invalid" });
+    expect(view.round).toBe(1);
+  });
+
+  test("rejects deletion of missing properties or array items", () => {
+    expect(applyPatch({ list: [1, 2] }, [[["missing"]]])).toEqual({ kind: "invalid" });
+    expect(applyPatch({ list: [1, 2] }, [[["list", 0]]])).toEqual({ kind: "invalid" });
   });
 
   test("keeps keys that share names with object properties", () => {

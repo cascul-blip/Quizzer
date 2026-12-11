@@ -2,7 +2,9 @@ import type { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub, SocketData } from "../src/server/ws.ts";
 import { GameHub as Hub } from "../src/server/ws.ts";
 import type { ClientMsg, HostView, PlayerView, ServerMsg } from "../src/shared/protocol.ts";
+import { decodeServerMessage } from "../src/shared/server-message.ts";
 import { applyPatch } from "../src/shared/view-patch.ts";
+import { isPhoneView } from "../src/shared/view-schemas.ts";
 import type { FakeClock } from "./helpers.ts";
 
 type HostState = Extract<ServerMsg, { type: "host.state" }>;
@@ -22,11 +24,17 @@ export abstract class MessageLog {
   private waiters: (() => void)[] = [];
   protected constructor(private readonly waitMs: number) {}
 
-  protected receive(msg: ServerMsg) {
+  protected receive(raw: unknown) {
+    const msg = decodeServerMessage(raw);
+    if (msg.type === "connection.messageInvalid") throw new Error("Invalid server message in the test harness");
     this.raw.push(msg);
     if (msg.type === "player.state") this.view = msg.view;
     if (msg.type === "joined") this.token = msg.token;
-    if (msg.type === "player.patch") this.view = applyPatch(this.view!, msg.ops);
+    if (msg.type === "player.patch") {
+      const result = applyPatch(this.view, msg.ops);
+      if (result.kind !== "applied" || !isPhoneView(result.view)) throw new Error("Invalid phone patch in the test harness");
+      this.view = result.view;
+    }
     this.msgs.push(msg.type === "player.patch" ? { type: "player.state", view: this.view! } : msg);
     this.waiters.splice(0).forEach((w) => w());
   }
@@ -77,7 +85,7 @@ export class HubSocket extends MessageLog {
   send(text: string, compress = false) {
     if (this.closed) return 0;
     this.compression.push(compress);
-    this.receive(JSON.parse(text));
+    this.receive(text);
     return text.length;
   }
   getBufferedAmount() {

@@ -150,6 +150,8 @@ export class GameHub {
 
   private handlePlayer(ws: WS, msg: ClientMsg): void {
     switch (msg.type) {
+      case "player.resync":
+        return this.views.resyncPhone(ws);
       case "join": {
         if (!this.game) throw new GameError("No game is open yet. Wait for the host.");
         const playerId = this.phoneAttachments.playerId(ws);

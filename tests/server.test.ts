@@ -12,7 +12,7 @@ import { MessageLog, pastThrottle, withoutTimers } from "./hub-harness.ts";
 class TestSocket extends MessageLog {
   private constructor(readonly ws: WebSocket) {
     super(2_000);
-    ws.onmessage = (e) => this.receive(JSON.parse(e.data));
+    ws.onmessage = (e) => this.receive(e.data);
   }
   static async open(url: string): Promise<TestSocket> {
     const ws = new WebSocket(url);
@@ -265,6 +265,15 @@ describe("WebSocket transport", () => {
     expect(s.ws.extensions).toContain("permessage-deflate");
     await s.waitFor((m) => m.type === "player.state");
     s.close();
+  });
+
+  test("a phone can request a full snapshot even when its view is unchanged", async () => {
+    const phone = await TestSocket.open(`ws://localhost:${srv.port}/ws`);
+    const initial = await phone.waitFor((m) => m.type === "player.state");
+    phone.sendMsg({ type: "player.resync" });
+    expect(await phone.waitFor((m) => m.type === "player.state")).toEqual(initial);
+    expect(phone.raw.at(-1)).toEqual(initial);
+    phone.close();
   });
 
   const states = (s: TestSocket) => s.msgs.filter((m) => m.type === "player.state").length;

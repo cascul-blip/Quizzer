@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { initialPhoneScreen, PhoneSession } from "../src/client/player/session.ts";
 import type { ClientMsg, PlayerView } from "../src/shared/protocol.ts";
+import { decodeServerMessage } from "../src/shared/server-message.ts";
 
 const notJoined: PlayerView = { kind: "none", game: { title: "Sample", phase: "lobby" } };
 const previous: Extract<PlayerView, { kind: "lobby" }> = {
@@ -37,6 +38,7 @@ test("a reconnecting phone retains its game while using the new socket's snapsho
   expect(sent).toEqual([{ type: "resume", token: "resume-token" }]);
   session.receive({ type: "player.patch", ops: [[["title"], "No baseline yet"]] });
   expect(screen().view).toBe(previous);
+  expect(sent.at(-1)).toEqual({ type: "player.resync" });
   session.receive({ type: "player.state", view: notJoined });
   expect(screen().view).toBe(previous);
   session.receive({ type: "joined", token: "resume-token", playerId: "player-1", images: ["media/map.png"] });
@@ -83,4 +85,32 @@ test("a kick ends resume and the phone can join again after dismissing it", () =
   expect(screen()).toMatchObject({ joining: false, error: "Try another name" });
   session.dismissError();
   expect(screen().error).toBeNull();
+});
+
+test("a rejected patch requests one snapshot and waits for it before applying more patches", () => {
+  const { session, sent, screen } = phone();
+  session.receive({ type: "player.state", view: previous });
+  session.receive({ type: "player.patch", ops: [[["team", "color"], "green"]] });
+  session.receive({ type: "player.patch", ops: [[["playerCount"], 3]] });
+  expect(screen().view).toBe(previous);
+  expect(sent).toEqual([{ type: "player.resync" }]);
+
+  const fresh = { ...previous, playerCount: 4 };
+  session.receive({ type: "player.state", view: fresh });
+  session.receive({ type: "player.patch", ops: [[["playerCount"], 5]] });
+  expect(screen().view).toEqual({ ...fresh, playerCount: 5 });
+
+  session.receive({ type: "player.patch", ops: [[[], { kind: "lobby", playerCount: 6 }]] });
+  expect(screen().view).toEqual({ ...fresh, playerCount: 5 });
+  expect(sent).toEqual([{ type: "player.resync" }, { type: "player.resync" }]);
+});
+
+test("a malformed phone message reaches the same snapshot recovery path", () => {
+  const { session, sent, screen } = phone();
+  session.receive({ type: "player.state", view: previous });
+  session.receive(decodeServerMessage('{"type":"player.patch","ops":'));
+  session.receive(decodeServerMessage(JSON.stringify({ type: "player.patch", ops: [[["playerCount"], 2, 3]] })));
+  session.receive({ type: "player.patch", ops: [[["playerCount"], 100]] });
+  expect(screen().view).toBe(previous);
+  expect(sent).toEqual([{ type: "player.resync" }]);
 });

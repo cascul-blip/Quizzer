@@ -40,38 +40,44 @@ function copyContainer(value: unknown): object | null {
   return isObject(value) ? { ...value } : null;
 }
 
-export function applyPatch<T>(view: T, ops: PatchOp[]): T {
+type PatchResult = { kind: "applied"; view: unknown } | { kind: "invalid" };
+const invalidPatch: PatchResult = { kind: "invalid" };
+
+export function applyPatch(view: unknown, ops: PatchOp[]): PatchResult {
   let root: unknown = copyContainer(view) ?? view;
   const copies = new Set<unknown>([root]);
   for (const op of ops) {
     const [path] = op;
     const last = path.at(-1);
     if (last === undefined) {
-      if (op.length !== 2) return view;
+      if (op.length !== 2) return invalidPatch;
       root = copyContainer(op[1]) ?? op[1];
       copies.add(root);
       continue;
     }
-    if (typeof root !== "object" || root === null) return view;
+    if (typeof root !== "object" || root === null) return invalidPatch;
     let node = root;
     for (const key of path.slice(0, -1)) {
-      if (!Object.hasOwn(node, key)) return view;
+      if (!Object.hasOwn(node, key)) return invalidPatch;
       const child: unknown = Reflect.get(node, key);
-      if (typeof child !== "object" || child === null) return view;
+      if (typeof child !== "object" || child === null) return invalidPatch;
       if (copies.has(child)) {
         node = child;
         continue;
       }
       const copy = copyContainer(child);
-      if (!copy) return view;
+      if (!copy) return invalidPatch;
       Object.defineProperty(node, key, { value: copy, enumerable: true, configurable: true, writable: true });
       copies.add(copy);
       node = copy;
     }
-    if (Array.isArray(node) && (typeof last !== "number" || !Number.isInteger(last) || last < 0 || last >= node.length)) return view;
-    if (op.length === 2) Object.defineProperty(node, last, { value: op[1], enumerable: true, configurable: true, writable: true });
-    else Reflect.deleteProperty(node, last);
+    if (Array.isArray(node) && (typeof last !== "number" || !Number.isInteger(last) || last < 0 || last >= node.length)) return invalidPatch;
+    if (op.length === 1) {
+      if (Array.isArray(node) || !Object.hasOwn(node, last)) return invalidPatch;
+      Reflect.deleteProperty(node, last);
+    } else {
+      Object.defineProperty(node, last, { value: op[1], enumerable: true, configurable: true, writable: true });
+    }
   }
-  // checked: view delivery diffs two snapshots of the same protocol union, with the full new view for a root replacement.
-  return root as T;
+  return { kind: "applied", view: root };
 }

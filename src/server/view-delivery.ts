@@ -87,6 +87,13 @@ export class ViewDelivery<S extends ViewSocket> {
     else this.pushPhone(socket, true);
   }
 
+  resyncPhone(socket: S): void {
+    if (socket.data.role !== "player") return;
+    const state = this.states.get(socket);
+    if (state) state.baseline = null;
+    this.pushPhone(socket, true);
+  }
+
   onDrain(socket: S): void {
     const state = this.states.get(socket);
     if (!state?.waitingForDrain) return;

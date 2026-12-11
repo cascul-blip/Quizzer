@@ -5,7 +5,7 @@ import { keysOf } from "../../shared/keys-of.ts";
 import type { GameMode, SharedOf } from "../../shared/mode-entries.ts";
 import { SHARED_MODES } from "../../shared/mode-entries.ts";
 import type { Pacing, StreamedAnswerMsg } from "../../shared/mode-views.ts";
-import type { ModeSettingsMap, PlayerMsg } from "../../shared/protocol.ts";
+import type { ModeSettingsMap, PlayerConnectionMsg, PlayerMsg } from "../../shared/protocol.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { isSeasonTheme } from "../../shared/themed-modes.ts";
 import type { ClassicGame } from "./classic.ts";
@@ -58,7 +58,7 @@ export function modeOfMsg(type: string): GameMode | undefined {
 
 type ModeMsgType = keyof MsgModeMap;
 
-export const EVERY_MSG_HAS_A_MODE: [Exclude<PlayerMsg["type"], "join" | "resume">] extends [ModeMsgType] ? true : never = true;
+export const EVERY_MSG_HAS_A_MODE: [Exclude<PlayerMsg, PlayerConnectionMsg>["type"]] extends [ModeMsgType] ? true : never = true;
 
 /** why: a message several modes list (the Streamed answer) belongs to each of them. */
 export type ModeMsg<M extends GameMode> = Extract<PlayerMsg, { type: { [T in ModeMsgType]: [M] extends [MsgModeMap[T]] ? T : never }[ModeMsgType] }>;

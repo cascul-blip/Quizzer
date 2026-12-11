@@ -270,6 +270,23 @@ describe("View delivery", () => {
     expect(phone.frames[2]).toEqual(emptyPatch);
   });
 
+  test("a buffered snapshot request sends the latest full phone view on drain", () => {
+    const { delivery, open, phoneViews } = fixture;
+    const phone = open();
+    delivery.refresh(phone);
+    phone.bufferedAmount = 4096;
+    delivery.resyncPhone(phone);
+    phoneViews.set(phone, waiting("Latest"));
+    delivery.broadcast();
+    expect(phone.frames).toEqual([fullPhoneFrame(noGame)]);
+
+    phone.bufferedAmount = 0;
+    delivery.onDrain(phone);
+    expect(phone.frames).toEqual([fullPhoneFrame(noGame), fullPhoneFrame(waiting("Latest"))]);
+    delivery.refresh(phone);
+    expect(phone.frames.at(-1)).toEqual(emptyPatch);
+  });
+
   test("promotes a buffered phone and delivers its pending drain using the projector role", () => {
     const { delivery, open, state } = fixture;
     const socket = open();
