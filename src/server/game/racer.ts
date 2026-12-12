@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import type { AvatarChoice } from "../../shared/avatars.ts";
 import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
 import type { HostRacerState, PlayerRacerView, RacerAwardKey, RacerDriver, RacerResult, RacerTurn } from "../../shared/modes/racer.ts";
@@ -12,9 +10,8 @@ import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
 import { pacedModeEntry, pickTheme, unhandled } from "./mode-entry.ts";
-import type { PacedAnswer } from "./paced-round.ts";
-import { INTRO_MS } from "./paced-round.ts";
-import { PacedSession } from "./paced-session.ts";
+import type { PacedAnswer } from "./paced-session.ts";
+import { INTRO_MS, PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -89,6 +86,7 @@ export class RacerGame {
       onDeparted: (player, reason) => this.departed(player, reason),
       onNext: () => this.interceptStep(),
       onSkip: () => this.interceptStep(),
+      onAnswer: ({ msSinceOpen: _ms, ...a }): RacerAnswer => a,
     });
     this.questions = preparePlayOrder(quiz.questions, this.session.shuffle, this.session.rng);
   }
@@ -133,10 +131,6 @@ export class RacerGame {
     if (this.session.phase !== "confidence" || this.driver?.id !== playerId || !this.session.players.has(playerId)) return false;
     this.lockIn();
     return true;
-  }
-
-  answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {
-    return this.session.answer(playerId, qIndex, answer, ({ msSinceOpen: _ms, ...a }): RacerAnswer => a);
   }
 
   start(pacing?: Pacing): void {
@@ -358,8 +352,6 @@ export const racerMode = pacedModeEntry<"racer", RacerGame>({
         return game.setLever(playerId, msg.level) ? undefined : "resend";
       case "racer.go":
         return game.go(playerId) ? undefined : "resend";
-      case "racer.answer":
-        return game.answer(playerId, Number(msg.index), answerOf(msg)) ? undefined : "resend";
       default:
         return unhandled(msg);
     }

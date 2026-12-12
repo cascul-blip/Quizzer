@@ -1926,8 +1926,7 @@ a.btn {
   pointer-events: none;
 }
 
-.sd-star,
-.sd-holster {
+.sd-star {
   display: block;
   max-width: 100%;
   max-height: 100%;

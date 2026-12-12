@@ -83,7 +83,7 @@ function openQuestion(host: HubSocket) {
 }
 
 function submit(phone: HubSocket, index: number, option = 0) {
-  phone.sendMsg({ type: "memory.answer", index, option });
+  phone.sendMsg({ type: "paced.answer", index, option });
 }
 
 function playQuestion(host: HubSocket, correct: HubSocket[] = []) {
@@ -129,8 +129,8 @@ describe("Memory Game", () => {
     game.session.skip();
     expect(game.session.phase).toBe("open");
     clock.advance(120);
-    expect(game.answer(noel.id, 0, 0)).toBe(true);
-    expect(game.answer(holly.id, 0, 1)).toBe(true);
+    expect(game.session.answer(noel.id, 0, 0)).toBe(true);
+    expect(game.session.answer(holly.id, 0, 1)).toBe(true);
     seen.length = 0;
 
     game.session.end();

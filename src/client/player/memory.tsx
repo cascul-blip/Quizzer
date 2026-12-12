@@ -35,7 +35,7 @@ function MemoryPhase({ view, send }: { view: PlayerMemoryView; send: Send }) {
         <PacedQuestionAnswering
           question={question}
           view={view}
-          submit={(option, text) => send({ type: "memory.answer", index: question.index, option, text })}
+          submit={(option, text) => send({ type: "paced.answer", index: question.index, option, text })}
         />
       );
     }

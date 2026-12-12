@@ -33,6 +33,7 @@ type Live = {
     podium: { awards: unknown; rows: unknown[] };
     end(): void;
     next(): void;
+    answer(playerId: string, qIndex: number, value: number | string): boolean;
     qIndex: number;
     currentQuestion: { options: string[] } | null;
   };
@@ -226,7 +227,7 @@ describe("Lobby handoff to each paced mode", () => {
     for (let i = 0; i < 40 && (!s.game.driver || s.game.driver.id === current); i++) {
       // why: everyone answers right so the car does not crash and lose its driver.
       if (s.game.session.phase === "open")
-        for (const id of s.game.session.players.keys()) s.game.answer(id, s.game.session.qIndex, s.game.session.qIndex === 1 ? 1 : 0);
+        for (const id of s.game.session.players.keys()) s.game.session.answer(id, s.game.session.qIndex, s.game.session.qIndex === 1 ? 1 : 0);
       s.game.session.next();
     }
     return s.game.driver?.id;

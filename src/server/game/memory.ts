@@ -1,4 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
 import type { Pacing, QuestionError } from "../../shared/mode-views.ts";
 import type { HostMemoryState, MemoryAwardKey, MemoryBoardSize, MemoryCardView, MemoryPlayer, PlayerMemoryView } from "../../shared/modes/memory.ts";
 import {
@@ -12,7 +11,7 @@ import {
 import type { Question } from "../../shared/quiz-schema.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { PacedAnswer } from "./paced-round.ts";
+import type { PacedAnswer } from "./paced-session.ts";
 import { PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -86,6 +85,15 @@ export class MemoryGame {
       awards: memoryShared.awards,
       newJoiner: newPlayer,
       onDeparted: (player, reason) => this.departed(player, reason),
+      onAnswer: (answer, player) => {
+        player.totalMs += answer.msSinceOpen;
+        if (answer.correct) {
+          player.correct++;
+          player.correctMs += answer.msSinceOpen;
+          player.chips++;
+        }
+        return answer;
+      },
     });
     this.boardSize = lobby.settings.boardSize;
     const pairCount = this.boardSize ** 2 / 2;
@@ -114,18 +122,6 @@ export class MemoryGame {
   /** why: a kicked turn player passes the turn at once; an away one keeps it until the turn timer runs out. */
   private departed(player: MemoryParticipant, reason: DepartureReason): void {
     if (reason === "kicked" && this.session.phase === "turn" && this.turn?.playerId === player.id) this.nextTurn();
-  }
-
-  answer(playerId: string, index: number, value: AnswerValue): boolean {
-    return this.session.answer(playerId, index, value, (answer, player) => {
-      player.totalMs += answer.msSinceOpen;
-      if (answer.correct) {
-        player.correct++;
-        player.correctMs += answer.msSinceOpen;
-        player.chips++;
-      }
-      return answer;
-    });
   }
 
   confirm(playerId: string, turnId: number, step: number, position: unknown): boolean {

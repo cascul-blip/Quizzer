@@ -12,8 +12,8 @@ test("classic results have one row per player in rank order, with per-question c
   const b = game.session.join("Bob");
   game.start();
   clock.advance(INTRO_MS + 1000);
-  game.answer(b.id, 0, 1);
-  game.answer(a.id, 0, 0);
+  game.session.answer(b.id, 0, 1);
+  game.session.answer(a.id, 0, 0);
   game.session.end();
 
   const results = buildClassicResults(game);

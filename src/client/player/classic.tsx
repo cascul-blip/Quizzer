@@ -19,7 +19,7 @@ function Phase({ view, send }: { view: ClassicView; send: Send }) {
     case "intro":
       return <PacedQuestionIntro question={q!} label={`Question ${q!.index + 1} of ${q!.total}`} />;
     case "open":
-      return <PacedQuestionAnswering question={q!} view={view} submit={(option, text) => send({ type: "answer", qIndex: q!.index, option, text })} />;
+      return <PacedQuestionAnswering question={q!} view={view} submit={(option, text) => send({ type: "paced.answer", index: q!.index, option, text })} />;
     case "reveal":
     case "leaderboard":
       return <Result view={view} />;

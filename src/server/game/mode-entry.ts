@@ -4,7 +4,7 @@ import type { AvatarChoice } from "../../shared/avatars.ts";
 import { keysOf } from "../../shared/keys-of.ts";
 import type { GameMode, SharedOf } from "../../shared/mode-entries.ts";
 import { SHARED_MODES } from "../../shared/mode-entries.ts";
-import type { Pacing, StreamedAnswerMsg } from "../../shared/mode-views.ts";
+import type { PacedAnswerMsg, Pacing, StreamedAnswerMsg } from "../../shared/mode-views.ts";
 import type { ModeSettingsMap, PlayerMsg } from "../../shared/protocol.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { isSeasonTheme } from "../../shared/themed-modes.ts";
@@ -96,18 +96,32 @@ export function pickTheme(value: unknown, current: SeasonTheme, mode: string): S
   return value;
 }
 
-type PacedGame = { session: PacedControls & { join(nickname: unknown, avatar?: AvatarChoice | null): BasePlayer } };
-
-type ModesWithPacedSession = { [K in GameMode]: [PacedFlag<K>] extends [true] ? K : never }[GameMode];
-
-type PacedModeEntryInput<M extends GameMode, G> = Omit<ModeEntry<M, G>, "start" | "session" | "teams" | "join"> & {
-  create(lobby: LobbyFacts<M>, ctx: StartContext<G>): G;
-  /** why: null for a mode whose start the host log never showed (Classic). */
-  startLog(game: G): string | null;
+type PacedGame = {
+  session: PacedControls & {
+    answer(playerId: string, qIndex: number, value: AnswerValue): boolean;
+    join(nickname: unknown, avatar?: AvatarChoice | null): BasePlayer;
+  };
 };
 
-/** why: the counterpart of streamedModeEntry: a Paced mode's entry reaches its game's Paced session for the lifecycle, joining and pacing. */
-export function pacedModeEntry<M extends ModesWithPacedSession, G extends PacedGame>(entry: PacedModeEntryInput<M, G>): ModeEntry<M, G> {
+/** why: the compiler holds a Paced mode entry to listing the Paced answer and to a game that keeps a Paced session. */
+type PacedAnswerMode = { [K in GameMode]: [PacedFlag<K>] extends [true] ? (PacedAnswerMsg extends ModeMsg<K> ? K : never) : never }[GameMode];
+
+/** why: the messages a Paced mode handles itself; its entry routes the Paced answer. */
+export type PacedModeMsg<M extends GameMode> = Exclude<ModeMsg<M>, PacedAnswerMsg>;
+
+type PacedHandle<M extends GameMode, G> = [PacedModeMsg<M>] extends [never]
+  ? { handle?: never }
+  : { handle(game: G, playerId: string, msg: PacedModeMsg<M>): "resend" | void };
+
+type PacedModeEntryInput<M extends GameMode, G> = Omit<ModeEntry<M, G>, "handle" | "start" | "session" | "teams" | "join"> &
+  PacedHandle<M, G> & {
+    create(lobby: LobbyFacts<M>, ctx: StartContext<G>): G;
+    /** why: null for a mode whose start the host log never showed (Classic). */
+    startLog(game: G): string | null;
+  };
+
+/** why: the counterpart of streamedModeEntry: a Paced mode's entry reaches its game's Paced session for the lifecycle, joining, pacing and the shared Paced answer (ADR-0002). */
+export function pacedModeEntry<M extends PacedAnswerMode, G extends PacedGame>(entry: PacedModeEntryInput<M, G>): ModeEntry<M, G> {
   const { create, startLog, ...rest } = entry;
   const sessionOf = (game: G) => game.session;
   return {
@@ -119,7 +133,14 @@ export function pacedModeEntry<M extends ModesWithPacedSession, G extends PacedG
       const game = create(lobby, ctx);
       return { game, log: startLog(game) };
     },
-    // checked: the spread entry is ModeEntry<M, G> but for start, session, teams and join, filled in above; via unknown since ModeEntry<M, G> over a generic M intersects every mode's facts into never.
+    handle(game: G, playerId: string, msg: ModeMsg<M>) {
+      // checked: every message but the Paced answer is one the mode handles itself.
+      if (msg.type !== "paced.answer") return entry.handle ? entry.handle(game, playerId, msg as PacedModeMsg<M>) : unhandled(msg as never);
+      // checked: the type test above leaves only the Paced answer.
+      const answer = msg as PacedAnswerMsg;
+      return sessionOf(game).answer(playerId, Number(answer.index), answerOf(answer)) ? undefined : "resend";
+    },
+    // checked: the spread entry is ModeEntry<M, G> but for start, session, teams, join and handle, filled in above; via unknown since ModeEntry<M, G> over a generic M intersects every mode's facts into never.
   } as unknown as ModeEntry<M, G>;
 }
 

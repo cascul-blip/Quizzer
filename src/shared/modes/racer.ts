@@ -106,12 +106,12 @@ export interface PlayerRacerView {
 
 export type RacerMsg =
   /** why: driver only, confidence phase only (as is racer.go, which locks the lever and opens the question). */
-  { type: "racer.lever"; level: RacerConfidence } | { type: "racer.go" } | PacedAnswerMsg<"racer">;
+  { type: "racer.lever"; level: RacerConfidence } | { type: "racer.go" } | PacedAnswerMsg;
 
 export const racerShared = sharedModeEntry<ModeProtocol<RacerMsg, RacerSettings, HostRacerState, PlayerRacerView>>()({
   name: "Racer",
   flags: { paced: true, protect: false },
   lobbyBanner: false,
-  msgTypes: ["racer.lever", "racer.go", "racer.answer"],
+  msgTypes: ["racer.lever", "racer.go", "paced.answer"],
   awards: RACER_AWARDS,
 });

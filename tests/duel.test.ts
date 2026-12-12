@@ -49,7 +49,7 @@ const arenaNames = (game: DuelGame) => game.arenas.map((a) => a.map((id) => game
 function answer(game: DuelGame, p: DuelPlayer, right: boolean): boolean {
   const q = game.session.currentQuestion!;
   const option = right ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i));
-  return game.answer(p.id, game.session.qIndex, option);
+  return game.session.answer(p.id, game.session.qIndex, option);
 }
 
 const ANSWER_SPACING_MS = 100;
@@ -381,7 +381,7 @@ describe("Showdown", () => {
     game.start();
     const late = duelMode.join(game, "Late");
     clock.advance(INTRO_MS);
-    expect(game.answer(late.id, game.session.qIndex, 0)).toBe(false);
+    expect(game.session.answer(late.id, game.session.qIndex, 0)).toBe(false);
     answer(game, byName(game, "A"), true);
     expect(game.session.phase).toBe("open");
     changes = 0;

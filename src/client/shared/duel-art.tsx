@@ -138,10 +138,6 @@ export function SheriffStar({ class: cls = "" }: { class?: string }) {
   return <img class={`sd-star ${cls}`} src={duelArt("sheriff-star")} alt="" draggable={false} />;
 }
 
-export function PhoneHolster({ class: cls = "" }: { class?: string }) {
-  return <img class={`sd-holster ${cls}`} src={duelArt("phone-holster", true)} alt="" draggable={false} />;
-}
-
 export function WantedPoster({
   avatar,
   children,

@@ -3,6 +3,7 @@ import { PLAYER_MODES } from "../src/client/player/modes.tsx";
 import { GRACE_MS } from "../src/server/game/common.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import type { ModeMsg } from "../src/server/game/mode-entry.ts";
+import { modeListsMsg } from "../src/server/game/mode-entry.ts";
 import { entryOf, MODES } from "../src/server/game/modes.ts";
 import { BOM } from "../src/server/game/results.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
@@ -58,7 +59,7 @@ const MODES_WITH_LOBBY_BANNER = new Set<GameMode>(["siege"]);
 const MODES_WITH_PROTECT_FROM_ABUSE = new Set<GameMode>(["tower", "sled", "fight", "robot", "cup", "siege", "gift", "battleship"]);
 
 const PHONE_MSG: { [M in GameMode]: ModeMsg<M> } = {
-  classic: { type: "answer", qIndex: 0, option: 0 },
+  classic: { type: "setAvatar", avatar: "fox", accessory: "none" },
   tower: { type: "tower.drop", zone: 2 },
   sled: { type: "sled.boost" },
   fight: { type: "fight.choose", action: "attack" },
@@ -67,9 +68,9 @@ const PHONE_MSG: { [M in GameMode]: ModeMsg<M> } = {
   racer: { type: "racer.go" },
   cup: { type: "cup.pick", cup: 0 },
   siege: { type: "siege.place", defender: "archer", lane: 0, square: 1 },
-  duel: { type: "duel.answer", index: 0, option: 0 },
+  duel: { type: "paced.answer", index: 0, option: 0 },
   gift: { type: "gift.tap", round: 0, item: 0 },
-  memory: { type: "memory.answer", index: 0, option: 0 },
+  memory: { type: "memory.confirm", turnId: 0, step: 1, position: 0 },
   battleship: { type: "battleship.torpedo", cell: 0 },
 };
 
@@ -328,7 +329,7 @@ describe("Game modes", () => {
         const [noel] = openLobby(mode, ["Noel"]);
         send(host, { type: "host.start", pacing: "manual" });
         await host.hostState((view) => view.kind === mode);
-        for (const other of GAME_MODES.filter((m) => m !== mode)) {
+        for (const other of GAME_MODES.filter((m) => m !== mode && !modeListsMsg(mode, PHONE_MSG[m].type))) {
           noel!.phone.raw = [];
           send(noel!.phone, PHONE_MSG[other]);
           await flush();

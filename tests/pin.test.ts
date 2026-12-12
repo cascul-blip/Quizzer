@@ -105,9 +105,9 @@ describe("pin in a game", () => {
     expect(view.result).toBeNull();
     expect(game.hostView().correct).toBeNull();
 
-    expect(game.answer(a.id, 0, 6)).toBe(false);
-    expect(game.answer(a.id, 0, 4)).toBe(true);
-    expect(game.answer(b.id, 0, 1)).toBe(true);
+    expect(game.session.answer(a.id, 0, 6)).toBe(false);
+    expect(game.session.answer(a.id, 0, 4)).toBe(true);
+    expect(game.session.answer(b.id, 0, 1)).toBe(true);
     expect(game.session.phase).toBe("reveal");
     expect([a, b].map((p) => p.answers[0]!.correct)).toEqual([true, false]);
     expect(a.score).toBeGreaterThan(0);

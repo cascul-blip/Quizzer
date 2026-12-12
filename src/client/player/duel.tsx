@@ -43,7 +43,7 @@ export function DuelPlayer({ view, send }: { view: PlayerDuelView; send: Send })
         question={q}
         view={view}
         submit={(option, text) =>
-          send(text === undefined ? { type: "duel.answer", index: q.index, option } : { type: "duel.answer", index: q.index, option, text })
+          send(text === undefined ? { type: "paced.answer", index: q.index, option } : { type: "paced.answer", index: q.index, option, text })
         }
         lockedScreen={{
           className: "duel-locked",

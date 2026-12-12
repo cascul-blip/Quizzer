@@ -53,7 +53,7 @@ const others = (game: RacerGame) => [...game.session.players.values()].filter((p
 function answer(game: RacerGame, p: RacerPlayer, right: boolean): boolean {
   const q = game.session.currentQuestion!;
   const option = right ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i));
-  return game.answer(p.id, game.session.qIndex, option);
+  return game.session.answer(p.id, game.session.qIndex, option);
 }
 
 function toOpen(game: RacerGame, clock: FakeClock, level: RacerConfidence = "low") {
@@ -266,9 +266,9 @@ describe("Racer", () => {
     const [a, b, c] = [byName(game, "A"), byName(game, "B"), byName(game, "C")];
     expect(answer(game, a, true)).toBe(true);
     expect(answer(game, a, false)).toBe(false);
-    expect(game.answer(b.id, 1, 0)).toBe(false);
-    expect(game.answer(b.id, 0, 7)).toBe(false);
-    expect(game.answer(b.id, 0, 0.5)).toBe(false);
+    expect(game.session.answer(b.id, 1, 0)).toBe(false);
+    expect(game.session.answer(b.id, 0, 7)).toBe(false);
+    expect(game.session.answer(b.id, 0, 0.5)).toBe(false);
     expect(game.hostView()).toMatchObject({ phase: "open", answeredCount: 1 });
     expect(answer(game, b, false)).toBe(true);
     expect(game.session.phase).toBe("open");
@@ -679,8 +679,8 @@ describe("Racer", () => {
     const { game, clock } = setup(["A", "B", "C"]);
     toOpen(game, clock, "low");
     const [a, b, c] = [byName(game, "A"), byName(game, "B"), byName(game, "C")];
-    game.answer(a.id, 0, 0);
-    game.answer(b.id, 0, 2);
+    game.session.answer(a.id, 0, 0);
+    game.session.answer(b.id, 0, 2);
     expect(game.hostView()).toMatchObject({ phase: "open", answeredCount: 2, correct: null, answerCounts: null });
     expect(game.playerView(a.id)).toMatchObject({ myChoice: 0, reveal: null });
     game.session.skip();

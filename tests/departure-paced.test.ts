@@ -17,9 +17,9 @@ const roster = () => [...h.running().session.players.values()].map((p) => `${p.n
 const left = (reason: Reason) => (reason === "kicked" ? ["Noel", "Holly"] : ["Noel", "Holly", "Ivy (away)"]);
 
 const answerQuestionOne: Record<"classic" | "duel" | "memory", (option: number) => ClientMsg> = {
-  classic: (option) => ({ type: "answer", qIndex: 0, option }) as ClientMsg,
-  duel: (option) => ({ type: "duel.answer", index: 0, option }) as ClientMsg,
-  memory: (option) => ({ type: "memory.answer", index: 0, option }) as ClientMsg,
+  classic: (option) => ({ type: "paced.answer", index: 0, option }) as ClientMsg,
+  duel: (option) => ({ type: "paced.answer", index: 0, option }) as ClientMsg,
+  memory: (option) => ({ type: "paced.answer", index: 0, option }) as ClientMsg,
 };
 
 const PACED = { classic: "Classic", duel: "Showdown", memory: "Memory Game" } as const;
@@ -64,9 +64,9 @@ function toMemoryTurn() {
     if (h.host().phase === "intro") h.ctx.host.sendMsg({ type: "host.skip" });
     expect(h.host().phase).toBe("open");
     h.ctx.clock.advance(100);
-    h.send("Noel", { type: "memory.answer", index, option } as ClientMsg);
+    h.send("Noel", { type: "paced.answer", index, option } as ClientMsg);
     h.ctx.clock.advance(100);
-    h.send("Holly", { type: "memory.answer", index, option } as ClientMsg);
+    h.send("Holly", { type: "paced.answer", index, option } as ClientMsg);
     if (h.host().phase === "open") h.ctx.host.sendMsg({ type: "host.skip" });
     expect(h.host().phase).toBe("reveal");
     h.ctx.host.sendMsg({ type: "host.next" });
@@ -169,7 +169,7 @@ describe("Memory Game's Reveal turns", () => {
     h.start("memory");
     for (const [index, option] of [0, 1, 0].entries()) {
       h.ctx.host.sendMsg({ type: "host.next" });
-      h.send("Noel", { type: "memory.answer", index, option } as ClientMsg);
+      h.send("Noel", { type: "paced.answer", index, option } as ClientMsg);
       h.ctx.host.sendMsg({ type: "host.next" });
       expect(memory()).toMatchObject({ phase: "reveal", revealTurnsNext: index === 2 });
       h.ctx.host.sendMsg({ type: "host.next" });
@@ -194,7 +194,7 @@ describe("Memory Game's Reveal turns", () => {
   test("the first and second reveals go on to the next question even with chips", () => {
     h.start("memory");
     h.ctx.host.sendMsg({ type: "host.next" });
-    h.send("Noel", { type: "memory.answer", index: 0, option: 0 } as ClientMsg);
+    h.send("Noel", { type: "paced.answer", index: 0, option: 0 } as ClientMsg);
     h.ctx.host.sendMsg({ type: "host.next" });
     expect(memory()).toMatchObject({ phase: "reveal", revealTurnsNext: false });
 
@@ -290,7 +290,7 @@ describe("Showdown's reveal and asked set", () => {
     h.ctx.host.sendMsg({ type: "host.next" });
     expect(duel().arenas.map((a) => a.duelists.map((d) => d.nickname))).toEqual([["Holly", "Ivy", "Noel"]]);
 
-    late.sendMsg({ type: "duel.answer", index: 0, option: 0 } as ClientMsg);
+    late.sendMsg({ type: "paced.answer", index: 0, option: 0 } as ClientMsg);
     expect(duel().answeredCount).toBe(0);
     for (const n of ["Noel", "Holly", "Ivy"] as const) h.send(n, answerQuestionOne.duel(0));
 
