@@ -151,11 +151,6 @@
     transform: translateY(-2px) rotate(0.3deg);
   }
 }
-@keyframes rider-jostle {
-  to {
-    transform: translateY(-68%) rotate(-3deg);
-  }
-}
 .fallen-ornament {
   position: absolute;
   left: var(--drop-start);

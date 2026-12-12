@@ -116,13 +116,13 @@ export interface PlayerDuelView {
   result: { rank: number; playerCount: number; awards: string[] } | null;
 }
 
-export type DuelMsg = PacedAnswerMsg<"duel">;
+export type DuelMsg = PacedAnswerMsg;
 
 export const duelShared = sharedModeEntry<ModeProtocol<DuelMsg, DuelSettings, HostDuelState, PlayerDuelView>>()({
   name: "Showdown",
   flags: { paced: true, protect: false },
   lobbyBanner: false,
-  msgTypes: ["duel.answer"],
+  msgTypes: ["paced.answer"],
   awards: DUEL_AWARDS,
 });
 

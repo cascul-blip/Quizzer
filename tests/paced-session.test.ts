@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import type { PacedAnswer } from "../src/server/game/paced-round.ts";
+import type { PacedAnswer } from "../src/server/game/paced-session.ts";
 import { PacedSession } from "../src/server/game/paced-session.ts";
 import { emptyPodium } from "../src/server/game/podium.ts";
 import type { BasePlayer } from "../src/server/game/roster.ts";
+import { MAX_TYPED_ANSWER } from "../src/shared/answer-match.ts";
+import type { Pacing } from "../src/shared/mode-views.ts";
 import type { MemoryAwardKey } from "../src/shared/modes/memory.ts";
 import { memoryShared } from "../src/shared/modes/memory.ts";
+import type { Question } from "../src/shared/quiz-schema.ts";
+import { audioRef } from "./audio-fixture.ts";
 import { FakeClock, lobbyFacts, sampleQuiz } from "./helpers.ts";
 
 type TestPlayer = BasePlayer & { answers: (PacedAnswer | undefined)[] };
@@ -51,7 +55,7 @@ function setup(onDeparted?: Departed) {
     session.open();
   };
   const answer = (p: TestPlayer) => {
-    if (!session.answer(p.id, session.qIndex, 0, (a) => a)) throw new Error("refused");
+    if (!session.answer(p.id, session.qIndex, 0)) throw new Error("refused");
   };
   return { clock, calls, events, seen, departures, session, join, start, open, answer };
 }
@@ -485,7 +489,16 @@ describe("Paced session from the lobby", () => {
 // why: direct tests of the Paced answer, the pacing hooks, the mode-phase verbs and the view header (CODING_STANDARDS > Extractions), with a fake Paced mode that has one extra phase.
 type HookedPlayer = BasePlayer & { answers: ((PacedAnswer & { points: number }) | undefined)[] };
 
-function hookedMode(opts: { nextHandled?: () => boolean; skipHandled?: () => boolean; started?: boolean; countsAnsweredOnPodium?: boolean } = {}) {
+function hookedMode(
+  opts: {
+    nextHandled?: () => boolean;
+    skipHandled?: () => boolean;
+    started?: boolean;
+    countsAnsweredOnPodium?: boolean;
+    onAnswer?: (a: PacedAnswer, player: HookedPlayer, session: PacedSession<HookedPlayer, "bonus">) => void;
+    asked?: (session: PacedSession<HookedPlayer, "bonus">) => Iterable<HookedPlayer>;
+  } = {},
+) {
   const clock = new FakeClock();
   const calls = { change: 0, activity: 0, next: 0, skip: 0, pacing: [] as string[] };
   const questions = sampleQuiz().questions;
@@ -510,6 +523,11 @@ function hookedMode(opts: { nextHandled?: () => boolean; skipHandled?: () => boo
       return opts.skipHandled?.() ?? false;
     },
     onSetPacing: (pacing) => calls.pacing.push(`${pacing} in ${session.phase}`),
+    onAnswer: (a, player) => {
+      opts.onAnswer?.(a, player, session);
+      return { ...a, points: a.correct ? 10 : 0 };
+    },
+    asked: opts.asked ? () => opts.asked!(session) : undefined,
     countsAnsweredOnPodium: opts.countsAnsweredOnPodium,
     hub: { onChange: () => calls.change++, onActivity: () => calls.activity++ },
   });
@@ -517,17 +535,16 @@ function hookedMode(opts: { nextHandled?: () => boolean; skipHandled?: () => boo
   const bob = session.join("Bob", null);
   if (opts.started ?? true) session.start(undefined, () => session.intro(0));
   calls.change = 0;
-  const scored = (a: PacedAnswer) => ({ ...a, points: a.correct ? 10 : 0 });
-  return { clock, calls, session, ann, bob, scored };
+  return { clock, calls, session, ann, bob };
 }
 
 describe("Paced session hooks, answer, phases and header", () => {
   test("an answer is shaped by the mode's hook and recorded; one report per answer", () => {
-    const { session, ann, calls, scored, clock } = hookedMode();
+    const { session, ann, calls, clock } = hookedMode();
     session.next();
     calls.change = 0;
     clock.advance(1200);
-    expect(session.answer(ann.id, 0, 0, scored)).toBe(true);
+    expect(session.answer(ann.id, 0, 0)).toBe(true);
     expect(ann.answers[0]).toMatchObject({ option: 0, msSinceOpen: 1200 });
     expect(typeof ann.answers[0]!.points).toBe("number");
     expect(calls.activity + calls.change).toBe(1);
@@ -535,24 +552,37 @@ describe("Paced session hooks, answer, phases and header", () => {
   });
 
   test("a refused answer is not recorded and does not broadcast", () => {
-    const { session, ann, calls, scored } = hookedMode();
-    expect(session.answer(ann.id, 0, 0, scored)).toBe(false);
+    const { session, ann, calls } = hookedMode();
+    expect(session.answer(ann.id, 0, 0)).toBe(false);
     session.next();
     calls.change = 0;
-    expect(session.answer(ann.id, 1, 0, scored)).toBe(false);
-    expect(session.answer("nobody", 0, 0, scored)).toBe(false);
-    expect(session.answer(ann.id, 0, 0, scored)).toBe(true);
-    expect(session.answer(ann.id, 0, 1, scored)).toBe(false);
+    expect(session.answer(ann.id, 1, 0)).toBe(false);
+    expect(session.answer("nobody", 0, 0)).toBe(false);
+    expect(session.answer(ann.id, 0, 0)).toBe(true);
+    expect(session.answer(ann.id, 0, 1)).toBe(false);
     expect(calls.activity + calls.change).toBe(1);
   });
 
-  test("the last asked player's answer closes the question early, broadcasting once", () => {
-    const { session, ann, bob, calls, scored } = hookedMode();
+  test("when asked is set, a player not in asked is refused", () => {
+    const { session, ann, bob, calls } = hookedMode({
+      asked: (s) => [...s.players.values()].filter((p) => p.nickname === "Ann"),
+    });
     session.next();
-    session.answer(ann.id, 0, 0, scored);
+    calls.change = 0;
+    expect(session.answer(bob.id, 0, 0)).toBe(false);
+    expect(bob.answers[0]).toBeUndefined();
+    expect(calls.activity + calls.change).toBe(0);
+    expect(session.answer(ann.id, 0, 0)).toBe(true);
+    expect(session.phase).toBe("reveal");
+  });
+
+  test("the last asked player's answer closes the question early, broadcasting once", () => {
+    const { session, ann, bob, calls } = hookedMode();
+    session.next();
+    session.answer(ann.id, 0, 0);
     calls.change = 0;
     calls.activity = 0;
-    expect(session.answer(bob.id, 0, 0, scored)).toBe(true);
+    expect(session.answer(bob.id, 0, 0)).toBe(true);
     expect(session.phase).toBe("reveal");
     expect(calls.change + calls.activity).toBe(1);
   });
@@ -639,10 +669,10 @@ describe("Paced session hooks, answer, phases and header", () => {
   });
 
   test("the host header shows phase, pacing and the answered count; the phone header the phase", () => {
-    const { session, ann, scored } = hookedMode();
+    const { session, ann } = hookedMode();
     session.next();
     expect(session.hostHeader()).toEqual({ phase: "open", pacing: "manual", answeredCount: 0 });
-    session.answer(ann.id, 0, 0, scored);
+    session.answer(ann.id, 0, 0);
     expect(session.hostHeader()).toEqual({ phase: "open", pacing: "manual", answeredCount: 1 });
     expect(session.phoneHeader()).toEqual({ phase: "open" });
     expect(session.qIndex).toBe(0);
@@ -729,12 +759,12 @@ describe("Paced session lifecycle guards on play verbs", () => {
 
 test("an answer before start or after end is refused by the round and changes nothing", () => {
   const before = hookedMode({ started: false });
-  expect(before.session.answer(before.ann.id, -1, 0, before.scored)).toBe(false);
+  expect(before.session.answer(before.ann.id, -1, 0)).toBe(false);
   const after = hookedMode();
   after.session.next();
   after.session.end();
   after.calls.change = 0;
-  expect(after.session.answer(after.ann.id, 0, 0, after.scored)).toBe(false);
+  expect(after.session.answer(after.ann.id, 0, 0)).toBe(false);
   expect([after.ann.answers[0], after.calls.change, after.calls.activity]).toEqual([undefined, 0, 0]);
 });
 
@@ -756,10 +786,10 @@ describe("Paced session view header", () => {
   });
 
   test("the answered count covers the open question, its reveal and after-reveal phases, and is zero on the podium", () => {
-    const { session, ann, scored } = hookedMode();
+    const { session, ann } = hookedMode();
     expect(session.hostHeader().answeredCount).toBe(0);
     session.next();
-    session.answer(ann.id, 0, 0, scored);
+    session.answer(ann.id, 0, 0);
     session.skip();
     expect([session.phase, session.hostHeader().answeredCount]).toEqual(["reveal", 1]);
     session.next();
@@ -769,26 +799,176 @@ describe("Paced session view header", () => {
   });
 
   test("countsAnsweredOnPodium keeps the last question's answered count on the podium", () => {
-    const { session, ann, scored } = hookedMode({ countsAnsweredOnPodium: true });
+    const { session, ann } = hookedMode({ countsAnsweredOnPodium: true });
     session.next();
-    session.answer(ann.id, 0, 0, scored);
+    session.answer(ann.id, 0, 0);
     session.end();
     expect([session.phase, session.hostHeader().answeredCount]).toEqual(["podium", 1]);
   });
 
   test("the answer hook receives the answering player, so a mode can score them before the question closes", () => {
-    const { session, ann, bob, scored } = hookedMode();
-    session.next();
     const seen: string[] = [];
-    session.answer(ann.id, 0, 0, (a, player) => {
-      seen.push(`${player.nickname} in ${session.phase}`);
-      return scored(a);
+    const { session, ann, bob } = hookedMode({
+      onAnswer: (_a, player, s) => seen.push(`${player.nickname} in ${s.phase}`),
     });
-    session.answer(bob.id, 0, 0, (a, player) => {
-      seen.push(`${player.nickname} in ${session.phase}`);
-      return scored(a);
-    });
+    session.next();
+    session.answer(ann.id, 0, 0);
+    session.answer(bob.id, 0, 0);
     expect(seen).toEqual(["Ann in open", "Bob in open"]);
     expect(session.phase).toBe("reveal");
+  });
+});
+
+describe("Paced session question cycle", () => {
+  const cycleQuestions: Question[] = [
+    { id: "a", type: "multiple_choice", text: "A?", timeLimitSec: 10, options: ["x", "y"], correct: [0], spots: undefined },
+    { id: "b", type: "text", text: "B?", timeLimitSec: 5, options: ["answer"], correct: [0] },
+    { id: "c", type: "audio", text: "Which instrument?", audio: audioRef, timeLimitSec: 14, options: ["Piano", "Flute"], correct: [1] },
+  ];
+
+  function cycleSetup(opts: { pacing?: Pacing; hideAutoCountdown?: boolean; played?: Question[] } = {}) {
+    const clock = new FakeClock();
+    const log: string[] = [];
+    const played = opts.played ?? cycleQuestions;
+    const session = new PacedSession<TestPlayer, "confidence">({
+      game: null,
+      clock,
+      rng: () => 0,
+      initial: "intro",
+      choices: { ...lobbyFacts("memory").choices, pacing: opts.pacing ?? "manual" },
+      questions: () => played,
+      source: cycleQuestions,
+      opensFrom: ["confidence"],
+      hideAutoCountdown: opts.hideAutoCountdown,
+      settle: () => log.push("settle"),
+      advance: () => log.push("advance"),
+      newJoiner: (base) => ({ ...base, answers: [] }),
+      hub: { onChange: () => log.push("change") },
+    });
+    const ann = session.join("Ann", null);
+    const bob = session.join("Bob", null);
+    return { clock, log, session, ann, bob };
+  }
+
+  test("the intro lasts 3 seconds, then the question opens with its deadline", () => {
+    const { clock, session } = cycleSetup();
+    session.start(undefined, () => session.intro(0));
+    expect(session.phase).toBe("intro");
+    clock.advance(2999);
+    expect(session.phase).toBe("intro");
+    clock.advance(1);
+    expect(session.phase).toBe("open");
+    expect(session.phaseEndsAt()).toBe(clock.now() + 10_000);
+  });
+
+  test("the question closes only after grace, views count down to the deadline, and late answers are refused", () => {
+    const { clock, log, session, ann, bob } = cycleSetup();
+    session.start(undefined, () => session.intro(0));
+    clock.advance(3000);
+    clock.advance(9999);
+    expect(session.questionView()?.remainingMs).toBe(1);
+    clock.advance(1);
+    expect(session.questionView()?.remainingMs).toBe(0);
+    expect(session.phase).toBe("open");
+    clock.advance(499);
+    expect(session.answer(ann.id, 0, 1)).toBe(true);
+    expect(ann.answers[0]).toEqual({ option: 1, correct: false, msSinceOpen: 10_499 });
+    expect(log).not.toContain("settle");
+    clock.advance(1);
+    expect(session.phase).toBe("reveal");
+    expect(log.filter((l) => l === "settle")).toHaveLength(1);
+    expect(session.answer(bob.id, 0, 0)).toBe(false);
+  });
+
+  test("auto pacing advances from the reveal after 5 seconds and respects hideAutoCountdown", () => {
+    for (const [hide, remaining] of [
+      [false, 5000],
+      [true, 0],
+    ] as const) {
+      const { clock, log, session } = cycleSetup({ pacing: "auto", hideAutoCountdown: hide });
+      session.start(undefined, () => session.intro(0));
+      session.skip();
+      session.skip();
+      expect(session.phase).toBe("reveal");
+      expect(session.phaseRemainingMs()).toBe(remaining);
+      expect(session.questionView()?.remainingMs).toBe(0);
+      clock.advance(4999);
+      expect(log).not.toContain("advance");
+      clock.advance(1);
+      expect(log).toContain("advance");
+    }
+  });
+
+  test("changing pacing during the reveal schedules or cancels the auto advance", () => {
+    const { clock, log, session } = cycleSetup();
+    session.start(undefined, () => session.intro(0));
+    session.skip();
+    session.skip();
+    session.setPacing("auto");
+    clock.advance(5000);
+    expect(log.filter((l) => l === "advance")).toHaveLength(1);
+
+    const other = cycleSetup({ pacing: "auto" });
+    other.session.start(undefined, () => other.session.intro(0));
+    other.session.skip();
+    other.session.skip();
+    other.clock.advance(4000);
+    other.session.setPacing("manual");
+    other.clock.advance(60_000);
+    expect(other.log).not.toContain("advance");
+  });
+
+  test("a mode phase in opensFrom hides options until it opens the question", () => {
+    const { clock, session } = cycleSetup();
+    session.start(undefined, () => {
+      session.begin(0);
+      session.schedule("confidence", 20_000, () => session.open());
+    });
+    expect(session.questionView()).toMatchObject({ options: [], remainingMs: 20_000 });
+    clock.advance(20_000);
+    expect(session.phase).toBe("open");
+    expect(session.questionView()?.options).toEqual(["x", "y"]);
+  });
+
+  test("typed answers stay hidden until the reveal and text is cut to the maximum length", () => {
+    const { session, ann } = cycleSetup();
+    session.start(undefined, () => session.intro(1));
+    session.skip();
+    expect(session.questionView()?.options).toEqual([]);
+    expect(session.answer(ann.id, 1, "x".repeat(500))).toBe(true);
+    expect(ann.answers[1]?.option).toBe(-1);
+    expect(ann.answers[1]?.text?.length).toBe(MAX_TYPED_ANSWER);
+    session.skip();
+    expect(session.questionView()?.options).toEqual(["answer"]);
+  });
+
+  test("an Audio question shows its clip and grades choices at the normal deadline", () => {
+    const { clock, session, ann, bob } = cycleSetup();
+    session.start(undefined, () => session.intro(2));
+    expect(session.questionView()).toMatchObject({ audio: audioRef, options: [] });
+    clock.advance(3000);
+    expect(session.questionView()).toMatchObject({ type: "audio", audio: audioRef, options: ["Piano", "Flute"], remainingMs: 14_000 });
+    expect(session.questionView()).not.toHaveProperty("correct");
+    clock.advance(14_499);
+    expect(session.answer(ann.id, 2, 1)).toBe(true);
+    expect(ann.answers[2]).toEqual({ option: 1, correct: true, msSinceOpen: 14_499 });
+    clock.advance(1);
+    expect(session.phase).toBe("reveal");
+    expect(session.answer(bob.id, 2, 1)).toBe(false);
+  });
+
+  test("errors count every played copy of a quiz question as one row, shown with the quiz question's own answers", () => {
+    const [a, b] = cycleQuestions;
+    const reordered = { ...a!, options: ["y", "x"], correct: [1] };
+    const { session, ann, bob } = cycleSetup({ played: [a!, b!, reordered] });
+    const wrong = { option: 1, correct: false, msSinceOpen: 0 };
+    const right = { option: 0, correct: true, msSinceOpen: 0 };
+    ann.answers = [wrong, right, wrong];
+    bob.answers = [undefined, wrong, wrong];
+
+    expect(session.errors()).toEqual([
+      { wrong: 3, text: "A?", answers: ["x"] },
+      { wrong: 1, text: "B?", answers: ["answer"] },
+    ]);
   });
 });

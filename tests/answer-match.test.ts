@@ -88,9 +88,9 @@ describe("text questions", () => {
     game.start();
     clock.advance(INTRO_MS);
     expect(game.hostView().question?.options).toEqual([]);
-    expect(game.answer(a.id, 0, "Airplanes")).toBe(true);
-    expect(game.answer(b.id, 0, 0)).toBe(false);
-    expect(game.answer(b.id, 0, "helicopter")).toBe(true);
+    expect(game.session.answer(a.id, 0, "Airplanes")).toBe(true);
+    expect(game.session.answer(b.id, 0, 0)).toBe(false);
+    expect(game.session.answer(b.id, 0, "helicopter")).toBe(true);
     game.session.skip();
     const va = game.playerView(a.id);
     const vb = game.playerView(b.id);

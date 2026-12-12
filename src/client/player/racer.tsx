@@ -341,7 +341,7 @@ function RacerAnswering({ view, send }: { view: PlayerRacerView; send: Send }) {
       disabled={!armed}
       banner={banner}
       submit={(option, text) =>
-        send(text !== undefined ? { type: "racer.answer", index: q.index, option, text } : { type: "racer.answer", index: q.index, option })
+        send(text !== undefined ? { type: "paced.answer", index: q.index, option, text } : { type: "paced.answer", index: q.index, option })
       }
     />
   );

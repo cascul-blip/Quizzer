@@ -120,10 +120,10 @@ type PacedMode = (typeof PACED)[number];
 type Phased = { phase: string; pacing: string; answeredCount: number };
 
 const answer: Record<PacedMode, (index: number, option: number) => ClientMsg> = {
-  classic: (index, option) => ({ type: "answer", qIndex: index, option }) as ClientMsg,
-  racer: (index, option) => ({ type: "racer.answer", index, option }) as ClientMsg,
-  duel: (index, option) => ({ type: "duel.answer", index, option }) as ClientMsg,
-  memory: (index, option) => ({ type: "memory.answer", index, option }) as ClientMsg,
+  classic: (index, option) => ({ type: "paced.answer", index: index, option }) as ClientMsg,
+  racer: (index, option) => ({ type: "paced.answer", index, option }) as ClientMsg,
+  duel: (index, option) => ({ type: "paced.answer", index, option }) as ClientMsg,
+  memory: (index, option) => ({ type: "paced.answer", index, option }) as ClientMsg,
 };
 const hostSees = () => h.host<Phased>();
 const phase = () => hostSees().phase;

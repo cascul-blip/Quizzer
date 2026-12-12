@@ -279,7 +279,7 @@ test("Memory Game prompts spectators to watch the projector and uses the standar
   expect(dom.root.querySelector(".q-text")?.textContent).toBe("Reindeer can swim.");
   act(() => dom.root.querySelector<HTMLButtonElement>(".answer")?.click());
   expect(dom.root.textContent).toContain("Answer locked in");
-  expect(send.mock.calls).toEqual([[{ type: "memory.answer", index: 3, option: 0, text: undefined }]]);
+  expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 3, option: 0, text: undefined }]]);
 });
 
 test("Memory Game zooms by touch alone and tells the player to pinch to zoom", () => {

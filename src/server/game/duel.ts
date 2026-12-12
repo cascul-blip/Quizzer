@@ -1,5 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
-import { answerOf } from "../../shared/answer-match.ts";
 import { arenaOf, arenaPoints, climbLadder, duelOutcome, pairArenas } from "../../shared/duel-rules.ts";
 import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
 import type {
@@ -18,10 +16,9 @@ import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import { pacedModeEntry, pickTheme, unhandled } from "./mode-entry.ts";
-import type { PacedAnswer } from "./paced-round.ts";
-import { INTRO_MS } from "./paced-round.ts";
-import { PacedSession } from "./paced-session.ts";
+import { pacedModeEntry, pickTheme } from "./mode-entry.ts";
+import type { PacedAnswer } from "./paced-session.ts";
+import { INTRO_MS, PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -139,11 +136,6 @@ export class DuelGame {
     if (reason !== "kicked") return;
     this.ladder = this.ladder.filter((id) => id !== player.id);
     this.arenas = this.arenas.map((a) => a.filter((id) => id !== player.id)).filter((a) => a.length > 0);
-  }
-
-  answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {
-    if (this.arenaIndex(playerId) < 0) return false;
-    return this.session.answer(playerId, qIndex, answer, (a) => a);
   }
 
   start(pacing?: Pacing): void {
@@ -447,14 +439,4 @@ export const duelMode = pacedModeEntry<"duel", DuelGame>({
   startLog: (game) => `${duelShared.name} started with ${game.session.players.size} player(s), ${game.rounds} round(s)`,
   viewBatch: (game, send) => game.viewBatch(send),
   results: buildDuelResults,
-  handle(game, playerId, msg) {
-    switch (msg.type) {
-      case "duel.answer":
-        return game.answer(playerId, Number(msg.index), answerOf(msg)) ? undefined : "resend";
-      default:
-        // why: Duel has one message, so TypeScript narrows its type but not msg itself.
-        msg.type satisfies never;
-        return unhandled(msg as never);
-    }
-  },
 });

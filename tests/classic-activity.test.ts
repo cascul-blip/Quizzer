@@ -39,11 +39,11 @@ describe("View update scheduling", () => {
 
   test("updates each answering phone synchronously and the projector on the trailing broadcast", async () => {
     const [ann, ben, cat] = phones;
-    ann!.sendMsg({ type: "answer", qIndex: 0, option: 0 });
+    ann!.sendMsg({ type: "paced.answer", index: 0, option: 0 });
     expect(ann!.raw).toHaveLength(1);
     expect(ben!.raw).toHaveLength(0);
 
-    ben!.sendMsg({ type: "answer", qIndex: 0, option: 1 });
+    ben!.sendMsg({ type: "paced.answer", index: 0, option: 1 });
     expect(ben!.raw).toHaveLength(1);
     expect(ann!.raw).toHaveLength(1);
     expect(cat!.raw).toHaveLength(0);
@@ -65,7 +65,7 @@ describe("View update scheduling", () => {
   });
 
   test("closing a game cancels both an already queued broadcast and the trailing activity update", async () => {
-    phones[0]!.sendMsg({ type: "answer", qIndex: 0, option: 0 });
+    phones[0]!.sendMsg({ type: "paced.answer", index: 0, option: 0 });
     host.sendMsg({ type: "host.setPacing", pacing: "auto" });
     for (const socket of [host, ...phones]) socket.raw = [];
 

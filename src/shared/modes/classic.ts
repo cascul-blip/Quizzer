@@ -1,5 +1,5 @@
 import type { AvatarChoice } from "../avatars.ts";
-import type { HostPlayer, Pacing, QuestionError, QuestionView } from "../mode-views.ts";
+import type { HostPlayer, PacedAnswerMsg, Pacing, QuestionError, QuestionView } from "../mode-views.ts";
 import type { ModeProtocol, NoSettings } from "../shared-mode-entry.ts";
 import { sharedModeEntry } from "../shared-mode-entry.ts";
 
@@ -52,11 +52,11 @@ export interface HostClassicState {
   errors: QuestionError[] | null;
 }
 
-export type ClassicMsg = { type: "setAvatar"; avatar: string; accessory: string } | { type: "answer"; qIndex: number; option: number; text?: string };
+export type ClassicMsg = { type: "setAvatar"; avatar: string; accessory: string } | PacedAnswerMsg;
 
 export const classicShared = sharedModeEntry<ModeProtocol<ClassicMsg, NoSettings, HostClassicState, ClassicView>>()({
   name: "Classic",
   flags: { paced: true, protect: false },
   lobbyBanner: false,
-  msgTypes: ["answer", "setAvatar"],
+  msgTypes: ["paced.answer", "setAvatar"],
 });

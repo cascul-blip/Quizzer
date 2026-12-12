@@ -48,13 +48,13 @@ describe("question flow", () => {
     toOpen(game, clock);
 
     clock.advance(2000);
-    expect(game.answer(a.id, 0, 1)).toBe(true);
-    expect(game.answer(a.id, 0, 2)).toBe(false);
+    expect(game.session.answer(a.id, 0, 1)).toBe(true);
+    expect(game.session.answer(a.id, 0, 2)).toBe(false);
     expect(game.session.phase).toBe("open");
     const scoreBeforeReveal = a.score;
     expect(scoreBeforeReveal).toBe(0);
     clock.advance(1000);
-    expect(game.answer(b.id, 0, 0)).toBe(true);
+    expect(game.session.answer(b.id, 0, 0)).toBe(true);
     expect(game.session.phase).toBe("reveal");
     expect(a.score).toBe(950);
     expect(b.score).toBe(0);
@@ -70,7 +70,7 @@ describe("question flow", () => {
     const b = game.session.join("B");
     game.start();
     toOpen(game, clock);
-    game.answer(a.id, 0, 1);
+    game.session.answer(a.id, 0, 1);
     expect(game.session.phase).toBe("open");
     game.session.setConnected(b.id, false);
     expect(game.session.phase).toBe("reveal");
@@ -84,11 +84,11 @@ describe("question flow", () => {
     toOpen(game, clock);
     clock.advance(20_000 + GRACE_MS - 1);
     expect(game.session.phase).toBe("open");
-    expect(game.answer(a.id, 0, 1)).toBe(true);
+    expect(game.session.answer(a.id, 0, 1)).toBe(true);
     expect(a.answers[0]!.points).toBe(500);
     clock.advance(1);
     expect(game.session.phase).toBe("reveal");
-    expect(game.answer(a.id, 0, 1)).toBe(false);
+    expect(game.session.answer(a.id, 0, 1)).toBe(false);
   });
 
   test("answers for the wrong question or out-of-range options are rejected", () => {
@@ -96,13 +96,13 @@ describe("question flow", () => {
     const a = game.session.join("A");
     game.session.join("B");
     game.start();
-    expect(game.answer(a.id, 0, 1)).toBe(false);
+    expect(game.session.answer(a.id, 0, 1)).toBe(false);
     clock.advance(INTRO_MS);
-    expect(game.answer(a.id, 1, 1)).toBe(false);
-    expect(game.answer(a.id, 0, 4)).toBe(false);
-    expect(game.answer(a.id, 0, -1)).toBe(false);
-    expect(game.answer(a.id, 0, 1.5)).toBe(false);
-    expect(game.answer("ghost", 0, 1)).toBe(false);
+    expect(game.session.answer(a.id, 1, 1)).toBe(false);
+    expect(game.session.answer(a.id, 0, 4)).toBe(false);
+    expect(game.session.answer(a.id, 0, -1)).toBe(false);
+    expect(game.session.answer(a.id, 0, 1.5)).toBe(false);
+    expect(game.session.answer("ghost", 0, 1)).toBe(false);
   });
 
   test("multiple correct answers: any of them counts", () => {
@@ -118,9 +118,9 @@ describe("question flow", () => {
       game.session.next();
     }
     toOpen(game, clock);
-    game.answer(a.id, 2, 0);
-    game.answer(b.id, 2, 2);
-    game.answer(c.id, 2, 1);
+    game.session.answer(a.id, 2, 0);
+    game.session.answer(b.id, 2, 2);
+    game.session.answer(c.id, 2, 1);
     expect([a, b, c].map((p) => p.answers[2]!.correct)).toEqual([true, true, false]);
   });
 
@@ -158,7 +158,7 @@ describe("question flow", () => {
     expect(game.session.phase).toBe("intro");
     game.session.skip();
     expect(game.session.phase).toBe("open");
-    expect(game.answer(a.id, 0, 1)).toBe(true);
+    expect(game.session.answer(a.id, 0, 1)).toBe(true);
     game.session.skip();
     expect(game.session.phase).toBe("reveal");
   });
@@ -193,7 +193,7 @@ describe("question flow", () => {
     const a = game.session.join("A");
     game.start();
     toOpen(game, clock);
-    game.answer(a.id, 0, 1);
+    game.session.answer(a.id, 0, 1);
     game.session.end();
     expect(game.session.phase).toBe("podium");
     expect(a.score).toBeGreaterThan(0);
@@ -209,7 +209,7 @@ describe("question flow", () => {
     const b = game.session.join("B");
     game.start();
     toOpen(game, clock);
-    game.answer(b.id, 0, 1);
+    game.session.answer(b.id, 0, 1);
     changes = 0;
     game.session.setConnected(a.id, false);
     expect(game.session.phase).toBe("reveal");
@@ -239,7 +239,7 @@ describe("views", () => {
     expect(JSON.stringify(v)).not.toContain('"correct"');
     expect(JSON.stringify(game.hostView().correct)).toBe("null");
     expect(game.hostView().answerAvatars).toBeNull();
-    game.answer(a.id, 0, 2);
+    game.session.answer(a.id, 0, 2);
     v = game.playerView(a.id);
     expect(v.kind === "classic" && v.myChoice).toBe(2);
     game.session.skip();
@@ -260,9 +260,9 @@ describe("views", () => {
     game.start();
     expect(batched()).toEqual(ids.map((id) => game.playerView(id)));
     toOpen(game, clock);
-    game.answer(ids[2]!, 0, 1);
+    game.session.answer(ids[2]!, 0, 1);
     clock.advance(500);
-    game.answer(ids[0]!, 0, 1);
+    game.session.answer(ids[0]!, 0, 1);
     game.session.skip();
     expect(batched()).toEqual(ids.map((id) => game.playerView(id)));
     while (game.session.phase !== "podium") game.session.next();
@@ -503,8 +503,8 @@ describe("streaks", () => {
     const bStreaks: number[] = [];
     for (let i = 0; i < 6; i++) {
       clock.advance(INTRO_MS);
-      game.answer(a.id, i, aPicks[i]!);
-      if (bPicks[i] !== null) game.answer(b.id, i, bPicks[i]!);
+      game.session.answer(a.id, i, aPicks[i]!);
+      if (bPicks[i] !== null) game.session.answer(b.id, i, bPicks[i]!);
       game.session.skip();
       aStreaks.push(a.streak);
       bStreaks.push(b.streak);
@@ -532,7 +532,7 @@ test("answer avatars list pickers in answer order and match the counts", () => {
     [ps[3]!, 1],
   ] as const) {
     clock.advance(500);
-    game.answer(p.id, 0, opt);
+    game.session.answer(p.id, 0, opt);
   }
   const v = game.hostView();
   expect(v.answerAvatars![1]).toEqual([ps[2]!.avatar, ps[0]!.avatar, ps[3]!.avatar]);
@@ -546,7 +546,7 @@ describe("Classic through its mode entry", () => {
     const a = game.session.join("Ana");
     game.start();
     game.session.skip();
-    game.answer(a.id, 0, 0);
+    game.session.answer(a.id, 0, 0);
     game.session.next();
     expect(game.session.phase).toBe("leaderboard");
     classicMode.session(game).setPacing("auto");

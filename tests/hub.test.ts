@@ -101,9 +101,9 @@ describe("Game mode: Classic", () => {
     await hub.broadcast();
     await players[0]!.playerState((v) => v.kind === "classic" && v.phase === "open");
 
-    players[0]!.sendMsg({ type: "answer", qIndex: 0, option: 1 });
-    players[1]!.sendMsg({ type: "answer", qIndex: 0, option: 0 });
-    players[2]!.sendMsg({ type: "answer", qIndex: 0, option: 1 });
+    players[0]!.sendMsg({ type: "paced.answer", index: 0, option: 1 });
+    players[1]!.sendMsg({ type: "paced.answer", index: 0, option: 0 });
+    players[2]!.sendMsg({ type: "paced.answer", index: 0, option: 1 });
     const reveal = await host.hostState((v) => v.phase === "reveal");
     expect(reveal.view.kind === "classic" && reveal.view.answerCounts).toEqual([1, 2]);
 
@@ -129,8 +129,8 @@ describe("Game mode: Classic", () => {
     await host.hostState((v) => v.phase === "open");
     host.sendMsg({ type: "host.kick", playerId: (lb.view.kind === "classic" && lb.view.players.find((p) => p.nickname === "Cy")!.id) as string });
     await players[2]!.waitFor((m) => m.type === "kicked");
-    players[0]!.sendMsg({ type: "answer", qIndex: 1, option: 1 });
-    players[1]!.sendMsg({ type: "answer", qIndex: 1, option: 1 });
+    players[0]!.sendMsg({ type: "paced.answer", index: 1, option: 1 });
+    players[1]!.sendMsg({ type: "paced.answer", index: 1, option: 1 });
     await host.hostState((v) => v.phase === "reveal");
     host.sendMsg({ type: "host.next" });
     const podium = await host.hostState((v) => v.phase === "podium");
@@ -847,7 +847,7 @@ describe("Game mode: Racer", () => {
 
     for (const p of players) {
       await p.playerState((v) => v.kind === "racer" && v.phase === "open" && v.question!.options.length === 2);
-      p.sendMsg({ type: "racer.answer", index: 0, option: 0 });
+      p.sendMsg({ type: "paced.answer", index: 0, option: 0 });
     }
     const reveal = await host.hostState((v) => v.kind === "racer" && v.phase === "reveal");
     expect(reveal.view.kind === "racer" && reveal.view).toMatchObject({
@@ -874,7 +874,7 @@ describe("Game mode: Racer", () => {
     host.sendMsg({ type: "host.skip" });
     await host.hostState((v) => v.kind === "racer" && v.phase === "open" && v.confidence === "low");
     await players[0]!.playerState((v) => v.kind === "racer" && v.phase === "open");
-    players[0]!.sendMsg({ type: "racer.answer", index: 1, option: 1 });
+    players[0]!.sendMsg({ type: "paced.answer", index: 1, option: 1 });
     pastThrottle(clock);
     await host.hostState((v) => v.kind === "racer" && v.phase === "open" && v.answeredCount === 1);
     host.sendMsg({ type: "host.skip" });
@@ -885,7 +885,7 @@ describe("Game mode: Racer", () => {
     });
     await players[1]!.playerState((v) => v.kind === "racer" && v.phase === "reveal");
     players[1]!.msgs.length = 0;
-    players[1]!.sendMsg({ type: "racer.answer", index: 1, option: 0 });
+    players[1]!.sendMsg({ type: "paced.answer", index: 1, option: 0 });
     const late = await players[1]!.playerState((v) => v.kind === "racer");
     expect(late.view.kind === "racer" && late.view).toMatchObject({ phase: "reveal", myChoice: null, reveal: { choice: null, wasCorrect: false } });
 
@@ -967,11 +967,11 @@ describe("Game mode: Showdown", () => {
 
     host.sendMsg({ type: "host.skip" });
     await players[0]!.playerState((v) => v.kind === "duel" && v.phase === "open" && v.question!.options.length === 2);
-    players[0]!.sendMsg({ type: "duel.answer", index: 0, option: 0 });
+    players[0]!.sendMsg({ type: "paced.answer", index: 0, option: 0 });
     pastThrottle(clock);
     await host.hostState((v) => v.kind === "duel" && v.phase === "open" && v.answeredCount === 1);
     await players[1]!.playerState((v) => v.kind === "duel" && v.phase === "open");
-    players[1]!.sendMsg({ type: "duel.answer", index: 0, option: 1 });
+    players[1]!.sendMsg({ type: "paced.answer", index: 0, option: 1 });
     const reveal = await host.hostState((v) => v.kind === "duel" && v.phase === "reveal");
     expect(reveal.view.kind === "duel" && reveal.view).toMatchObject({
       correct: [0],

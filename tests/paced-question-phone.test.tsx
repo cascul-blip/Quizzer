@@ -311,7 +311,7 @@ test("Classic sends its paced answer message and shows its score and streak thro
   expect(dom.root.textContent).toContain("Question 3 of 5");
   show(<PhoneModeScreen view={{ ...view, phase: "open" }} send={send} resumeVersion={0} />);
   click(".answer:last-child");
-  expect(send.mock.calls).toEqual([[{ type: "answer", qIndex: 2, option: 1, text: undefined }]]);
+  expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 2, option: 1, text: undefined }]]);
   show(
     <PhoneModeScreen
       view={{ ...view, phase: "leaderboard", result: { choice: 1, correct: [1], wasCorrect: true, points: 1_000 } }}
@@ -373,19 +373,19 @@ describe("Showdown on the phone", () => {
     expect(dom.root.querySelector(".q-head .q-text")?.classList.contains("long")).toBe(true);
 
     click(".answer:last-child");
-    expect(send.mock.calls).toEqual([[{ type: "duel.answer", index: 2, option: 1 }]]);
+    expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 2, option: 1 }]]);
     expect(dom.vibrate.mock.calls).toEqual([[30]]);
 
     const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: [] };
     show(<PhoneModeScreen view={duelView({ question: textQuestion })} send={send} resumeVersion={0} />);
     submitText("  holly  ");
-    expect(send.mock.calls[1]).toEqual([{ type: "duel.answer", index: 3, option: 0, text: "holly" }]);
+    expect(send.mock.calls[1]).toEqual([{ type: "paced.answer", index: 3, option: 0, text: "holly" }]);
     expect(dom.vibrate.mock.calls).toEqual([[30], [30]]);
 
     show(<PhoneModeScreen view={duelView({ question: { ...pinQuestion, index: 4 } })} send={send} resumeVersion={0} />);
     click('[aria-label="Spot Two"]');
     click(".pin-submit");
-    expect(send.mock.calls[2]).toEqual([{ type: "duel.answer", index: 4, option: 1 }]);
+    expect(send.mock.calls[2]).toEqual([{ type: "paced.answer", index: 4, option: 1 }]);
     expect(dom.vibrate.mock.calls).toEqual([[30], [30], [30]]);
   });
 
@@ -594,7 +594,7 @@ describe("Racer phone Paced question", () => {
 
     show(<PhoneModeScreen view={racerBaseView} send={send} resumeVersion={0} />);
     click(".answer:last-child");
-    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 2, option: 1 }]]);
+    expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 2, option: 1 }]]);
     expect(dom.vibrate.mock.calls).toEqual([[30]]);
     expect(dom.root.querySelector("h1")?.textContent).toBe("Answer locked in");
     expect(dom.root.textContent).toContain("Waiting for the others…");
@@ -604,7 +604,7 @@ describe("Racer phone Paced question", () => {
     const textQuestion: QuestionView = { ...question, index: 3, type: "text", options: [] };
     show(<PhoneModeScreen view={{ ...racerBaseView, question: textQuestion }} send={send} resumeVersion={0} />);
     submitText("  holly  ");
-    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 3, option: 0, text: "holly" }]]);
+    expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 3, option: 0, text: "holly" }]]);
     expect(dom.root.querySelector(".locked-text")?.textContent).toBe("holly");
     expect(dom.root.querySelector("h1")?.textContent).toBe("Answer locked in");
     expect(dom.root.textContent).toContain("Waiting for the others…");
@@ -614,7 +614,7 @@ describe("Racer phone Paced question", () => {
     show(<PhoneModeScreen view={{ ...racerBaseView, question: { ...pinQuestion, index: 4 } }} send={send} resumeVersion={0} />);
     click('[aria-label="Spot Two"]');
     click(".pin-submit");
-    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 4, option: 1 }]]);
+    expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 4, option: 1 }]]);
     expect(dom.vibrate.mock.calls).toEqual([[30]]);
     expect(dom.root.querySelector("h1")?.textContent).toBe("Answer locked in");
     expect(dom.root.textContent).toContain("Waiting for the others…");
@@ -624,7 +624,7 @@ describe("Racer phone Paced question", () => {
     const send = mock((_message: ClientMsg) => {});
     show(<PhoneModeScreen view={{ ...racerBaseView, isDriver: false }} send={send} resumeVersion={0} />);
     click(".answer:first-child");
-    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 2, option: 0 }]]);
+    expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 2, option: 0 }]]);
 
     send.mockClear();
     show(<PhoneModeScreen view={{ ...racerBaseView, isDriver: true, question: { ...question, index: 3 } }} send={send} resumeVersion={0} />);
@@ -635,7 +635,7 @@ describe("Racer phone Paced question", () => {
     expect(send).not.toHaveBeenCalled();
     dom.advance(1);
     click(".answer:first-child");
-    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 3, option: 0 }]]);
+    expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 3, option: 0 }]]);
 
     send.mockClear();
     const textQuestion: QuestionView = { ...question, index: 4, type: "text", options: [] };
@@ -646,7 +646,7 @@ describe("Racer phone Paced question", () => {
     dom.advance(1);
     expect(dom.root.querySelector("input")!.disabled).toBe(false);
     submitText("two");
-    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 4, option: 0, text: "two" }]]);
+    expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 4, option: 0, text: "two" }]]);
 
     send.mockClear();
     show(<PhoneModeScreen view={{ ...racerBaseView, isDriver: true, question: { ...pinQuestion, index: 5 } }} send={send} resumeVersion={0} />);
@@ -659,7 +659,7 @@ describe("Racer phone Paced question", () => {
     click('[aria-label="Spot Two"]');
     expect(dom.root.querySelector<HTMLButtonElement>(".pin-submit")!.disabled).toBe(false);
     click(".pin-submit");
-    expect(send.mock.calls).toEqual([[{ type: "racer.answer", index: 5, option: 1 }]]);
+    expect(send.mock.calls).toEqual([[{ type: "paced.answer", index: 5, option: 1 }]]);
   });
 
   test("shows verdict, correct options, turn summary card and car strip on reveal", () => {
@@ -849,7 +849,7 @@ interface PacedPhoneModeCase {
   lockedHeading: string;
   openView: (q: QuestionView) => PhoneView;
   revealView: (params: PacedPhoneRevealParams) => PhoneView;
-  expectedMessage: (qIndex: number, option: number, text?: string) => ClientMsg;
+  expectedMessage: (index: number, option: number, text?: string) => ClientMsg;
 }
 
 const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
@@ -866,7 +866,7 @@ const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
       myText,
       result: { choice, correct, wasCorrect, points: wasCorrect ? 1_000 : 0 },
     }),
-    expectedMessage: (qIndex, option, text) => ({ type: "answer", qIndex, option, text }),
+    expectedMessage: (index, option, text) => ({ type: "paced.answer", index, option, text }),
   },
   {
     mode: "memory",
@@ -881,7 +881,7 @@ const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
       myText,
       reveal: { choice, correct, wasCorrect },
     }),
-    expectedMessage: (qIndex, option, text) => ({ type: "memory.answer", index: qIndex, option, text }),
+    expectedMessage: (qIndex, option, text) => ({ type: "paced.answer", index: qIndex, option, text }),
   },
   {
     mode: "duel",
@@ -899,7 +899,7 @@ const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
         myDuel: duelResult(wasCorrect ? "win" : "lose", wasCorrect ? 1 : 3, wasCorrect ? 2 : 0),
       }),
     expectedMessage: (qIndex, option, text) =>
-      text === undefined ? { type: "duel.answer", index: qIndex, option } : { type: "duel.answer", index: qIndex, option, text },
+      text === undefined ? { type: "paced.answer", index: qIndex, option } : { type: "paced.answer", index: qIndex, option, text },
   },
   {
     mode: "racer",
@@ -915,7 +915,7 @@ const pacedPhoneModes: readonly PacedPhoneModeCase[] = [
       reveal: { choice, correct, wasCorrect },
     }),
     expectedMessage: (qIndex, option, text) =>
-      text === undefined ? { type: "racer.answer", index: qIndex, option } : { type: "racer.answer", index: qIndex, option, text },
+      text === undefined ? { type: "paced.answer", index: qIndex, option } : { type: "paced.answer", index: qIndex, option, text },
   },
 ];
 

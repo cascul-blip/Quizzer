@@ -3,7 +3,7 @@ import type { ClassicGame } from "../src/server/game/classic.ts";
 import type { DuelGame } from "../src/server/game/duel.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
 import { entryOf } from "../src/server/game/modes.ts";
-import { INTRO_MS } from "../src/server/game/paced-round.ts";
+import { INTRO_MS } from "../src/server/game/paced-session.ts";
 import { records } from "../src/server/game/results.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { GameHub } from "../src/server/ws.ts";
@@ -84,7 +84,7 @@ describe("Podium", () => {
     const ids = await finish("classic", (phones) => {
       game = running() as ClassicGame;
       clock.advance(INTRO_MS + 1000);
-      phones.get("Noel")!.sendMsg({ type: "answer", qIndex: 0, option: 0 });
+      phones.get("Noel")!.sendMsg({ type: "paced.answer", index: 0, option: 0 });
     });
     game.session.players.get(ids.get("Ivy")!)!.score = 99_999;
     const view = hub.hostView();
@@ -125,8 +125,8 @@ describe("Podium", () => {
       game = running() as DuelGame;
       clock.advance(INTRO_MS);
       const q = question(ids.get("Noel")!);
-      phones.get("Noel")!.sendMsg({ type: "duel.answer", index: q.index, option: q.right });
-      for (const n of ["Holly", "Ivy"]) phones.get(n)!.sendMsg({ type: "duel.answer", index: q.index, option: 1 - q.right });
+      phones.get("Noel")!.sendMsg({ type: "paced.answer", index: q.index, option: q.right });
+      for (const n of ["Holly", "Ivy"]) phones.get(n)!.sendMsg({ type: "paced.answer", index: q.index, option: 1 - q.right });
       clock.advance(1000);
     });
     const ladder = game.ladder.map((id) => game.session.players.get(id)!.nickname).filter((n) => n !== "Noel");

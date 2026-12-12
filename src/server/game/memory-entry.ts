@@ -1,4 +1,3 @@
-import { answerOf } from "../../shared/answer-match.ts";
 import { MEMORY_BOARD_SIZES, MEMORY_DEFAULT_BOARD_SIZE, memoryShared } from "../../shared/modes/memory.ts";
 import { MemoryGame } from "./memory.ts";
 import { pacedModeEntry, unhandled } from "./mode-entry.ts";
@@ -25,12 +24,12 @@ export const memoryMode = pacedModeEntry<"memory", MemoryGame>({
     ),
   handle(game, playerId, msg) {
     switch (msg.type) {
-      case "memory.answer":
-        return game.answer(playerId, Number(msg.index), answerOf(msg)) ? undefined : "resend";
       case "memory.confirm":
         return game.confirm(playerId, msg.turnId, msg.step, msg.position) ? undefined : "resend";
       default:
-        return unhandled(msg);
+        msg.type satisfies never;
+        // checked: Memory Game has one mode-specific message, so TypeScript narrows its type to never above.
+        return unhandled(msg as never);
     }
   },
 });

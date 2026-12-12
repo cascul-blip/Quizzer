@@ -85,12 +85,12 @@ export interface PlayerMemoryView {
   result: { place: number; playerCount: number; awards: string[] } | null;
 }
 
-export type MemoryMsg = PacedAnswerMsg<"memory"> | { type: "memory.confirm"; turnId: number; step: 1 | 2; position: number };
+export type MemoryMsg = PacedAnswerMsg | { type: "memory.confirm"; turnId: number; step: 1 | 2; position: number };
 
 export const memoryShared = sharedModeEntry<ModeProtocol<MemoryMsg, MemorySettings, HostMemoryState, PlayerMemoryView>>()({
   name: "Memory Game",
   flags: { paced: true, protect: false },
   lobbyBanner: false,
   awards: MEMORY_AWARDS,
-  msgTypes: ["memory.answer", "memory.confirm"],
+  msgTypes: ["paced.answer", "memory.confirm"],
 });

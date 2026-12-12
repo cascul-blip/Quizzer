@@ -1,4 +1,3 @@
-import type { AnswerValue } from "../../shared/answer-match.ts";
 import { cleanAvatar } from "../../shared/avatars.ts";
 import type { Pacing, QuestionError, QuestionView } from "../../shared/mode-views.ts";
 import type { HostClassicState, RankedEntry } from "../../shared/modes/classic.ts";
@@ -6,9 +5,8 @@ import type { PlayerView, ShuffleOptions } from "../../shared/protocol.ts";
 import type { Question, Quiz } from "../../shared/quiz-schema.ts";
 import { GameError, preparePlayOrder } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { PacedAnswer } from "./paced-round.ts";
-import { INTRO_MS } from "./paced-round.ts";
-import { PacedSession } from "./paced-session.ts";
+import type { PacedAnswer } from "./paced-session.ts";
+import { INTRO_MS, PacedSession } from "./paced-session.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
 import type { Column, ResultsSheet } from "./results.ts";
@@ -65,6 +63,7 @@ export class ClassicGame {
       newJoiner: newPlayer,
       onNext: () => this.interceptNext(),
       onSetPacing: () => this.onSetPacing(),
+      onAnswer: (a) => ({ ...a, points: scoreAnswer(a.correct, a.msSinceOpen, this.session.currentQuestion?.timeLimitSec ?? 0) }),
       countsAnsweredOnPodium: true,
     });
   }
@@ -77,11 +76,6 @@ export class ClassicGame {
     if (!choice) throw new GameError("Unknown avatar");
     p.avatar = choice;
     this.session.changed();
-  }
-
-  answer(playerId: string, qIndex: number, answer: AnswerValue): boolean {
-    const limitSec = this.session.currentQuestion?.timeLimitSec ?? 0;
-    return this.session.answer(playerId, qIndex, answer, (a) => ({ ...a, points: scoreAnswer(a.correct, a.msSinceOpen, limitSec) }));
   }
 
   start(pacing?: Pacing): void {

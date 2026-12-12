@@ -1872,28 +1872,6 @@ select {
   }
 }
 
-/* A player peeking out of a porthole: rises into the window, looks around, ducks back down. */
-@keyframes peek {
-  0% {
-    transform: translate(-50%, 90%);
-  }
-  18% {
-    transform: translate(-50%, 6%) rotate(0deg);
-  }
-  40% {
-    transform: translate(-50%, 6%) rotate(-8deg);
-  }
-  62% {
-    transform: translate(-50%, 6%) rotate(8deg);
-  }
-  82% {
-    transform: translate(-50%, 6%) rotate(0deg);
-  }
-  100% {
-    transform: translate(-50%, 90%);
-  }
-}
-
 .sled-banner {
   position: absolute;
   top: 12%;

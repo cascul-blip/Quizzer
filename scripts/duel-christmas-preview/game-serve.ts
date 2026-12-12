@@ -24,7 +24,7 @@ capture("open");
 for (const [i, p] of [...game.session.players.values()].entries()) {
   clock.advance(100);
   const q = game.session.currentQuestion!;
-  game.answer(p.id, game.session.qIndex, i % 2 === 0 ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i)));
+  game.session.answer(p.id, game.session.qIndex, i % 2 === 0 ? q.correct[0]! : q.options.findIndex((_, i) => !q.correct.includes(i)));
 }
 capture("reveal");
 game.session.end();
