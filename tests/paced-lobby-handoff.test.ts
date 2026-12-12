@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { Lobby } from "../src/server/game/lobby.ts";
-import type { LiveGame, ModeEntry, StartContext } from "../src/server/game/mode-entry.ts";
+import type { StartContext } from "../src/server/game/mode-entry.ts";
+import type { LiveGame } from "../src/server/game/modes.ts";
 import { MODES } from "../src/server/game/modes.ts";
 import { stateOf } from "../src/server/host-commands.ts";
 import type { AvatarChoice } from "../src/shared/avatars.ts";
@@ -70,7 +71,7 @@ function begin<M extends Paced>(mode: M, opts: { players?: string[]; shuffle?: b
 }
 
 function startEntry<M extends Paced>(mode: M, lobby: Lobby, ctx: Omit<StartContext, "dataDir">) {
-  const entry: ModeEntry<M> = MODES[mode];
+  const entry = MODES[mode];
   const started = entry.start(lobby.handoffFacts(mode), { ...ctx, dataDir: data.dir }).game;
   // why: the hub joins a phone through the entry, so the pins do too.
   const join = (nickname: unknown, avatar?: AvatarChoice | null) => entry.join(started, nickname, avatar);

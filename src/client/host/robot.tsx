@@ -58,7 +58,7 @@ export function RobotStage({ view, send }: { view: RobotView; send: Send }) {
 
   return (
     <StreamedStage
-      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      view={view}
       send={send}
       stageClass="robot-stage"
       pill={`${SKIN_TEXT.emoji} Robot Attack`}

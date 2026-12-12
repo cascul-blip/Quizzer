@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { INTRO_MS } from "../src/server/game/classic.ts";
 import { Lobby } from "../src/server/game/lobby.ts";
-import type { LiveGame } from "../src/server/game/mode-entry.ts";
+import type { LiveGame } from "../src/server/game/modes.ts";
 import { MODES } from "../src/server/game/modes.ts";
 import { STREAMED_COUNTDOWN_MS } from "../src/server/game/streamed-session.ts";
 import type { HostCommandContext } from "../src/server/host-commands.ts";

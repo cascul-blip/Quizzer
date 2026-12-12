@@ -3,6 +3,7 @@ import type { GameMode } from "../../shared/mode-entries.ts";
 import type { HostView } from "../../shared/protocol.ts";
 import { entryOf } from "../shared/entry-of.ts";
 import type { MusicCue } from "../shared/music/index.ts";
+import { BattleshipStage, battleshipCue, battleshipLobby } from "./battleship.tsx";
 import { ClassicStage, classicCue } from "./classic.tsx";
 import type { Send } from "./common.tsx";
 import { CupStage, cupCue, cupLobby } from "./cup.tsx";
@@ -46,6 +47,7 @@ export const HOST_MODES: { [M in GameMode]: HostModeEntry<M> } = {
   siege: { ...siegeLobby, Stage: SiegeStage, cue: siegeCue },
   duel: { ...duelLobby, Stage: DuelStage, cue: duelCue },
   memory: { ...memoryLobby, Stage: MemoryStage, cue: memoryCue },
+  battleship: { ...battleshipLobby, Stage: BattleshipStage, cue: battleshipCue },
 };
 
 export function cueOf(view: HostModeView<GameMode>): MusicCue {

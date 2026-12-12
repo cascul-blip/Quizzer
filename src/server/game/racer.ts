@@ -11,7 +11,6 @@ import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
 import { pacedModeEntry, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
@@ -346,7 +345,7 @@ export function buildRacerResults(game: RacerGame): ResultsSheet {
   );
 }
 
-export const racerMode: ModeEntry<"racer"> = pacedModeEntry<"racer">({
+export const racerMode = pacedModeEntry<"racer", RacerGame>({
   ...racerShared,
   defaultSettings: { theme: THEMED_MODES.racer.default },
   readSettings: (raw, current) => ({ theme: pickTheme(raw.theme, modeTheme("racer", current.theme), "racer") }),

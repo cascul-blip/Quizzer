@@ -5,7 +5,7 @@ import type { Question } from "../../shared/quiz-schema.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, teamInfo } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import type { StartContext } from "./mode-entry.ts";
 import { pickTheme, streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -71,7 +71,7 @@ export class TowerGame {
   readonly session: StreamedSession<TowerPlayer, TowerPhase, TowerPodium>;
   private readonly teamRoster: TeamRoster<TowerPlayer>;
 
-  constructor(lobby: LobbyFacts<"tower">, ctx: StartContext) {
+  constructor(lobby: LobbyFacts<"tower">, ctx: StartContext<TowerGame>) {
     const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
@@ -336,7 +336,7 @@ export function buildTowerResults(game: TowerGame): ResultsSheet {
   );
 }
 
-export const towerMode: ModeEntry<"tower"> = streamedModeEntry<"tower">({
+export const towerMode = streamedModeEntry<"tower", TowerGame>({
   ...towerShared,
   defaultSettings: { teams: 2, minutes: 5, monster: true, theme: THEMED_MODES.tower.default },
   readSettings(raw, current) {

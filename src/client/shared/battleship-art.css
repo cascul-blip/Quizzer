@@ -1,0 +1,310 @@
+@keyframes battleship-crt-sweep {
+  0% {
+    top: -18%;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  44% {
+    top: 104%;
+    opacity: 0.9;
+  }
+  48% {
+    top: 108%;
+    opacity: 0;
+  }
+  100% {
+    top: 108%;
+    opacity: 0;
+  }
+}
+
+@keyframes battleship-radar-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes battleship-sonar-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 12px rgba(255, 59, 92, 0.75);
+  }
+  50% {
+    box-shadow:
+      0 0 22px rgba(255, 59, 92, 1),
+      0 0 6px #ffffff;
+  }
+}
+
+.battleship-stage {
+  position: relative;
+  overflow: hidden;
+  background-color: #02090d;
+  background-size: cover;
+  background-position: center;
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+}
+
+.battleship-crt {
+  position: relative;
+  overflow: hidden;
+}
+
+.battleship-crt::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: repeating-linear-gradient(0deg, rgba(0, 240, 255, 0.03) 0px, rgba(0, 240, 255, 0.03) 1px, transparent 1px, transparent 3px);
+}
+
+.battleship-crt::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 18%;
+  pointer-events: none;
+  z-index: 7;
+  background: linear-gradient(180deg, transparent 0%, rgba(0, 240, 255, 0.05) 38%, rgba(0, 240, 255, 0.16) 50%, rgba(0, 240, 255, 0.04) 62%, transparent 100%);
+  animation: battleship-crt-sweep 4.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battleship-crt::after,
+  .battleship-radar-beam,
+  .battleship-sonar-badge {
+    animation: none;
+  }
+}
+
+.battleship-hud-frame {
+  position: relative;
+  background: rgba(3, 18, 26, 0.9);
+  border: 1px solid rgba(0, 240, 255, 0.38);
+  padding: 10px;
+  box-shadow:
+    0 0 28px rgba(0, 240, 255, 0.1),
+    inset 0 0 24px rgba(0, 240, 255, 0.06);
+}
+
+.battleship-hud-frame::before,
+.battleship-hud-frame::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: #00f0ff;
+  border-style: solid;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.battleship-hud-frame::before {
+  top: -1px;
+  left: -1px;
+  border-width: 2px 0 0 2px;
+}
+
+.battleship-hud-frame::after {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 2px 2px 0;
+}
+
+.battleship-grid-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.battleship-play-area {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 2px;
+}
+
+.battleship-radar-rings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 22%, rgba(0, 240, 255, 0.1) 22.5%, transparent 23.5%),
+    radial-gradient(circle at 50% 50%, transparent 46%, rgba(0, 240, 255, 0.08) 46.5%, transparent 47.5%);
+}
+
+.battleship-radar-beam {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150%;
+  height: 150%;
+  pointer-events: none;
+  z-index: 0;
+  background: conic-gradient(from 0deg at 50% 50%, rgba(0, 240, 255, 0.16) 0deg, transparent 58deg, transparent 360deg);
+  animation: battleship-radar-spin 9s linear infinite;
+}
+
+.battleship-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 2px;
+  user-select: none;
+}
+
+.battleship-coord {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+  font-weight: 700;
+  color: #00f0ff;
+  opacity: 0.78;
+}
+
+.battleship-cell {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.battleship-sonar-badge {
+  position: absolute;
+  inset: -6%;
+  z-index: 3;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  animation: battleship-sonar-pulse 2s ease-in-out infinite;
+}
+
+.battleship-fleet-card {
+  background: rgba(4, 20, 28, 0.92);
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  border-left: 3px solid var(--team);
+  padding: 0.65rem 0.8rem;
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+}
+
+.battleship-fleet-card.out {
+  opacity: 0.5;
+  border-left-color: #475569;
+}
+
+.battleship-fleet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 0.45rem;
+}
+
+.battleship-ship-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin: 0.25rem 0;
+}
+
+.battleship-ship-row.sunk {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.battleship-pips {
+  display: flex;
+  gap: 3px;
+}
+
+.battleship-pip {
+  width: 10px;
+  height: 6px;
+  background: var(--team);
+  box-shadow: 0 0 6px var(--team);
+}
+
+.battleship-pip.off {
+  background: #1e293b;
+  box-shadow: none;
+}
+
+.battleship-callout {
+  background: rgba(0, 30, 44, 0.92);
+  color: #e0faff;
+  border: 1px solid #00f0ff;
+  border-left: 4px solid #ff3b5c;
+  padding: 0.6rem 1.1rem;
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.18);
+}
+
+.battleship-hud-btn {
+  padding: 0.5rem 0.9rem;
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  border-radius: 4px;
+  background: rgba(0, 32, 46, 0.85);
+  color: #7dd3fc;
+  cursor: pointer;
+}
+
+.battleship-hud-btn.active {
+  background: rgba(0, 240, 255, 0.22);
+  border-color: #00f0ff;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
+}
+
+.battleship-fire-btn {
+  padding: 0.65rem 1.2rem;
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: #d81e3a;
+  border: 1px solid #ff6b81;
+  border-radius: 4px;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(216, 30, 58, 0.45);
+  cursor: pointer;
+}
+
+.battleship-fire-btn:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: default;
+}

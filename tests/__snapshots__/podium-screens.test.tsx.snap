@@ -211,3 +211,18 @@ exports[`Podium screen in every mode Memory Game shows its awards, Play again, D
   "controls",
 ]
 `;
+
+exports[`Podium screen in every mode Battleship shows its awards, Play again, Done and the Errors toggle 1`] = `
+[
+  "✅Most correct answersNoel2 correct",
+  "🎯SharpshooterNoel2 hits",
+  "⚓Ship sinkerNoel2 ships sunk",
+]
+`;
+
+exports[`Podium screen in every mode Battleship shows its awards, Play again, Done and the Errors toggle 2`] = `
+[
+  "errors",
+  "controls",
+]
+`;

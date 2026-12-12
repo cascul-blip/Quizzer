@@ -2,6 +2,7 @@ import type { ComponentType } from "preact";
 import type { GameMode, SharedOf } from "../../shared/mode-entries.ts";
 import { entryOf } from "../shared/entry-of.ts";
 import { PhoneResumeVersion } from "./after-answer-wait.ts";
+import { BattleshipPlayer } from "./battleship.tsx";
 import { ClassicPlayer } from "./classic.tsx";
 import type { PhoneBanner, PhoneModeView, PhoneView, Send } from "./common.tsx";
 import { CupPlayer } from "./cup.tsx";
@@ -40,6 +41,7 @@ export const PLAYER_MODES: { [M in GameMode]: PlayerModeEntry<M> } = {
   duel: { Screen: DuelPlayer, banner: null },
   gift: { Screen: GiftPlayer, banner: null },
   memory: { Screen: MemoryPlayer, banner: null },
+  battleship: { Screen: BattleshipPlayer, banner: null },
 };
 
 export function PhoneModeScreen({ view, send, resumeVersion }: { view: PhoneView; send: Send; resumeVersion: number }) {

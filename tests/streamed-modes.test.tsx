@@ -3,7 +3,6 @@ import { Window } from "happy-dom";
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { Lobby } from "../src/server/game/lobby.ts";
-import type { ModeEntry } from "../src/server/game/mode-entry.ts";
 import { MODES } from "../src/server/game/modes.ts";
 import { QuizStore } from "../src/server/quiz/store.ts";
 import type { HostView } from "../src/shared/protocol.ts";
@@ -193,7 +192,7 @@ describe("Lobby handoff to each Streamed mode", () => {
     lobby.join("Ben");
     const clock = new FakeClock();
     const finished: unknown[] = [];
-    const entry: ModeEntry<M> = MODES[mode];
+    const entry = MODES[mode];
     const { game } = entry.start(lobby.handoffFacts(mode), {
       clock,
       rng: () => 0,

@@ -17,6 +17,9 @@ const UNTHEMED_TRACKS = [
   { id: "robot-move", mode: "Robot Attack", screen: "Movement & laser attack" },
   { id: "robot-results", mode: "Robot Attack", screen: "Final results" },
   { id: "showdown-draw", mode: "Showdown", screen: "Draw sting (plays once on each reveal)" },
+  { id: "battleship-lobby", mode: "Battleship", screen: "Lobby" },
+  { id: "battleship-play", mode: "Battleship", screen: "Naval battle" },
+  { id: "battleship-results", mode: "Battleship", screen: "Final results" },
 ] as const;
 
 export type MusicTrackId = (typeof UNTHEMED_TRACKS)[number]["id"] | ThemedTrackId;

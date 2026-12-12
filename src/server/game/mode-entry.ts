@@ -8,40 +8,11 @@ import type { Pacing, StreamedAnswerMsg } from "../../shared/mode-views.ts";
 import type { ModeSettingsMap, PlayerMsg } from "../../shared/protocol.ts";
 import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { isSeasonTheme } from "../../shared/themed-modes.ts";
-import type { ClassicGame } from "./classic.ts";
 import { GameError } from "./common.ts";
-import type { CupGame } from "./cup.ts";
-import type { DuelGame } from "./duel.ts";
-import type { FightGame } from "./fight.ts";
-import type { GiftGame } from "./gift.ts";
-import type { LandGame } from "./land.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { MemoryGame } from "./memory.ts";
-import type { RacerGame } from "./racer.ts";
 import type { ResultsSheet } from "./results.ts";
-import type { RobotGame } from "./robot.ts";
 import type { BasePlayer } from "./roster.ts";
-import type { SiegeGame } from "./siege.ts";
-import type { SledGame } from "./sled.ts";
 import type { GameStart } from "./start-context.ts";
-import type { TowerGame } from "./tower.ts";
-
-export interface ModeGame {
-  classic: ClassicGame;
-  tower: TowerGame;
-  sled: SledGame;
-  fight: FightGame;
-  robot: RobotGame;
-  land: LandGame;
-  racer: RacerGame;
-  cup: CupGame;
-  siege: SiegeGame;
-  duel: DuelGame;
-  gift: GiftGame;
-  memory: MemoryGame;
-}
-
-export type LiveGame = ModeGame[GameMode];
 
 type MsgTypeOf<M extends GameMode> = SharedOf<M>["msgTypes"][number];
 
@@ -65,7 +36,7 @@ export type ModeMsg<M extends GameMode> = Extract<PlayerMsg, { type: { [T in Mod
 
 export type RawSettings = Readonly<Record<string, unknown>>;
 
-export type StartContext = GameStart<LiveGame>;
+export type StartContext<G = unknown> = GameStart<G>;
 
 /** why: the hub reaches a running game's lifecycle commands through its session, not through the game class. */
 export interface SessionLifecycle {
@@ -85,8 +56,8 @@ export interface PacedControls extends SessionLifecycle {
 
 type PacedFlag<M extends GameMode> = SharedOf<M>["flags"]["paced"];
 
-type SessionOf<M extends GameMode> = (
-  game: ModeGame[M],
+type SessionOf<M extends GameMode, G> = (
+  game: G,
 ) => [PacedFlag<M>] extends [true] ? PacedControls : [PacedFlag<M>] extends [false] ? SessionLifecycle : PacedControls | SessionLifecycle;
 
 export interface FinishContext {
@@ -94,24 +65,24 @@ export interface FinishContext {
   log: (message: string) => void;
 }
 
-export type ModeEntry<M extends GameMode> = SharedOf<M> & ServerModeEntry<M>;
+export type ModeEntry<M extends GameMode, G = unknown> = SharedOf<M> & ServerModeEntry<M, G>;
 
-interface ServerModeEntry<M extends GameMode> {
+interface ServerModeEntry<M extends GameMode, G> {
   lobbyControlError?(message: string): string;
   defaultSettings: ModeSettingsMap[M];
   /** why: throws GameError when the change isn't valid. */
   readSettings(raw: RawSettings, current: ModeSettingsMap[M]): ModeSettingsMap[M];
   /** why: the hub installs the returned game before activation so synchronous updates reach the new game. */
-  start(lobby: LobbyFacts<M>, ctx: StartContext): { game: ModeGame[M]; log: string | null };
-  session: SessionOf<M>;
+  start(lobby: LobbyFacts<M>, ctx: StartContext<G>): { game: G; log: string | null };
+  session: SessionOf<M, G>;
   teams(settings: ModeSettingsMap[M]): number | null;
   /** why: the hub joins a player through the entry (ADR-0002); each mode joins through its session. */
-  join(game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null): BasePlayer;
-  viewBatch?(game: ModeGame[M], send: () => void): void;
-  results(game: ModeGame[M]): ResultsSheet;
-  finished?(game: ModeGame[M], ctx: FinishContext): void;
+  join(game: G, nickname: unknown, avatar?: AvatarChoice | null): BasePlayer;
+  viewBatch?(game: G, send: () => void): void;
+  results(game: G): ResultsSheet;
+  finished?(game: G, ctx: FinishContext): void;
   /** why: "resend" makes the phone get its view again; throw GameError to report an error. */
-  handle(game: ModeGame[M], playerId: string, msg: ModeMsg<M>): "resend" | void;
+  handle(game: G, playerId: string, msg: ModeMsg<M>): "resend" | void;
 }
 
 /** why: a message that still gets here past the compiler's check is a server bug. */
@@ -127,74 +98,72 @@ export function pickTheme(value: unknown, current: SeasonTheme, mode: string): S
 
 type PacedGame = { session: PacedControls & { join(nickname: unknown, avatar?: AvatarChoice | null): BasePlayer } };
 
-type ModesWithPacedSession = { [K in GameMode]: ModeGame[K] extends PacedGame ? K : never }[GameMode];
+type ModesWithPacedSession = { [K in GameMode]: [PacedFlag<K>] extends [true] ? K : never }[GameMode];
 
-type PacedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "start" | "session" | "teams" | "join"> & {
-  create(lobby: LobbyFacts<M>, ctx: StartContext): ModeGame[M];
+type PacedModeEntryInput<M extends GameMode, G> = Omit<ModeEntry<M, G>, "start" | "session" | "teams" | "join"> & {
+  create(lobby: LobbyFacts<M>, ctx: StartContext<G>): G;
   /** why: null for a mode whose start the host log never showed (Classic). */
-  startLog(game: ModeGame[M]): string | null;
+  startLog(game: G): string | null;
 };
 
 /** why: the counterpart of streamedModeEntry: a Paced mode's entry reaches its game's Paced session for the lifecycle, joining and pacing. */
-export function pacedModeEntry<M extends ModesWithPacedSession>(entry: PacedModeEntryInput<M>): ModeEntry<M> {
+export function pacedModeEntry<M extends ModesWithPacedSession, G extends PacedGame>(entry: PacedModeEntryInput<M, G>): ModeEntry<M, G> {
   const { create, startLog, ...rest } = entry;
-  // checked: ModesWithPacedSession admits only modes whose game is a PacedGame.
-  const sessionOf = (game: ModeGame[M]) => (game as PacedGame).session;
+  const sessionOf = (game: G) => game.session;
   return {
     ...rest,
     session: sessionOf,
     teams: () => null,
-    join: (game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null) => sessionOf(game).join(nickname, avatar),
-    start(lobby: LobbyFacts<M>, ctx: StartContext) {
+    join: (game: G, nickname: unknown, avatar?: AvatarChoice | null) => sessionOf(game).join(nickname, avatar),
+    start(lobby: LobbyFacts<M>, ctx: StartContext<G>) {
       const game = create(lobby, ctx);
       return { game, log: startLog(game) };
     },
-    // checked: the spread entry is ModeEntry<M> but for start, session, teams and join, filled in above; via unknown since ModeEntry<M> over a generic M intersects every mode's facts into never.
-  } as unknown as ModeEntry<M>;
+    // checked: the spread entry is ModeEntry<M, G> but for start, session, teams and join, filled in above; via unknown since ModeEntry<M, G> over a generic M intersects every mode's facts into never.
+  } as unknown as ModeEntry<M, G>;
 }
 
 type StreamedGame = {
-  session: { answer(playerId: string, seq: number, value: AnswerValue): object | null; join(nickname: unknown, avatar?: AvatarChoice | null): BasePlayer };
+  session: SessionLifecycle & {
+    answer(playerId: string, seq: number, value: AnswerValue): object | null;
+    join(nickname: unknown, avatar?: AvatarChoice | null): BasePlayer;
+  };
 };
 
 /** why: the compiler holds a Streamed mode entry to listing the Streamed answer and to a game that keeps a Streamed session. */
-type StreamedAnswerMode = { [K in GameMode]: StreamedAnswerMsg extends ModeMsg<K> ? (ModeGame[K] extends StreamedGame ? K : never) : never }[GameMode];
+type StreamedAnswerMode = { [K in GameMode]: StreamedAnswerMsg extends ModeMsg<K> ? K : never }[GameMode];
 
 /** why: the messages a Streamed mode handles itself; its entry routes the Streamed answer. */
 export type StreamedModeMsg<M extends GameMode> = Exclude<ModeMsg<M>, StreamedAnswerMsg>;
 
 /** why: the entry builds the game from the lobby facts and the start context, so the session adopts the lobby (#468). */
-type StreamedModeEntryInput<M extends GameMode> = Omit<ModeEntry<M>, "handle" | "start" | "session" | "teams" | "join"> & {
-  create(lobby: LobbyFacts<M>, ctx: StartContext): ModeGame[M];
-  startLog(game: ModeGame[M]): string;
-  session?: ModeEntry<M>["session"];
-  teams?: ModeEntry<M>["teams"];
-  handle(game: ModeGame[M], playerId: string, msg: StreamedModeMsg<M>): "resend" | void;
+type StreamedModeEntryInput<M extends GameMode, G> = Omit<ModeEntry<M, G>, "handle" | "start" | "session" | "teams" | "join"> & {
+  create(lobby: LobbyFacts<M>, ctx: StartContext<G>): G;
+  startLog(game: G): string;
+  session?: ModeEntry<M, G>["session"];
+  teams?: ModeEntry<M, G>["teams"];
+  handle(game: G, playerId: string, msg: StreamedModeMsg<M>): "resend" | void;
 };
 
 /** why: a Streamed mode's entry routes the shared Streamed answer to its Streamed session (ADR-0002); the mode keeps only its own messages and scores answers in the session's onAnswer hook. */
-export function streamedModeEntry<M extends StreamedAnswerMode>(entry: StreamedModeEntryInput<M>): ModeEntry<M> {
+export function streamedModeEntry<M extends StreamedAnswerMode, G extends StreamedGame>(entry: StreamedModeEntryInput<M, G>): ModeEntry<M, G> {
   const { create, startLog, ...rest } = entry;
   return {
-    // checked: StreamedAnswerMode admits only modes whose game is a StreamedGame, whose session is its lifecycle.
-    session: (game: ModeGame[M]) => (game as StreamedGame).session,
+    session: (game: G) => game.session,
     teams: () => null,
-    // checked: StreamedAnswerMode admits only modes whose game is a StreamedGame.
-    join: (game: ModeGame[M], nickname: unknown, avatar?: AvatarChoice | null) => (game as StreamedGame).session.join(nickname, avatar),
+    join: (game: G, nickname: unknown, avatar?: AvatarChoice | null) => game.session.join(nickname, avatar),
     ...rest,
-    start(lobby: LobbyFacts<M>, ctx: StartContext) {
+    start(lobby: LobbyFacts<M>, ctx: StartContext<G>) {
       const game = create(lobby, ctx);
       return { game, log: startLog(game) };
     },
-    handle(game: ModeGame[M], playerId: string, msg: ModeMsg<M>) {
+    handle(game: G, playerId: string, msg: ModeMsg<M>) {
       // checked: every message but the Streamed answer is one the mode handles itself.
       if (msg.type !== "streamed.answer") return entry.handle(game, playerId, msg as StreamedModeMsg<M>);
-      // checked: StreamedAnswerMode admits only modes whose game is a StreamedGame.
-      const session = (game as StreamedGame).session;
       // checked: the type test above leaves only the Streamed answer.
       const answer = msg as StreamedAnswerMsg;
-      return session.answer(playerId, Number(answer.seq), answerOf(answer)) ? undefined : "resend";
+      return game.session.answer(playerId, Number(answer.seq), answerOf(answer)) ? undefined : "resend";
     },
-    // checked: the spread entry is ModeEntry<M> but for start, session and teams, filled in above, and handle, which now takes every ModeMsg<M>; via unknown since ModeEntry<M> over a generic M intersects every mode's facts into never.
-  } as unknown as ModeEntry<M>;
+    // checked: the spread entry is ModeEntry<M, G> but for start, session and teams, filled in above, and handle, which now takes every ModeMsg<M>; via unknown since ModeEntry<M, G> over a generic M intersects every mode's facts into never.
+  } as unknown as ModeEntry<M, G>;
 }

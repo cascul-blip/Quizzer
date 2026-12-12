@@ -32,6 +32,7 @@ const CHANGED: { [M in GameMode]: ModeSettingsInput[M] } = {
   duel: { rounds: 20, theme: "classic" },
   gift: { minutes: 3 },
   memory: { boardSize: 6 },
+  battleship: { teams: 3 },
 };
 
 const TEAM_COUNTS_WITH_CHANGED_SETTINGS: { [M in GameMode]: number | null } = {
@@ -47,13 +48,14 @@ const TEAM_COUNTS_WITH_CHANGED_SETTINGS: { [M in GameMode]: number | null } = {
   duel: null,
   gift: null,
   memory: null,
+  battleship: 3,
 };
 
 const PACED = new Set<GameMode>(["classic", "racer", "duel", "memory"]);
 
 const MODES_WITH_LOBBY_BANNER = new Set<GameMode>(["siege"]);
 
-const MODES_WITH_PROTECT_FROM_ABUSE = new Set<GameMode>(["tower", "sled", "fight", "robot", "cup", "siege", "gift"]);
+const MODES_WITH_PROTECT_FROM_ABUSE = new Set<GameMode>(["tower", "sled", "fight", "robot", "cup", "siege", "gift", "battleship"]);
 
 const PHONE_MSG: { [M in GameMode]: ModeMsg<M> } = {
   classic: { type: "answer", qIndex: 0, option: 0 },
@@ -68,6 +70,7 @@ const PHONE_MSG: { [M in GameMode]: ModeMsg<M> } = {
   duel: { type: "duel.answer", index: 0, option: 0 },
   gift: { type: "gift.tap", round: 0, item: 0 },
   memory: { type: "memory.answer", index: 0, option: 0 },
+  battleship: { type: "battleship.torpedo", cell: 0 },
 };
 
 // why: only for checking that nothing was sent; it lets the queued view broadcast run first.

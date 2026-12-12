@@ -18,7 +18,7 @@ import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import type { StartContext } from "./mode-entry.ts";
 import { pickTheme, streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -74,7 +74,7 @@ export class CupGame {
 
   readonly session: StreamedSession<CupPlayer, CupPhase, Podium<CupPlayer, CupPlayer, CupAwardKey>>;
 
-  constructor(lobby: LobbyFacts<"cup">, ctx: StartContext) {
+  constructor(lobby: LobbyFacts<"cup">, ctx: StartContext<CupGame>) {
     const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
@@ -439,7 +439,7 @@ export function buildCupResults(game: CupGame): ResultsSheet {
   );
 }
 
-export const cupMode: ModeEntry<"cup"> = streamedModeEntry<"cup">({
+export const cupMode = streamedModeEntry<"cup", CupGame>({
   ...cupShared,
   defaultSettings: { cups: CUP_DEFAULT_CUPS, theme: THEMED_MODES.cup.default },
   readSettings(raw, current) {

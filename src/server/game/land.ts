@@ -25,7 +25,7 @@ import type { Question } from "../../shared/quiz-schema.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, teamInfo } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import type { StartContext } from "./mode-entry.ts";
 import { pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -90,7 +90,7 @@ export class LandGame {
   readonly session: StreamedSession<LandPlayer, LandPhase, LandPodium>;
   private readonly teamRoster: TeamRoster<LandPlayer>;
 
-  constructor(lobby: LobbyFacts<"land">, ctx: StartContext) {
+  constructor(lobby: LobbyFacts<"land">, ctx: StartContext<LandGame>) {
     const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
@@ -405,7 +405,7 @@ export function buildLandResults(game: LandGame): ResultsSheet {
   );
 }
 
-export const landMode: ModeEntry<"land"> = streamedModeEntry<"land">({
+export const landMode = streamedModeEntry<"land", LandGame>({
   ...landShared,
   defaultSettings: { teams: 2, minutes: 5, theme: THEMED_MODES.land.default },
   readSettings(raw, current) {

@@ -1,5 +1,6 @@
 import { useEffect } from "preact/hooks";
 import type { MusicTrackId } from "../../../shared/music-tracks.ts";
+import battleshipPlayAudio from "../battleship/battleship-play.mp3";
 import { getAudioContext, isMuted, onMuteChange } from "../sounds.ts";
 import { instrumentsOf, MusicPlayer, usesSamples } from "./engine.ts";
 import { prefetchSamples, setSamplesEnabled } from "./samples.ts";
@@ -28,12 +29,16 @@ let enabled = read(ON_KEY, "1") === "1";
 let volume = Math.max(0, Math.min(1, Number(read(VOLUME_KEY, "0.7")) || 0));
 let custom: Record<string, string> = {};
 
+const BUNDLED_AUDIO: Record<string, string> = {
+  "battleship-play": battleshipPlayAudio,
+};
+
 export const music = new MusicPlayer(
   getAudioContext,
   TRACKS,
   (id) =>
     // why: Existing uploads for the shared Christmas track still override the building music.
-    custom[id] ?? (id === "tower-christmas-medley" ? custom["tower-christmas-play"] : undefined) ?? null,
+    custom[id] ?? (id === "tower-christmas-medley" ? custom["tower-christmas-play"] : undefined) ?? BUNDLED_AUDIO[id] ?? null,
 );
 
 function applyLevel(): void {

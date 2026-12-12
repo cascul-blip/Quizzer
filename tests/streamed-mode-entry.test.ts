@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { LobbyFacts } from "../src/server/game/lobby-facts.ts";
-import type { ModeGame, StartContext } from "../src/server/game/mode-entry.ts";
+import type { StartContext } from "../src/server/game/mode-entry.ts";
 import { modeListsMsg, streamedModeEntry } from "../src/server/game/mode-entry.ts";
+import type { ModeGame } from "../src/server/game/modes.ts";
 import type { Podium } from "../src/server/game/podium.ts";
 import { emptyPodium } from "../src/server/game/podium.ts";
 import type { BasePlayer } from "../src/server/game/roster.ts";
@@ -16,7 +17,7 @@ import { FakeClock, lobbyFacts, sampleQuiz, startContext } from "./helpers.ts";
 function stubbed(accept: boolean) {
   const handled: unknown[] = [];
   const answers: unknown[][] = [];
-  const entry = streamedModeEntry<"tower">({
+  const entry = streamedModeEntry<"tower", ModeGame["tower"]>({
     ...towerMode,
     create: (lobby, ctx) => towerMode.start(lobby, ctx).game,
     startLog: () => "",
@@ -88,7 +89,7 @@ const FAKE_AWARDS = { mostCorrect: "Most correct", fastest: "Fastest" };
 class FakeStreamedGame {
   podiumBroken = false;
   readonly session: StreamedSession<FakePlayer, "playing", Podium<object, FakePlayer, keyof typeof FAKE_AWARDS>>;
-  constructor(lobby: LobbyFacts<"tower">, ctx: StartContext) {
+  constructor(lobby: LobbyFacts<"tower">, ctx: StartContext<ModeGame["tower"]>) {
     // checked: the fake stands in for a Tower game, the only game the hub's onFinish is handed here.
     const game = this as unknown as ModeGame["tower"];
     this.session = StreamedSession.fromLobby(lobby, ctx, game, {
@@ -111,7 +112,7 @@ class FakeStreamedGame {
 }
 
 function fakeEntry() {
-  return streamedModeEntry<"tower">({
+  return streamedModeEntry<"tower", ModeGame["tower"]>({
     ...towerShared,
     defaultSettings: towerMode.defaultSettings,
     readSettings: towerMode.readSettings,

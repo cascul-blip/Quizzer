@@ -19,7 +19,7 @@ import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, teamInfo } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import type { StartContext } from "./mode-entry.ts";
 import { pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -90,7 +90,7 @@ export class FightGame {
 
   readonly session: StreamedSession<FightPlayer, FightPhase, Podium<FightTeam, FightPlayer, FightAwardKey>>;
 
-  constructor(lobby: LobbyFacts<"fight">, ctx: StartContext) {
+  constructor(lobby: LobbyFacts<"fight">, ctx: StartContext<FightGame>) {
     const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
@@ -428,7 +428,7 @@ export function buildFightResults(game: FightGame): ResultsSheet {
   );
 }
 
-export const fightMode: ModeEntry<"fight"> = streamedModeEntry<"fight">({
+export const fightMode = streamedModeEntry<"fight", FightGame>({
   ...fightShared,
   defaultSettings: { hill: "random", theme: THEMED_MODES.fight.default },
   readSettings(raw, current) {

@@ -282,30 +282,13 @@ function srcFiles(dir: string): string[] {
   });
 }
 
-const KNOWN_CYCLES = [
-  "src/server/game/cup.ts -> src/server/game/mode-entry.ts -> src/server/game/cup.ts",
-  "src/server/game/duel.ts -> src/server/game/mode-entry.ts -> src/server/game/duel.ts",
-  "src/server/game/fight.ts -> src/server/game/mode-entry.ts -> src/server/game/fight.ts",
-  "src/server/game/gift.ts -> src/server/game/mode-entry.ts -> src/server/game/gift.ts",
-  "src/server/game/land.ts -> src/server/game/mode-entry.ts -> src/server/game/land.ts",
-  "src/server/game/mode-entry.ts -> src/server/game/racer.ts -> src/server/game/mode-entry.ts",
-  "src/server/game/mode-entry.ts -> src/server/game/robot.ts -> src/server/game/mode-entry.ts",
-  "src/server/game/mode-entry.ts -> src/server/game/siege.ts -> src/server/game/mode-entry.ts",
-  "src/server/game/mode-entry.ts -> src/server/game/sled.ts -> src/server/game/mode-entry.ts",
-  "src/server/game/mode-entry.ts -> src/server/game/tower.ts -> src/server/game/mode-entry.ts",
-];
-
 describe("Coding standards: import graph", () => {
   test("finds the client's imports", () => {
     expect(importsOf(join(ROOT, "src/client/player/modes.tsx"))).toContain(join(ROOT, "src/client/player/common.tsx"));
   });
 
   test("no module imports itself back through another", () => {
-    expect(importCycles().filter((c) => !KNOWN_CYCLES.includes(c))).toEqual([]);
-  });
-
-  test("every known cycle still exists, so a broken one leaves the list", () => {
-    expect(KNOWN_CYCLES.filter((c) => !importCycles().includes(c))).toEqual([]);
+    expect(importCycles()).toEqual([]);
   });
 });
 

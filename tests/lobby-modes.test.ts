@@ -26,7 +26,21 @@ function containsInChildren(tree: ComponentChildren, node: unknown): boolean {
 
 describe("Lobby mode entries", () => {
   test("projector mode entries preserve the Game mode menu order", () => {
-    expect(Object.keys(HOST_MODES)).toEqual(["classic", "tower", "sled", "fight", "robot", "land", "racer", "gift", "cup", "siege", "duel", "memory"]);
+    expect(Object.keys(HOST_MODES)).toEqual([
+      "classic",
+      "tower",
+      "sled",
+      "fight",
+      "robot",
+      "land",
+      "racer",
+      "gift",
+      "cup",
+      "siege",
+      "duel",
+      "memory",
+      "battleship",
+    ]);
   });
 
   for (const mode of keysOf(HOST_MODES)) {

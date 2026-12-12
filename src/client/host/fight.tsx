@@ -50,7 +50,7 @@ function FightStageContent({ view, send }: { view: FightView; send: Send }) {
 
   return (
     <StreamedStage
-      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      view={view}
       send={send}
       stageClass={`fight-stage ${view.theme === "christmas" ? "fight-christmas" : ""}`}
       pill={themedLabel("fight", view.theme)}

@@ -18,7 +18,6 @@ import type { SeasonTheme } from "../../shared/themed-modes.ts";
 import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { GameError, preparePlayOrder, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry } from "./mode-entry.ts";
 import { pacedModeEntry, pickTheme, unhandled } from "./mode-entry.ts";
 import type { PacedAnswer } from "./paced-round.ts";
 import { INTRO_MS } from "./paced-round.ts";
@@ -436,7 +435,7 @@ export function buildDuelResults(game: DuelGame): ResultsSheet {
   );
 }
 
-export const duelMode: ModeEntry<"duel"> = pacedModeEntry<"duel">({
+export const duelMode = pacedModeEntry<"duel", DuelGame>({
   ...duelShared,
   defaultSettings: { rounds: DUEL_DEFAULT_ROUNDS, theme: THEMED_MODES.duel.default },
   readSettings(raw, current) {

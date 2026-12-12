@@ -33,7 +33,7 @@ import { modeTheme, THEMED_MODES } from "../../shared/themed-modes.ts";
 import { loadSiegeRecord, saveSiegeRecord } from "../siege-records.ts";
 import { GameError } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import type { StartContext } from "./mode-entry.ts";
 import { pickTheme, streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -115,7 +115,7 @@ export class SiegeGame {
     return siegeDefenderPhrase(type, this.settings.theme);
   }
 
-  constructor(lobby: LobbyFacts<"siege">, ctx: StartContext) {
+  constructor(lobby: LobbyFacts<"siege">, ctx: StartContext<SiegeGame>) {
     const { quiz, settings } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
@@ -540,7 +540,7 @@ const SIEGE_WAVE_COLUMNS: Column<SiegeGame["waveLog"][number]>[] = [
   { header: "Hearts lost", value: (w) => w.heartsLost },
 ];
 
-export const siegeMode: ModeEntry<"siege"> = streamedModeEntry<"siege">({
+export const siegeMode = streamedModeEntry<"siege", SiegeGame>({
   ...siegeShared,
   defaultSettings: { waves: 5, theme: THEMED_MODES.siege.default },
   readSettings(raw, current) {

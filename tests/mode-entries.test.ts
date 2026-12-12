@@ -37,7 +37,7 @@ describe("Shared mode entries", () => {
   });
 });
 
-function joinsThroughGame<M extends "classic" | "racer" | "duel" | "memory">(entry: ModeEntry<M>, mode: M) {
+function joinsThroughGame<M extends "classic" | "racer" | "duel" | "memory", G>(entry: ModeEntry<M, G>, mode: M) {
   const { game } = entry.start(lobbyFacts(mode), startContext({ clock: new FakeClock() }));
   const p = entry.join(game, "Ann", null);
   expect(p.nickname).toBe("Ann");

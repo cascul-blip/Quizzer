@@ -66,7 +66,7 @@ function CupStageContent({ view, send }: { view: CupView; send: Send }) {
   const timed = view.phase === "quiz" || view.phase === "drink";
   return (
     <StreamedStage
-      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      view={view}
       send={send}
       stageClass={`cup-stage ${christmas ? "cup-christmas" : ""}`}
       pill={themedLabel("cup", view.theme)}

@@ -16,7 +16,7 @@ import { giftShared } from "../../shared/modes/gift.ts";
 import type { Quiz } from "../../shared/quiz-schema.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import type { StartContext } from "./mode-entry.ts";
 import { streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -85,7 +85,7 @@ export class GiftGame {
   readonly minutes: number;
   private readonly quiz: Quiz;
 
-  constructor(lobby: LobbyFacts<"gift">, ctx: StartContext) {
+  constructor(lobby: LobbyFacts<"gift">, ctx: StartContext<GiftGame>) {
     const { quiz } = lobby;
     if (!quiz.questions.length) throw new GameError("This quiz has no questions");
     this.quiz = quiz;
@@ -282,7 +282,7 @@ export function buildGiftResults(game: GiftGame): ResultsSheet {
   );
 }
 
-export const giftMode: ModeEntry<"gift"> = streamedModeEntry<"gift">({
+export const giftMode = streamedModeEntry<"gift", GiftGame>({
   ...giftShared,
   defaultSettings: { minutes: GIFT_DEFAULT_MINUTES },
   readSettings(raw) {

@@ -17,7 +17,7 @@ import {
 import type { Question } from "../../shared/quiz-schema.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import type { StartContext } from "./mode-entry.ts";
 import { streamedModeEntry } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -83,7 +83,7 @@ export class RobotGame {
 
   readonly session: StreamedSession<RobotPlayer, RobotPhase, Podium<RobotPlayer, RobotPlayer, RobotAwardKey>>;
 
-  constructor(lobby: LobbyFacts<"robot">, ctx: StartContext) {
+  constructor(lobby: LobbyFacts<"robot">, ctx: StartContext<RobotGame>) {
     const { quiz } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
@@ -345,7 +345,7 @@ export function buildRobotResults(game: RobotGame): ResultsSheet {
   );
 }
 
-export const robotMode: ModeEntry<"robot"> = streamedModeEntry<"robot">({
+export const robotMode = streamedModeEntry<"robot", RobotGame>({
   ...robotShared,
   defaultSettings: {},
   readSettings: () => ({}),

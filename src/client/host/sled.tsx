@@ -151,7 +151,7 @@ export function SledStage({ view, send }: { view: SledView; send: Send }) {
 
   return (
     <StreamedStage
-      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      view={view}
       send={send}
       stageClass="winter-game"
       pill="🛷 Sled Squad"

@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { classicMode } from "../src/server/game/classic-entry.ts";
 import type { MemoryGame } from "../src/server/game/memory.ts";
 import { memoryMode } from "../src/server/game/memory-entry.ts";
-import type { ModeGame } from "../src/server/game/mode-entry.ts";
 import { pacedModeEntry } from "../src/server/game/mode-entry.ts";
+import type { ModeGame } from "../src/server/game/modes.ts";
 import { lobbyFacts, startContext } from "./helpers.ts";
 
 // why: direct tests of pacedModeEntry (CODING_STANDARDS > Extractions), with a fake paced game.
@@ -32,7 +32,7 @@ function fakeGame() {
 describe("Paced mode entry", () => {
   test("start builds the game with create and logs startLog", () => {
     const made: unknown[] = [];
-    const entry = pacedModeEntry<"memory">({
+    const entry = pacedModeEntry<"memory", ModeGame["memory"]>({
       ...memoryMode,
       create: (lobby, ctx) => {
         const game = memoryMode.start(lobby, ctx).game;
@@ -51,7 +51,7 @@ describe("Paced mode entry", () => {
   });
 
   test("session, join and teams come from the game's Paced session", () => {
-    const entry = pacedModeEntry<"memory">({ ...memoryMode, create: () => fakeGame().game, startLog: () => "" });
+    const entry = pacedModeEntry<"memory", ModeGame["memory"]>({ ...memoryMode, create: () => fakeGame().game, startLog: () => "" });
     const { game, session, calls } = fakeGame();
     // checked: the fake session stands in for the game's Paced session.
     expect(entry.session(game)).toBe(session as unknown as MemoryGame["session"]);

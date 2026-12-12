@@ -18,6 +18,7 @@ Issues and docs name a mode by its plain name; the code uses its key (`src/serve
 | Showdown | `duel` | [Showdown](../modes/Showdown.md) |
 | Gift Grab | `gift` | |
 | Memory Game | `memory` | [Memory Game](../modes/Memory%20Game.md) |
+| Battleship | `battleship` | [Battleship](../modes/Battleship.md) |
 
 Add a new mode's row here, and put its design notes in `docs/modes/`.
 
@@ -43,7 +44,7 @@ The [mode entry ADR](../adr/0002-route-game-behavior-through-mode-entries.md) re
 
 A mode's server knowledge lives in its entry: a `ModeEntry` (`src/server/game/mode-entry.ts`) exported from the mode's own file in `src/server/game/`, collected in `MODES` (`src/server/game/modes.ts`). `MODES` is typed over `GameMode`, so a mode without an entry is a compile error. The hub, lobby and handoff look the entry up by `game.runningMode` and never branch on the mode; `tests/standards.test.ts` enforces that.
 
-Lobby imports the registry. Put code that needs both Lobby and the registry in a separate module, as in [phone message dispatch](../../src/server/game/phone-message-dispatch.ts). The cycle check in `tests/standards.test.ts` includes type-only imports. When a refactor breaks a listed cycle, remove its entry from `KNOWN_CYCLES`. Keep that list limited to the cycles grandfathered by the check.
+Lobby imports the registry. Put code that needs both Lobby and the registry in a separate module, as in [phone message dispatch](../../src/server/game/phone-message-dispatch.ts). The cycle check in `tests/standards.test.ts` includes type-only imports and enforces zero cycles across the codebase.
 
 Every mode ends through its Game finish (`GameFinish` in `src/server/game/phase-timer.ts`), built on its phase timer (the paced modes use `paced.phases`). Call `gameFinish.finish()` from `end()` and from wherever play runs out; pass only the mode's own clean-up, and check `gameFinish.finished` for "already over". The paced modes (Classic, Racer, Duel, Memory Game) own theirs through their Paced session (`src/server/game/paced-session.ts`): call `session.end()` and check `session.finished` instead. Finishing cancels every timer, the phase's and every slot, so no mode keeps a timer running on the podium (Classic, Showdown, Racer, Memory Game and Kingdom Siege used to). The clean-up runs before the podium is entered: Kingdom Siege computes its result there and Cup of Death pours the rest of the reveal. Memory Game no longer catches finish errors itself.
 
@@ -69,7 +70,7 @@ The following checklist covers adding a mode. "Compiler" marks the places where 
 - [ ] Its row in the mode table under Mode docs.
 - [ ] `SHARED_MODES` in `src/shared/mode-entries.ts`: the import and entry for the mode's shared mode entry. `GameMode` follows from it. Also add the name to `GLOSSARY.md` if the glossary lists it.
 - [ ] A protected mode's `start` passes the handoff’s `protect` value on to its game.
-- [ ] `ModeGame` in `src/server/game/mode-entry.ts`: the mode's game class (compiler).
+- [ ] `MODES` in `src/server/game/modes.ts`: the mode's server entry (compiler). `ModeGame` and `LiveGame` are derived from `MODES`.
 - [ ] `initialSettings` in `src/server/game/lobby.ts` (compiler).
 - [ ] `HOST_MODES` in `src/client/host/modes.tsx`: the mode's stage, gameplay cue and lobby part (compiler), in Game mode menu order. Put the stage, cue (as `<mode>Cue`) and lobby part (as `<mode>Lobby`) in `src/client/host/<mode>.tsx`. A paced mode's settings panel places the shared rows passed as `children`.
 - [ ] `PLAYER_MODES` in `src/client/player/modes.tsx`: the mode's phone screen (compiler), and its `banner` if its shared mode entry sets `lobbyBanner` (null otherwise). Put the screen and banner in `src/client/player/<mode>.tsx`.

@@ -2,8 +2,9 @@ import type { GameMode } from "../../shared/mode-entries.ts";
 import type { ClientMsg } from "../../shared/protocol.ts";
 import { GameError } from "./common.ts";
 import { Lobby } from "./lobby.ts";
-import type { ModeGame, ModeMsg } from "./mode-entry.ts";
+import type { ModeMsg } from "./mode-entry.ts";
 import { modeListsMsg, modeOfMsg } from "./mode-entry.ts";
+import type { ModeGame } from "./modes.ts";
 import { MODES } from "./modes.ts";
 
 export function dispatchPhoneMessage<M extends GameMode>(

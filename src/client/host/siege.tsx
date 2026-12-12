@@ -52,7 +52,7 @@ function SiegeStageContent({ view, send }: { view: SiegeView; send: Send }) {
   const battle = view.phase !== "podium";
   return (
     <StreamedStage
-      view={{ ...view, remainingMs: view.phaseRemainingMs }}
+      view={view}
       send={send}
       stageClass={`siege-stage ${christmas ? "siege-christmas" : ""}`}
       pill={

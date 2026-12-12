@@ -7,7 +7,8 @@ import type { Clock } from "./game/common.ts";
 import { GameError, realClock } from "./game/common.ts";
 import { Lobby } from "./game/lobby.ts";
 import type { LobbyChoices } from "./game/lobby-facts.ts";
-import type { LiveGame, ModeGame, StartContext } from "./game/mode-entry.ts";
+import type { StartContext } from "./game/mode-entry.ts";
+import type { LiveGame, ModeGame } from "./game/modes.ts";
 import { entryOf, MODES } from "./game/modes.ts";
 import { dispatchPhoneMessage } from "./game/phone-message-dispatch.ts";
 import { saveResults } from "./game/results.ts";
@@ -207,7 +208,7 @@ export class GameHub {
   }
 
   private handoff(lobby: Lobby, action: HandoffAction): void {
-    const context: StartContext = {
+    const context: StartContext<LiveGame> = {
       clock: this.opts.clock,
       rng: this.opts.rng,
       dataDir: this.store.dataDir,

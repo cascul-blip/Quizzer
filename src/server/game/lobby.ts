@@ -7,7 +7,7 @@ import type { Quiz } from "../../shared/quiz-schema.ts";
 import { isSeasonTheme } from "../../shared/themed-modes.ts";
 import { assignTeams, GameError, teamInfo } from "./common.ts";
 import type { InitialSettings, LobbyChoices, LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry, RawSettings } from "./mode-entry.ts";
+import type { RawSettings } from "./mode-entry.ts";
 import { MODES } from "./modes.ts";
 import type { BasePlayer } from "./roster.ts";
 import { Roster } from "./roster.ts";
@@ -114,7 +114,7 @@ export class Lobby {
   }
 
   private applySettings<M extends GameMode>(mode: M, raw: RawSettings): void {
-    const entry: ModeEntry<M> = MODES[mode];
+    const entry = MODES[mode];
     this.modeSettings[mode] = entry.readSettings(raw, this.modeSettings[mode]);
     if (mode === this.mode) this.reconcileTeams();
     this.onChange();
@@ -160,7 +160,7 @@ export class Lobby {
   }
 
   private teamsIn<M extends GameMode>(mode: M): number | null {
-    const entry: ModeEntry<M> = MODES[mode];
+    const entry = MODES[mode];
     return entry.teams(this.modeSettings[mode]);
   }
 
@@ -262,6 +262,7 @@ function initialSettings(given: InitialSettings = {}): ModeSettingsMap {
     duel: read("duel"),
     gift: read("gift"),
     memory: read("memory"),
+    battleship: read("battleship"),
   };
 }
 

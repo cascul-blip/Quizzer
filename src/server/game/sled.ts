@@ -4,7 +4,7 @@ import type { HostSledState, PlayerSledView, SledAwardKey, SledPhase } from "../
 import { CORRECT_PER_BOOST, sledShared } from "../../shared/modes/sled.ts";
 import { GameError, shuffle } from "./common.ts";
 import type { LobbyFacts } from "./lobby-facts.ts";
-import type { ModeEntry, StartContext } from "./mode-entry.ts";
+import type { StartContext } from "./mode-entry.ts";
 import { streamedModeEntry, unhandled } from "./mode-entry.ts";
 import type { Podium } from "./podium.ts";
 import { buildPodium } from "./podium.ts";
@@ -82,7 +82,7 @@ export class SledGame {
   private boostSeq = 0;
   readonly session: StreamedSession<SledPlayer, SledPhase, Podium<SledPlayer, SledPlayer, SledAwardKey>>;
 
-  constructor(lobby: LobbyFacts<"sled">, ctx: StartContext) {
+  constructor(lobby: LobbyFacts<"sled">, ctx: StartContext<SledGame>) {
     const { quiz } = lobby;
     if (quiz.questions.length === 0) throw new GameError("This quiz has no questions");
     this.quizId = quiz.id;
@@ -436,7 +436,7 @@ export function buildSledResults(game: SledGame): ResultsSheet {
   );
 }
 
-export const sledMode: ModeEntry<"sled"> = streamedModeEntry<"sled">({
+export const sledMode = streamedModeEntry<"sled", SledGame>({
   ...sledShared,
   defaultSettings: {},
   readSettings: () => ({}),

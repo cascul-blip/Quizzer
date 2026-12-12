@@ -19,6 +19,7 @@ const PLAYING: { [M in GameMode]: string } = {
   duel: "open",
   gift: "playing",
   memory: "open",
+  battleship: "playing",
 };
 
 const roster = () => [...h.running().session.players.values()].map((p) => `${p.nickname}${p.connected ? "" : " (away)"}`);

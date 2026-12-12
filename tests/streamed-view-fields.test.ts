@@ -196,6 +196,7 @@ const ALL_MODES = keysOf({
   duel: true,
   gift: true,
   memory: true,
+  battleship: true,
 } satisfies Record<GameMode, true>);
 
 describe.each(ALL_MODES)("phone join in %s", (mode) => {

@@ -2233,6 +2233,80 @@ export function robotTracksForSkin(skin: RobotSkin): Record<RobotMusicId, Track>
     : { "robot-lobby": robotLobby, "robot-quiz": robotQuiz, "robot-move": robotMove, "robot-results": robotResults };
 }
 
+const battleshipLobby: Track = {
+  id: "battleship-lobby",
+  bpm: 100,
+  bars: 4,
+  layers: [
+    { inst: "bass", bars: [hold("D2"), hold("A1"), hold("Bb1"), hold("A1")], vol: 0.75 },
+    { inst: "pad", bars: [hold(chord("D3 F3 A3")), hold(chord("A3 C4 E4")), hold(chord("Bb3 D4 F4")), hold(chord("A3 C#4 E4"))], vol: 0.7 },
+    {
+      inst: "brass",
+      bars: [
+        seq(["A4", 4], ["D5", 4], ["C5", 4], ["A4", 4]),
+        seq(["E4", 6], ["G4", 2], ["A4", 8]),
+        seq(["F4", 4], ["Bb4", 4], ["A4", 4], ["F4", 4]),
+        seq(["E4", 8], ["A4", 8]),
+      ],
+      vol: 0.55,
+    },
+  ],
+};
+
+const battleshipPlay: Track = {
+  id: "battleship-play",
+  bpm: 122,
+  bars: 4,
+  tempoBoost: 0.25,
+  layers: [
+    { inst: "kick", bars: [drum("x...x...x...x...")], vol: 0.85 },
+    { inst: "snare", bars: [drum("....x.......x.x.")], vol: 0.65 },
+    { inst: "hat", bars: [drum("x.x.x.x.x.x.x.x.")], vol: 0.5 },
+    {
+      inst: "bass",
+      bars: [
+        noteOnHits("D2", "x..x..x.x..x..x."),
+        noteOnHits("C2", "x..x..x.x..x..x."),
+        noteOnHits("Bb1", "x..x..x.x..x..x."),
+        noteOnHits("A1", "x..x..x.x..x..x."),
+      ],
+      vol: 0.85,
+    },
+    {
+      inst: "brass",
+      bars: [
+        seq(["D4", 3], ["F4", 3], ["A4", 4], ["G4", 2], ["F4", 2], ["E4", 2]),
+        seq(["C4", 3], ["E4", 3], ["G4", 4], ["F4", 2], ["E4", 2], ["D4", 2]),
+        seq(["Bb3", 3], ["D4", 3], ["F4", 4], ["G4", 2], ["A4", 4]),
+        seq(["A4", 4], ["G4", 2], ["F4", 2], ["E4", 4], ["C#4", 4]),
+      ],
+      vol: 0.65,
+    },
+  ],
+};
+
+const battleshipResults: Track = {
+  id: "battleship-results",
+  bpm: 118,
+  bars: 4,
+  layers: [
+    { inst: "kick", bars: [drum("x...x...x...x...")], vol: 0.8 },
+    { inst: "snare", bars: [drum("....x.......x...")], vol: 0.6 },
+    { inst: "bass", bars: [hold("D2"), hold("G2"), hold("A2"), hold("D2")], vol: 0.8 },
+    { inst: "pad", bars: [hold(chord("D4 F#4 A4")), hold(chord("G4 B4 D5")), hold(chord("A4 C#5 E5")), hold(chord("D4 F#4 A4"))], vol: 0.65 },
+    {
+      inst: "brass",
+      bars: [
+        seq(["D5", 4], ["A4", 2], ["D5", 2], ["F#5", 8]),
+        seq(["G5", 4], ["F#5", 2], ["E5", 2], ["D5", 8]),
+        seq(["E5", 4], ["F#5", 2], ["G5", 2], ["A5", 8]),
+        seq(["D5", 4], ["F#5", 4], ["A5", 8]),
+      ],
+      vol: 0.75,
+    },
+  ],
+};
+
 export const TRACKS: Record<MusicTrackId, Track> = {
   "classic-lobby": classicLobby,
   "classic-question": classicQuestion,
@@ -2280,4 +2354,7 @@ export const TRACKS: Record<MusicTrackId, Track> = {
   showdown,
   "showdown-draw": showdownDraw,
   "showdown-results": showdownResults,
+  "battleship-lobby": battleshipLobby,
+  "battleship-play": battleshipPlay,
+  "battleship-results": battleshipResults,
 };

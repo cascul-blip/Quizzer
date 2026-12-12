@@ -1,11 +1,10 @@
 import { answerOf } from "../../shared/answer-match.ts";
 import { MEMORY_BOARD_SIZES, MEMORY_DEFAULT_BOARD_SIZE, memoryShared } from "../../shared/modes/memory.ts";
 import { MemoryGame } from "./memory.ts";
-import type { ModeEntry } from "./mode-entry.ts";
 import { pacedModeEntry, unhandled } from "./mode-entry.ts";
 import { sheet } from "./results.ts";
 
-export const memoryMode: ModeEntry<"memory"> = pacedModeEntry<"memory">({
+export const memoryMode = pacedModeEntry<"memory", MemoryGame>({
   ...memoryShared,
   defaultSettings: { boardSize: MEMORY_DEFAULT_BOARD_SIZE },
   readSettings: (raw, current) => ({

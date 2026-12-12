@@ -10,10 +10,9 @@ import { ScreenControls, useFullscreenKey } from "./common.tsx";
 export type StreamedStageView = {
   quiz: { title: string };
   phase: string;
-  remainingMs: number;
   playerCount: number;
   join?: JoinInfo;
-};
+} & ({ remainingMs: number } | { phaseRemainingMs: number });
 
 const DEFAULT_CONFIRM = "End the game now and show the final results?";
 const enteringPodium = (_prev: string, next: string) => next === "podium";
@@ -73,7 +72,8 @@ export function StreamedStage({
   confirm?: (text: string) => boolean;
 }) {
   useFullscreenKey();
-  const secs = useCountdown(view.remainingMs, countdownKey);
+  const remainingMs = "remainingMs" in view ? view.remainingMs : view.phaseRemainingMs;
+  const secs = useCountdown(remainingMs, countdownKey);
 
   const prevPhase = useRef(view.phase);
   useEffect(() => {

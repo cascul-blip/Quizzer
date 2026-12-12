@@ -1,3 +1,4 @@
+import { battleshipShared } from "./modes/battleship.ts";
 import { classicShared } from "./modes/classic.ts";
 import { cupShared } from "./modes/cup.ts";
 import { duelShared } from "./modes/duel.ts";
@@ -25,6 +26,7 @@ export const SHARED_MODES = {
   duel: duelShared,
   gift: giftShared,
   memory: memoryShared,
+  battleship: battleshipShared,
 } satisfies Record<string, SharedModeEntry & WithModeProtocol>;
 
 export type GameMode = keyof typeof SHARED_MODES;

@@ -3,7 +3,8 @@ import type { ClientMsg } from "../shared/protocol.ts";
 import type { Quiz } from "../shared/quiz-schema.ts";
 import { GameError } from "./game/common.ts";
 import { Lobby } from "./game/lobby.ts";
-import type { LiveGame, PacedControls, SessionLifecycle } from "./game/mode-entry.ts";
+import type { PacedControls, SessionLifecycle } from "./game/mode-entry.ts";
+import type { LiveGame } from "./game/modes.ts";
 import { entryOf, MODES } from "./game/modes.ts";
 
 export type HandoffAction = { type: "start"; pacing?: Pacing } | { type: "next" | "end" };

@@ -1,10 +1,9 @@
 import { answerOf } from "../../shared/answer-match.ts";
 import { classicShared } from "../../shared/modes/classic.ts";
 import { buildClassicResults, ClassicGame } from "./classic.ts";
-import type { ModeEntry } from "./mode-entry.ts";
 import { pacedModeEntry, unhandled } from "./mode-entry.ts";
 
-export const classicMode: ModeEntry<"classic"> = pacedModeEntry<"classic">({
+export const classicMode = pacedModeEntry<"classic", ClassicGame>({
   ...classicShared,
   lobbyControlError: (message) => message,
   defaultSettings: {},
